@@ -1,4 +1,4 @@
-#include "DocumentTestSupport.h"
+#include "DocumentHistoryTestSupport.h"
 
 #include "core/VesselRepository.h"
 #include "modules/documents/data/DocumentImageStore.h"
@@ -191,14 +191,12 @@ void TestDocumentImages::somethingThatIsNotAPictureIsRefused()
 
 void TestDocumentImages::anEditedPictureIsANewRowAndTheOlderRevisionKeepsTheOld()
 {
-    QSqlDatabase            db = database();
-    VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
-    DocumentPageRepository  pages(db, spaces);
-    DocumentRevisionStore   revisions(db, QStringLiteral("OFFICE"));
-    DocumentImageStore      images(db, QStringLiteral("OFFICE"));
-    DocumentPageRemovals    removals(db, pages);
-    DocumentPublisher       publisher(db, spaces, pages, removals, revisions);
+    DocumentHistoryTestSupport::Stack s(database(), officeContext());
+    DocumentSpaceRepository& spaces    = s.spaces;
+    DocumentPageRepository&  pages     = s.pages;
+    DocumentRevisionStore&   revisions = s.revisions;
+    DocumentImageStore&      images    = s.images;
+    DocumentPublisher&       publisher = s.publisher;
 
     QString spaceId;
     QVERIFY(spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
@@ -228,7 +226,7 @@ void TestDocumentImages::anEditedPictureIsANewRowAndTheOlderRevisionKeepsTheOld(
     // **Two rows, not one overwritten.** This is the whole reason pictures
     // are immutable: Rev 1 of a page has to still show the plan that was in
     // force when Rev 1 was issued.
-    QCOMPARE(rowCountOf(db, QStringLiteral("document_image")), 2);
+    QCOMPARE(rowCountOf(s.db, QStringLiteral("document_image")), 2);
 
     QList<DocumentPageRevision> all;
     QVERIFY(revisions.listPageRevisions(pageId, &all));

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/domain/DocumentPage.h"
 
 #include <QDialog>
@@ -34,23 +35,33 @@ public:
     // Rev 3 (12 Nov 2026)".
     static DocumentRevisionDialog* compare(const QString& legend, const QString& title,
                                            const QString& oldContent, const QString& newContent,
-                                           DocumentImageStore& images, QWidget* parent);
+                                           DocumentImageStore& images, QWidget* parent,
+                                           const QString& attachmentLine = QString());
 
     // Two published revisions of one page. The legend is built from their own
     // numbers and dates, so that the history list and the Record of
     // Revisions word it identically — this is the one place it is written.
-    static DocumentRevisionDialog* compareRevisions(const DocumentPageRevision& older,
-                                                    const DocumentPageRevision& newer,
-                                                    DocumentImageStore&         images,
-                                                    QWidget*                    parent);
+    // `attachmentChanges` is listed under the legend, which is where §1.2 of
+    // document-attachments-search-spec.md puts it: an attached form is part
+    // of the revision, so a comparison that showed only the words would be
+    // telling half the story.
+    static DocumentRevisionDialog* compareRevisions(
+        const DocumentPageRevision& older, const DocumentPageRevision& newer,
+        DocumentImageStore& images, QWidget* parent,
+        const QList<DocumentAttachmentSets::Change>& attachmentChanges = {});
 
     // A page's draft against what is published — "what have I changed?"
     // before publishing (§4.1).
-    static DocumentRevisionDialog* compareWithDraft(const DocumentPageRevision& published,
-                                                    const QString&              draftTitle,
-                                                    const QString&              draftContent,
-                                                    DocumentImageStore&         images,
-                                                    QWidget*                    parent);
+    static DocumentRevisionDialog* compareWithDraft(
+        const DocumentPageRevision& published, const QString& draftTitle,
+        const QString& draftContent, DocumentImageStore& images, QWidget* parent,
+        const QList<DocumentAttachmentSets::Change>& attachmentChanges = {});
+
+    // "Fire_drill_form.docx v2 → v3 · Muster_list.pdf added · Old_form.doc
+    // removed" — §1.2's own wording, written once here so the history list,
+    // the Record of Revisions and the draft comparison all say it the same
+    // way. Empty when nothing about the files changed.
+    static QString attachmentLine(const QList<DocumentAttachmentSets::Change>& changes);
 
 private:
     DocumentRevisionDialog(const QString& heading, DocumentImageStore& images, QWidget* parent);

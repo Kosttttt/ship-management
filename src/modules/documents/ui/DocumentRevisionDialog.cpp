@@ -55,17 +55,42 @@ DocumentRevisionDialog* DocumentRevisionDialog::view(const QString& heading, con
     return dialog;
 }
 
+QString DocumentRevisionDialog::attachmentLine(
+    const QList<DocumentAttachmentSets::Change>& changes)
+{
+    QStringList parts;
+    for (const DocumentAttachmentSets::Change& change : changes) {
+        if (change.fromSequence == 0) {
+            parts.append(tr("%1 added").arg(change.name));
+        } else if (change.toSequence == 0) {
+            parts.append(tr("%1 removed").arg(change.name));
+        } else {
+            parts.append(tr("%1 v%2 → v%3")
+                             .arg(change.name)
+                             .arg(change.fromSequence)
+                             .arg(change.toSequence));
+        }
+    }
+    // §1.2's separator, which reads as one line rather than a list.
+    return parts.join(QStringLiteral(" · "));
+}
+
 DocumentRevisionDialog* DocumentRevisionDialog::compare(const QString& legend,
                                                         const QString& title,
                                                         const QString& oldContent,
                                                         const QString& newContent,
                                                         DocumentImageStore& images,
-                                                        QWidget*            parent)
+                                                        QWidget*            parent,
+                                                        const QString&      attachmentLine)
 {
     auto* dialog = new DocumentRevisionDialog(title, images, parent);
     dialog->setWindowTitle(tr("Compare"));
 
-    dialog->m_legend->setText(legend);
+    // The files under the words, because a form is part of the revision
+    // (§1.2 of document-attachments-search-spec.md).
+    dialog->m_legend->setText(attachmentLine.isEmpty()
+                                  ? legend
+                                  : legend + QLatin1Char('\n') + attachmentLine);
     dialog->m_legend->setVisible(true);
 
     // The newer version is the page; the marks go on top of it (§4.2).
@@ -99,23 +124,26 @@ QString shownDate(const QDateTime& utc)
 
 DocumentRevisionDialog* DocumentRevisionDialog::compareRevisions(
     const DocumentPageRevision& older, const DocumentPageRevision& newer,
-    DocumentImageStore& images, QWidget* parent)
+    DocumentImageStore& images, QWidget* parent,
+    const QList<DocumentAttachmentSets::Change>& attachmentChanges)
 {
     return compare(tr("Comparing Rev %1 (%2) → Rev %3 (%4)")
                        .arg(older.number)
                        .arg(shownDate(older.publishedAtUtc))
                        .arg(newer.number)
                        .arg(shownDate(newer.publishedAtUtc)),
-                   newer.title, older.content, newer.content, images, parent);
+                   newer.title, older.content, newer.content, images, parent,
+                   attachmentLine(attachmentChanges));
 }
 
 DocumentRevisionDialog* DocumentRevisionDialog::compareWithDraft(
     const DocumentPageRevision& published, const QString& draftTitle,
-    const QString& draftContent, DocumentImageStore& images, QWidget* parent)
+    const QString& draftContent, DocumentImageStore& images, QWidget* parent,
+    const QList<DocumentAttachmentSets::Change>& attachmentChanges)
 {
     return compare(tr("Comparing Rev %1 (%2) → this draft")
                        .arg(published.number)
                        .arg(shownDate(published.publishedAtUtc)),
                    draftTitle.isEmpty() ? published.title : draftTitle, published.content,
-                   draftContent, images, parent);
+                   draftContent, images, parent, attachmentLine(attachmentChanges));
 }

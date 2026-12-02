@@ -49,6 +49,7 @@ set(SHIP_MIGRATION_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/012_create_document.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/013_drop_document_library.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/014_create_document_spaces.sql
+    ${CMAKE_CURRENT_SOURCE_DIR}/migrations/015_create_document_attachments.sql
 )
 
 # Compiles the migrations into a target, reachable at ":/migrations/...".
@@ -220,6 +221,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/domain/DocumentBlocks.cpp
     src/modules/documents/domain/DocumentDiff.h
     src/modules/documents/domain/DocumentDiff.cpp
+    src/modules/documents/domain/DocumentAttachment.h
+    src/modules/documents/domain/DocumentAttachment.cpp
     src/modules/documents/data/DocumentSql.h
     src/modules/documents/data/DocumentVesselSpaces.h
     src/modules/documents/data/DocumentVesselSpaces.cpp
@@ -235,12 +238,28 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentRevisionStore.cpp
     src/modules/documents/data/DocumentHistoryReader.h
     src/modules/documents/data/DocumentHistoryReader.cpp
+    src/modules/documents/data/DocumentAttachmentVersions.h
+    src/modules/documents/data/DocumentAttachmentVersions.cpp
+    src/modules/documents/data/DocumentAttachmentSets.h
+    src/modules/documents/data/DocumentAttachmentSets.cpp
+    src/modules/documents/data/DocumentAttachmentRepository.h
+    src/modules/documents/data/DocumentAttachmentRepository.cpp
+    src/modules/documents/data/DocumentAttachmentRemovals.h
+    src/modules/documents/data/DocumentAttachmentRemovals.cpp
+    src/modules/documents/data/DocumentSearchIndex.h
+    src/modules/documents/data/DocumentSearchIndex.cpp
+    src/modules/documents/data/DocumentSearchQuery.h
+    src/modules/documents/data/DocumentSearchQuery.cpp
     src/modules/documents/data/DocumentImageStore.h
     src/modules/documents/data/DocumentImageStore.cpp
     src/modules/documents/service/DocumentPublisher.h
     src/modules/documents/service/DocumentPublisher.cpp
     src/modules/documents/service/DocumentRestorer.h
     src/modules/documents/service/DocumentRestorer.cpp
+    src/modules/documents/service/DocumentRevisionWriter.h
+    src/modules/documents/service/DocumentRevisionWriter.cpp
+    src/modules/documents/service/DocumentAttachmentFiles.h
+    src/modules/documents/service/DocumentAttachmentFiles.cpp
     src/modules/documents/ui/WordPasteCleaner.h
     src/modules/documents/ui/WordPasteCleaner.cpp
     src/modules/documents/ui/DocumentRichEdit.h
@@ -261,6 +280,16 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentRevisionsDialog.cpp
     src/modules/documents/ui/DocumentHistoryActions.h
     src/modules/documents/ui/DocumentHistoryActions.cpp
+    src/modules/documents/ui/DocumentPageActions.h
+    src/modules/documents/ui/DocumentPageActions.cpp
+    src/modules/documents/ui/DocumentAttachmentPanel.h
+    src/modules/documents/ui/DocumentAttachmentPanel.cpp
+    src/modules/documents/ui/DocumentAttachmentActions.h
+    src/modules/documents/ui/DocumentAttachmentActions.cpp
+    src/modules/documents/ui/DocumentVersionsDialog.h
+    src/modules/documents/ui/DocumentVersionsDialog.cpp
+    src/modules/documents/ui/DocumentSearchPanel.h
+    src/modules/documents/ui/DocumentSearchPanel.cpp
     src/modules/documents/ui/DocumentPageView.h
     src/modules/documents/ui/DocumentPageView.cpp
     src/modules/documents/ui/DocumentSpacePanel.h

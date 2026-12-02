@@ -3,16 +3,24 @@
 #include "app/IModule.h"
 #include "core/InstallationContext.h"
 #include "core/VesselRepository.h"
+#include "modules/documents/data/DocumentAttachmentRemovals.h"
+#include "modules/documents/data/DocumentAttachmentRepository.h"
+#include "modules/documents/data/DocumentAttachmentSets.h"
+#include "modules/documents/data/DocumentAttachmentVersions.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentImageStore.h"
 #include "modules/documents/data/DocumentPageMoves.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
+#include "modules/documents/data/DocumentSearchIndex.h"
+#include "modules/documents/data/DocumentSearchQuery.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/data/DocumentVesselSpaces.h"
+#include "modules/documents/service/DocumentAttachmentFiles.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
+#include "modules/documents/service/DocumentRevisionWriter.h"
 
 #include <QString>
 
@@ -34,6 +42,9 @@ class DocumentsModule : public IModule
 {
 public:
     DocumentsModule(QSqlDatabase& database, const InstallationContext& installation);
+
+    // Out of line: it cleans up the temporary copies §1.4 leaves behind.
+    ~DocumentsModule() override;
 
     QString id() const override;
     QString displayName() const override;
@@ -70,12 +81,31 @@ private:
     DocumentPageRemovals    m_removals;
     DocumentRevisionStore   m_revisions;
     DocumentImageStore      m_images;
+
+    // Step 3 (document-attachments-search-spec.md): the files on a page, and
+    // search. In dependency order — the versions hold the bytes, the sets
+    // say which versions a revision was issued with, the repository asks the
+    // pages about §1.5, and removals asks the repository.
+    DocumentAttachmentVersions   m_attachmentVersions;
+    DocumentAttachmentSets       m_attachmentSets;
+    DocumentAttachmentRepository m_attachments;
+    DocumentAttachmentRemovals   m_attachmentRemovals;
+    DocumentSearchIndex          m_searchIndex;
+    DocumentSearchQuery          m_search;
+
+    // Publishing one page as one revision, which both kinds of publishing
+    // are built out of, and then the two kinds themselves.
+    DocumentRevisionWriter  m_writer;
     DocumentPublisher       m_publisher;
 
     // Step 2 (document-history-spec.md): reading what has been published,
     // and putting an old revision back into the draft. The reader asks the
     // spaces and the pages about visibility, and the restorer asks the
-    // reader and the pages — so both come after them.
+    // reader, the pages and the attachments — so both come after them.
     DocumentHistoryReader   m_history;
     DocumentRestorer        m_restorer;
+
+    // Getting a file out of the database and onto the computer (§1.4). The
+    // folder is passed in from here and never worked out further down.
+    DocumentAttachmentFiles m_files;
 };

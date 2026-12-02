@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentHistoryActions.h"
 
+#include "modules/documents/data/DocumentAttachmentRepository.h"
+#include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
@@ -26,12 +28,17 @@ DocumentHistoryActions::DocumentHistoryActions(DocumentPageRepository& pages,
                                                DocumentRevisionStore&  revisions,
                                                DocumentHistoryReader&  history,
                                                DocumentRestorer&       restorer,
-                                               DocumentImageStore& images, QWidget* dialogParent)
+                                               DocumentImageStore&           images,
+                                               DocumentAttachmentRepository& attachments,
+                                               DocumentAttachmentSets&       sets,
+                                               QWidget*                      dialogParent)
     : m_pages(pages)
     , m_revisions(revisions)
     , m_history(history)
     , m_restorer(restorer)
     , m_images(images)
+    , m_attachments(attachments)
+    , m_sets(sets)
     , m_parent(dialogParent)
 {
 }
@@ -54,7 +61,8 @@ bool DocumentHistoryActions::showHistory(const DocumentPageState& state,
         return false;
     }
 
-    auto* dialog = new DocumentHistoryDialog(m_history, m_restorer, m_images, m_parent);
+    auto* dialog =
+        new DocumentHistoryDialog(m_history, m_restorer, m_images, m_sets, m_parent);
     if (!dialog->showFor(state.page, pageTitle, space.isManual(), editable)) {
         QMessageBox::warning(m_parent, translated("Could not read the history"),
                              dialog->errorString());
@@ -74,7 +82,7 @@ void DocumentHistoryActions::showRevisions(const DocumentSpace& space)
         return;
     }
 
-    auto* dialog = new DocumentRevisionsDialog(m_history, m_images, m_parent);
+    auto* dialog = new DocumentRevisionsDialog(m_history, m_images, m_sets, m_parent);
     if (!dialog->showFor(space)) {
         QMessageBox::warning(m_parent, translated("Could not read the revisions"),
                              dialog->errorString());
@@ -114,8 +122,17 @@ void DocumentHistoryActions::compareDraftWithPublished(const QString& pageId)
         return;
     }
 
+    // The draft's files against the published ones, under the legend (§1.2).
+    QList<DocumentAttachment> attachments;
+    if (!m_attachments.listForPage(pageId, &attachments)) {
+        QMessageBox::warning(m_parent, translated("Could not read the attachments"),
+                             m_attachments.errorString());
+        return;
+    }
+
     DocumentRevisionDialog* dialog = DocumentRevisionDialog::compareWithDraft(
-        *published, page->draftTitle, page->draftContent, m_images, m_parent);
+        *published, page->draftTitle, page->draftContent, m_images, m_parent,
+        DocumentAttachmentSets::changesInDraft(attachments));
     dialog->exec();
     dialog->deleteLater();
 }

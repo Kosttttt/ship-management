@@ -46,6 +46,11 @@ public:
 
     QString selectedPageId() const;
 
+    // Selects one page by id, as a search result does
+    // (document-attachments-search-spec.md §2.1). Does nothing when the page
+    // is not in the tree being shown.
+    void select(const QString& pageId);
+
     // The breadcrumb for the selected page: the space's name, then every
     // ancestor's title, then the page's own.
     QStringList trailFor(const QString& pageId) const;

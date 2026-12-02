@@ -151,6 +151,16 @@ void DocumentSpacePanel::reload()
     emit spaceSelected(selectedSpace().id);
 }
 
+void DocumentSpacePanel::select(const QString& spaceId)
+{
+    for (int row = 0; row < m_list->count(); ++row) {
+        if (m_list->item(row)->data(kSpaceIdRole).toString() == spaceId) {
+            m_list->setCurrentRow(row);
+            return;
+        }
+    }
+}
+
 DocumentSpace DocumentSpacePanel::selectedSpace() const
 {
     const QListWidgetItem* item = m_list->currentItem();

@@ -171,6 +171,16 @@ QList<DocumentBlock> DocumentBlocks::splitDocument(const QTextDocument& document
     return blocks;
 }
 
+QString DocumentBlocks::plainText(const QString& content)
+{
+    QTextDocument document;
+    document.setHtml(content);
+    // Qt puts a line separator rather than a newline between the lines of one
+    // paragraph; search does not care, but a stored column that a person may
+    // one day read does.
+    return document.toPlainText().replace(QChar(QChar::LineSeparator), QLatin1Char('\n'));
+}
+
 QList<DocumentBlock> DocumentBlocks::split(const QString& content)
 {
     QTextDocument document;

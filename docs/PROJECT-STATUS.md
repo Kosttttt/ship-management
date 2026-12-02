@@ -4127,6 +4127,177 @@ and templates (step 4); printed output (step 5); office → vessel packages
 (step 6).
 
 
+### Document Management, step 3 — attachments and search ✅
+
+`docs/document-attachments-search-spec.md`, version 1.0. Migration **015**.
+
+**Attached files are in the database**, decided with the developer and unlike
+certificate attachments, which are files in a folder. Two reasons specific to
+manuals: every backup then holds them — there is a test that a backup made
+with a 50 KB drawing in it gives that drawing back **byte for byte** — and in
+step 6 a manual travels to a vessel inside one package with its pages. A
+folder beside the database is a folder that arrives separately, or not at all.
+
+**Attachments follow draft → publish**, because an attached form in a manual
+is a controlled document (§1.2). Attaching a file, uploading a new version or
+marking one to be removed is an unpublished change to the page, exactly like
+editing its text; reading the page shows the files **as published**; and each
+published revision records which versions it was issued with, in
+`document_page_revision_attachment`. That last table is what makes the rest
+work: the history of Rev 2 hands out Rev 2's form, Compare can say
+"Fire_drill_form.docx v2 → v3 · Muster_list.pdf added · Old_form.doc
+removed", and Restore puts an old revision's whole set back into the draft.
+
+Three storage rules worth stating:
+
+- **Versions are immutable.** Uploading a new one writes another row. So
+  making v1 current again — which is what Restore does — adds a *copy* of v1
+  as the newest version, exactly as restoring text makes the old content the
+  current draft. The test asserts the copied bytes and the note "Restored v1".
+- **Removal waits for a revision.** A published file is marked, stays in the
+  list struck through, and leaves when the page's next revision is published;
+  it can be undone until then. A file that has never been published has no
+  revision for its removal to be recorded in, so that one goes now —
+  soft-deleted, and the confirmation says which of the two is about to happen.
+- **25 MB, refused before anything is written.** The rule and its wording are
+  in the domain (`DocumentAttachmentLimits`), so both are testable without a
+  database, and the refusal says what to do instead. The test uses one byte
+  over the limit and one byte under it, and then checks that no row, no
+  version and no blob were written.
+
+**The trap this round had to avoid.** A page can now be published because one
+of its *files* changed, with nobody having touched the words — and the
+publisher took the draft as the new text. An empty draft would have published
+a blank page. `DocumentRevisionWriter` keeps the published text when there is
+no draft, and a test publishes a manual whose only change is an attachment and
+then asserts the page still says what it said, and that search still finds it
+by its words.
+
+That writer is also where this round's one refactor came from: publishing one
+page as one revision now does four things (the revision, its plain text, its
+index row, its attachment set), and both kinds of publishing do it. Doing
+those four in two places is how two places start to differ, so it is one
+place, called by `publishPage` and by the manual loop. `DocumentPublisher`
+came out of the round at 279 lines rather than well over 300.
+
+**Search** (§2). A box above the spaces list; at least two characters and
+Enter; results in place of the tree, each with the space it is in and a few
+words either side of the match; Clear goes back to the tree. Titles (drafts
+included), the text of each page's **latest published** revision, and
+attachment names and descriptions. Unpublished draft text is not searched —
+it is not the document yet — and a draft-only page is found by its title.
+
+**FTS5 is there, and is used — for the immutable half only.** §2.3 said to
+check rather than assume, so `tst_DocumentSearchIndex` creates a real
+`CREATE VIRTUAL TABLE … USING fts5` and matches two words through it: the
+SQLite in this project's Qt is 3.53.0 and has it. The answer shaped the
+design:
+
+- Revision text goes through an FTS5 index. That text is **immutable**, so an
+  index over it can never be wrong — it can only be *missing*, which
+  `fillInMissing()` repairs at every start. It is also the only part big
+  enough for an index to matter, and FTS5 matches **words** rather than
+  substrings, which is the behaviour a manual wants: "drill" finds drills and
+  drilling, and does not find a word that merely contains those letters.
+- Titles and attachment names are matched **directly**, with LIKE. They change
+  whenever somebody types, and a second copy of a mutable thing is a copy that
+  can be stale. A search that quietly misses a page is worse in this program
+  than a search that takes a moment, and these are short fields: there is no
+  number of them at this module's size that makes scanning them slow.
+
+Two things about that to put to the developer rather than bury. The FTS5
+table is **the one table in this project with no audit or sync columns**
+(CLAUDE.md §6.5), because it is an index and not a table of record: it holds
+no fact of its own, nothing syncs it, and it is rebuilt from
+`document_page_revision` whenever a row is missing. And `plain_text` on that
+revision is the one **stored derived value** §6.7 has no quarrel with, for the
+reason §6.7 itself gives — the row it belongs to is never edited, so it cannot
+go stale, unlike a certificate's status. Both are written into the migration's
+comments where the next person will meet them.
+
+A vessel never finds another vessel's page: the query asks
+`DocumentSpaceRepository` which spaces are visible, which is the one place
+that rule lives, and a test checks it by page text, by title and by
+attachment name.
+
+**Opening a file** (§1.4). There is no file to open in place — the bytes are
+in the database, which is the point — so Open writes a copy into a folder of
+the program's own under the computer's temporary location, opens that, and
+**says it is a copy**, because a change made to it would otherwise be lost
+without a word. Each version gets its own sub-folder, so opening v1 and v2 of
+one form does not have them overwrite each other and a file still open in
+Word never blocks the next copy. The folder is emptied when the program closes
+and again at the next start, since a crash leaves copies behind.
+
+The folder is **passed in from the module and never worked out further down** —
+the rule CLAUDE.md §10.1 exists for. Every test passes a `QTemporaryDir`, and
+one of them asserts that the copy landed inside the folder it was given.
+
+**One crash, found by a test.** `writeTemporaryCopy()` cleared its
+out-parameter before checking it for null, so a caller that did not want the
+path back — which the signature allowed — segfaulted. Every other optional
+out-parameter in this project is guarded; this one now is too, and defaults to
+`nullptr` so the signature says it is optional.
+
+**Tests** (§3), 70 suites and 924 cases, up from 64/880 — six new suites and
+44 cases:
+
+- `tst_DocumentAttachments` (8) — the draft → publish story: attaching makes
+  the page unpublished, publishing records exactly that version, a new version
+  is not published until the page is, removal waits for the revision and can
+  be undone, a never-published file goes now, and an old revision still hands
+  out the version it was published with.
+- `tst_DocumentAttachmentRules` (3) — the refusals: over the limit (with
+  nothing half-written), empty, and a vessel changing a company space's files,
+  which also checks that Open and Save as… still work there.
+- `tst_DocumentAttachmentPublishing` (5) — a manual: a page whose only change
+  is a file is listed by Publish revision… and keeps its text; Compare lists
+  the three kinds of attachment change; Restore brings back an old set and
+  marks a file the old revision did not have.
+- `tst_DocumentAttachmentFiles` (6) — Open writes a copy in the right place
+  and nowhere else, two versions do not collide, cleanUp empties the folder,
+  Save as… writes where it is told, the refusal's own wording, and the
+  backup's byte-for-byte test.
+- `tst_DocumentSearch` (8) — what a search finds: title, published text, not
+  draft text, attachment name and description, every word required,
+  case-insensitive, one letter finds nothing, and another vessel's page never.
+- `tst_DocumentSearchIndex` (3) — the FTS5 proof, the fill-in for revisions
+  published before 015, and the index repairing itself when a row goes
+  missing.
+
+**File sizes** (CLAUDE.md §9). Two files came back well over and were split
+along seams that earn their keep: `DocumentSearchIndex.cpp` (359) into
+maintaining the index and `DocumentSearchQuery` asking it — different callers,
+different moments — and `DocumentsWidget.cpp` (343) by moving Save, Discard
+and Publish into `DocumentPageActions`, the fourth of this module's small
+action classes beside the tree's, the history's and the attachments'. The
+attachment repository split three ways as the pages did in step 1: the files,
+`DocumentAttachmentVersions` for the versions and their bytes, and
+`DocumentAttachmentRemovals` for taking one away.
+
+The module's largest production file is now `DocumentAttachmentRepository.cpp`
+at 310, with `DocumentTreePanel.cpp` at 307, `DocumentHistoryDialog.cpp` at
+306 and `DocumentPageRepository.cpp` unchanged at 305 — all inside the "~300"
+the rule is written as, and reported rather than contorted.
+
+On the test side, `tst_DocumentPublishing.cpp` went **479 → 420** without
+losing a case: the eleven copies of its eight-line setup became one shared
+`Stack`, which is also what every constructor change in this round would
+otherwise have had to be applied to eleven times. The two step 3 suites that
+came back over 400 were split as described above.
+
+**Verification.** Clean Debug and Release rebuilds from empty build
+directories, 0 warnings, **70/70 suites and 924/924 cases** in each. `dist\`
+redeployed with the exe copied first and `windeployqt` after it. The app was
+not launched — the developer does the on-screen checks.
+
+**Not in step 3:** restoring a file that a later revision removed, which is
+the same question as restoring a withdrawn page and waits with it; searching
+the text inside attached files, which needs libraries this compiler cannot
+build (the search box's tooltip says so); links between pages and templates
+(step 4); printed output (step 5); office → vessel packages (step 6).
+
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -4862,27 +5033,32 @@ were all updated to match.
 
 ## Next step
 
-**Document Management, step 3 — attachments and search.** Steps 1 and 2 are
-in: spaces, the page tree, the editor, draft → publish, and now history,
-comparison and restore. Step 2 is waiting on the developer's on-screen
-checks.
+**Document Management, step 4 — links between pages, and templates.** Steps
+1, 2 and 3 are in: spaces, the page tree, the editor, draft → publish,
+history, comparison, restore, attachments and search. Steps 2 and 3 are
+waiting on the developer's on-screen checks.
 
-Per `docs/document-management-spec.md` §3 the step is files attached to a
-page, and finding a page by what is written in it. No spec for it yet — bring
-it up here first, the same way every step in this project has gone.
+Per `docs/document-management-spec.md` §3 the step is a link from one page to
+another, and a template to start a page from. No spec for it yet — bring it
+up here first, the same way every step in this project has gone.
 
-Two things from this project's own history are worth having in view while
-designing it. An attachment is a file, and the certificates module already
-learned what that costs: paths stored in the database are **relative** to a
-configured root (CLAUDE.md §6.9), the root is per vessel and absolute and is
-re-chosen on every machine, and replacing a file archives the one it
-replaced rather than overwriting it. The documents module currently owns no
-files at all — pictures are in the database, which is what makes a page and
-its pictures travel together — so where attachments live is a real decision
-and not a detail: in `document_image`'s manner, or in a folder like
-certificate attachments.
+What is already in place for it. A link needs something stable to point at,
+and a page id is exactly that: ids are UUIDs, they survive a page being
+renamed, moved in the tree or published again (CLAUDE.md §6.1), so a link
+written as a page id does not break when a manual is reorganised — whereas a
+link written as a title breaks the first time somebody edits one. Worth
+deciding early, because the link has to live inside the page's HTML and
+`DocumentBlocks` will be asked to compare pages containing them.
 
-The other is that **the comparison from step 2 is what step 5 prints.**
+Two questions the spec will have to answer. A link into a page that is later
+**withdrawn** from a manual, or into one that is not visible to this
+installation (another vessel's space, §4.3) — what the reader sees then is a
+decision, not a detail. And whether a link counts as a change to the page
+when the page it points at changes: it does not, by the same reasoning that
+puts the attachment set on the revision rather than on the page.
+
+The other thing to keep in view is that **the comparison from step 2 is what
+step 5 prints.**
 `DocumentDiff` returns what changed and nothing about how to show it, so the
 change bars, the Record of Revisions and the List of Effective Pages all
 have their answer already; `DocumentDiffRenderer` paints it for the screen
@@ -4900,8 +5076,15 @@ Carried over, unchanged by this round and listed with reasons in
 `docs/roadmap-and-pending.md`: the audit trail viewer; ship-to-shore sync
 and role-based access control (deliberately last); and making the sidebar
 badge share `CertificateListRows`. The module's largest production file is
-still `DocumentPageRepository.cpp` at 305, untouched by step 2; what step 2
-added is split and under the guideline.
+`DocumentAttachmentRepository.cpp` at 310; everything step 3 added is split
+and inside the guideline, and `tst_DocumentPublishing.cpp` lost 59 lines to
+the shared test fixture without losing a case.
+
+Two of step 3's decisions are the developer's to confirm or overrule, written
+out in its entry above: the FTS5 index table has no audit or sync columns
+because it is an index rather than a table of record, and `plain_text` is a
+stored derived value that §6.7 permits because the row holding it is
+immutable.
 
 The developer's own pending items are on that page too: the work laptop's
 setup-time restore, two V TRE CSV rows whose survey date is before the

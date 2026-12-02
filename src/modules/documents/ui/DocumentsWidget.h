@@ -8,9 +8,16 @@
 
 #include <memory>
 
+class DocumentAttachmentActions;
+class DocumentAttachmentFiles;
+class DocumentAttachmentRemovals;
+class DocumentAttachmentRepository;
+class DocumentAttachmentSets;
+class DocumentAttachmentVersions;
 class DocumentHistoryActions;
 class DocumentHistoryReader;
 class DocumentImageStore;
+class DocumentPageActions;
 class DocumentPageMoves;
 class DocumentPageRemovals;
 class DocumentPageRepository;
@@ -18,6 +25,8 @@ class DocumentPageView;
 class DocumentPublisher;
 class DocumentRestorer;
 class DocumentRevisionStore;
+class DocumentSearchQuery;
+class DocumentSearchPanel;
 class DocumentSpacePanel;
 class DocumentSpaceRepository;
 class DocumentTreePanel;
@@ -37,7 +46,11 @@ public:
                     DocumentPageMoves& moves, DocumentPageRemovals& removals,
                     DocumentRevisionStore& revisions, DocumentPublisher& publisher,
                     DocumentHistoryReader& history, DocumentRestorer& restorer,
-                    DocumentImageStore& images, QWidget* parent = nullptr);
+                    DocumentImageStore& images, DocumentAttachmentRepository& attachments,
+                    DocumentAttachmentVersions& attachmentVersions,
+                    DocumentAttachmentRemovals& attachmentRemovals,
+                    DocumentAttachmentSets& attachmentSets, DocumentAttachmentFiles& files,
+                    DocumentSearchQuery& search, QWidget* parent = nullptr);
 
     // Out of line because m_historyActions holds a type this header only
     // names.
@@ -64,6 +77,13 @@ private:
     // same question of the same page the screen is showing.
     bool currentState(DocumentPageState* state);
 
+    // A result was clicked: show that page, wherever it is (§2.1).
+    void openSearchResult(const QString& spaceId, const QString& pageId);
+
+    // "SMS Manual › Chapter 5" for a search result, which only this screen
+    // can work out — it owns the spaces and the tree.
+    QString trailForHit(const QString& spaceId, const QString& pageId);
+
     DocumentSpaceRepository& m_spaces;
     DocumentPageRepository&  m_pages;
     DocumentRevisionStore&   m_revisions;
@@ -73,6 +93,15 @@ private:
     // (document-history-spec.md §2, §3, §4.1).
     std::unique_ptr<DocumentHistoryActions> m_historyActions;
 
+    // Save, Discard draft and Publish… — what each asks before it writes.
+    std::unique_ptr<DocumentPageActions> m_pageActions;
+
+    // What each button of the Attachments list asks before it acts (§1.1).
+    std::unique_ptr<DocumentAttachmentActions> m_attachmentActions;
+
+    DocumentAttachmentRepository& m_attachments;
+
+    DocumentSearchPanel* m_searchPanel = nullptr;
     DocumentSpacePanel* m_spacePanel = nullptr;
     DocumentTreePanel*  m_treePanel  = nullptr;
     DocumentPageView*   m_pageView   = nullptr;

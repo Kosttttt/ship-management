@@ -4,9 +4,11 @@
 #include <QString>
 #include <QStringList>
 
+class DocumentAttachmentRepository;
 class DocumentPageRemovals;
 class DocumentPageRepository;
 class DocumentRevisionStore;
+class DocumentRevisionWriter;
 class DocumentSpaceRepository;
 class QSqlDatabase;
 
@@ -23,7 +25,8 @@ class DocumentPublisher
 public:
     DocumentPublisher(QSqlDatabase& database, DocumentSpaceRepository& spaces,
                       DocumentPageRepository& pages, DocumentPageRemovals& removals,
-                      DocumentRevisionStore& revisions);
+                      DocumentRevisionStore& revisions, DocumentRevisionWriter& writer,
+                      DocumentAttachmentRepository& attachments);
 
     // One line of the Publish revision… dialog (§6.2).
     struct PendingChange {
@@ -78,5 +81,14 @@ private:
     // Withdrawal, which is a removal and lives with the other removals.
     DocumentPageRemovals&   m_removals;
     DocumentRevisionStore&   m_revisions;
+
+    // Publishing one page as one revision — the step both kinds of
+    // publishing are built out of (step 3 gave it three more things to do).
+    DocumentRevisionWriter&       m_writer;
+
+    // Whether a page whose words are untouched has changed anyway, because
+    // one of its files has (§1.2).
+    DocumentAttachmentRepository& m_attachments;
+
     QString                  m_errorString;
 };

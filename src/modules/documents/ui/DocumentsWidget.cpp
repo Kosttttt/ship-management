@@ -1,14 +1,20 @@
 #include "modules/documents/ui/DocumentsWidget.h"
 
+#include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
+#include "modules/documents/data/DocumentSearchQuery.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
+#include "modules/documents/ui/DocumentAttachmentActions.h"
+#include "modules/documents/ui/DocumentAttachmentPanel.h"
 #include "modules/documents/ui/DocumentHistoryActions.h"
+#include "modules/documents/ui/DocumentPageActions.h"
 #include "modules/documents/ui/DocumentPageView.h"
 #include "modules/documents/ui/DocumentPublishDialog.h"
+#include "modules/documents/ui/DocumentSearchPanel.h"
 #include "modules/documents/ui/DocumentSpacePanel.h"
 #include "modules/documents/ui/DocumentTreePanel.h"
 
@@ -22,18 +28,29 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
                                  DocumentPageMoves& moves, DocumentPageRemovals& removals,
                                  DocumentRevisionStore& revisions, DocumentPublisher& publisher,
                                  DocumentHistoryReader& history, DocumentRestorer& restorer,
-                                 DocumentImageStore& images, QWidget* parent)
+                                 DocumentImageStore&           images,
+                                 DocumentAttachmentRepository& attachments,
+                                 DocumentAttachmentVersions&   attachmentVersions,
+                                 DocumentAttachmentRemovals&   attachmentRemovals,
+                                 DocumentAttachmentSets&       attachmentSets,
+                                 DocumentAttachmentFiles& files, DocumentSearchQuery& search,
+                                 QWidget* parent)
     : QWidget(parent)
     , m_spaces(spaces)
     , m_pages(pages)
     , m_revisions(revisions)
     , m_publisher(publisher)
-    , m_historyActions(std::make_unique<DocumentHistoryActions>(pages, revisions, history,
-                                                                restorer, images, this))
+    , m_historyActions(std::make_unique<DocumentHistoryActions>(
+          pages, revisions, history, restorer, images, attachments, attachmentSets, this))
+    , m_attachmentActions(std::make_unique<DocumentAttachmentActions>(
+          attachments, attachmentVersions, attachmentRemovals, files, this))
+    , m_pageActions(std::make_unique<DocumentPageActions>(pages, revisions, publisher, this))
+    , m_attachments(attachments)
 {
-    m_spacePanel = new DocumentSpacePanel(spaces, removals, this);
-    m_treePanel  = new DocumentTreePanel(pages, moves, removals, revisions, publisher, this);
-    m_pageView   = new DocumentPageView(images, this);
+    m_searchPanel = new DocumentSearchPanel(search, this);
+    m_spacePanel  = new DocumentSpacePanel(spaces, removals, this);
+    m_treePanel   = new DocumentTreePanel(pages, moves, removals, revisions, publisher, this);
+    m_pageView    = new DocumentPageView(images, attachments, this);
 
     // Spaces above the tree, both on the left, the page on the right (§5).
     // Splitters rather than fixed widths, because a manual's page titles are
@@ -44,9 +61,18 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
     leftSplitter->addWidget(m_treePanel);
     leftSplitter->setStretchFactor(1, 1); // the tree grows, the spaces list does not
 
+    // The search box above all of it (§2.1), and its results in place of the
+    // spaces and the tree while there are any — a result is a way of getting
+    // to a page, and the tree is the other one.
+    auto* left       = new QWidget(this);
+    auto* leftLayout = new QVBoxLayout(left);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->addWidget(m_searchPanel);
+    leftLayout->addWidget(leftSplitter, 1);
+
     auto* splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setObjectName(QStringLiteral("documentsSplitter"));
-    splitter->addWidget(leftSplitter);
+    splitter->addWidget(left);
     splitter->addWidget(m_pageView);
     splitter->setStretchFactor(1, 1); // the page takes the surplus width
     splitter->setSizes({280, 820});
@@ -78,6 +104,46 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
     connect(m_treePanel, &DocumentTreePanel::compareWithPublishedRequested, this,
             [this](const QString& pageId) {
                 m_historyActions->compareDraftWithPublished(pageId);
+            });
+
+    // The Attachments list's buttons (§1.1). Each action returns true when
+    // something changed, so the list **and** the page are re-read in one
+    // place: attaching a file changes the page's unpublished-changes bar as
+    // much as editing its text does (§1.2).
+    DocumentAttachmentPanel* panel = m_pageView->attachmentPanel();
+    const auto               afterChange = [this, panel](bool changed) {
+        if (changed) {
+            panel->reload();
+            refreshPage();
+            m_treePanel->reload();
+        }
+    };
+
+    connect(panel, &DocumentAttachmentPanel::addRequested, this,
+            [this, afterChange] { afterChange(m_attachmentActions->add(m_pageId)); });
+    connect(panel, &DocumentAttachmentPanel::uploadRequested, this,
+            [this, afterChange](const QString& id) {
+                afterChange(m_attachmentActions->uploadVersion(id));
+            });
+    connect(panel, &DocumentAttachmentPanel::removeRequested, this,
+            [this, afterChange](const QString& id) {
+                afterChange(m_attachmentActions->removeOrUndo(id));
+            });
+    connect(panel, &DocumentAttachmentPanel::openRequested, this,
+            [this](const QString& id) { m_attachmentActions->open(id); });
+    connect(panel, &DocumentAttachmentPanel::saveAsRequested, this,
+            [this](const QString& id) { m_attachmentActions->saveAs(id); });
+    connect(panel, &DocumentAttachmentPanel::versionsRequested, this,
+            [this](const QString& id) { m_attachmentActions->showVersions(id); });
+
+    // Search (§2.1). The trail is this screen's to work out, because it owns
+    // the spaces and the tree.
+    m_searchPanel->setTrailResolver([this](const DocumentSearchQuery::Hit& hit) {
+        return trailForHit(hit.spaceId, hit.pageId);
+    });
+    connect(m_searchPanel, &DocumentSearchPanel::resultChosen, this,
+            [this](const QString& spaceId, const QString& pageId, const QString&) {
+                openSearchResult(spaceId, pageId);
             });
 
     // The vessel spaces are already there: the module makes them just before
@@ -142,6 +208,43 @@ void DocumentsWidget::refreshPage()
                          m_spaces.mayEdit(m_space));
 }
 
+QString DocumentsWidget::trailForHit(const QString& spaceId, const QString& pageId)
+{
+    // The space's name, then the page's ancestors — but only when the tree
+    // on the left is already showing that space. Reading another space's
+    // whole tree to label one search result would be work nobody asked for;
+    // the space's name on its own is enough to say where a result is.
+    std::optional<DocumentSpace> space;
+    if (!m_spaces.findById(spaceId, &space) || !space.has_value()) {
+        return QString();
+    }
+    if (spaceId == m_space.id) {
+        const QStringList trail = m_treePanel->trailFor(pageId);
+        if (trail.size() > 1) {
+            // Without the page's own title, which the result already shows.
+            return QStringList(trail.mid(0, trail.size() - 1)).join(QStringLiteral(" › "));
+        }
+    }
+    return space->name;
+}
+
+void DocumentsWidget::openSearchResult(const QString& spaceId, const QString& pageId)
+{
+    if (pageId.isEmpty()) {
+        return;
+    }
+
+    // Through the spaces panel, so choosing a space does everything it
+    // normally does — the tree, the §4.3 editable check, all of it.
+    if (spaceId != m_space.id) {
+        m_spacePanel->select(spaceId);
+    }
+
+    m_pageId = pageId;
+    m_treePanel->select(pageId);
+    refreshPage();
+}
+
 void DocumentsWidget::showHistory()
 {
     if (m_pageId.isEmpty()) {
@@ -166,15 +269,10 @@ void DocumentsWidget::showHistory()
 
 void DocumentsWidget::saveDraft()
 {
-    if (m_pageId.isEmpty()) {
+    if (!m_pageActions->saveDraft(m_pageId, m_pageView->draftTitle(),
+                                  m_pageView->draftContent())) {
         return;
     }
-
-    if (!m_pages.saveDraft(m_pageId, m_pageView->draftTitle(), m_pageView->draftContent())) {
-        QMessageBox::warning(this, tr("Could not save the page"), m_pages.errorString());
-        return;
-    }
-
     // The tree first: the title may have changed, and the marker for an
     // unpublished change has certainly appeared.
     m_treePanel->reload();
@@ -183,60 +281,16 @@ void DocumentsWidget::saveDraft()
 
 void DocumentsWidget::discardDraft()
 {
-    if (m_pageId.isEmpty()) {
-        return;
+    if (m_pageActions->discardDraft(m_pageId)) {
+        m_treePanel->reload();
+        refreshPage();
     }
-
-    QMessageBox confirm(this);
-    confirm.setIcon(QMessageBox::Question);
-    confirm.setWindowTitle(tr("Discard draft?"));
-    confirm.setText(tr("Throw away the unpublished changes to this page?"));
-    confirm.setInformativeText(
-        tr("The page goes back to its published version. This cannot be undone."));
-    confirm.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-    confirm.setDefaultButton(QMessageBox::No);
-
-    if (confirm.exec() != QMessageBox::Yes) {
-        return;
-    }
-
-    if (!m_pages.clearDraft(m_pageId)) {
-        QMessageBox::warning(this, tr("Could not discard the draft"), m_pages.errorString());
-        return;
-    }
-    m_treePanel->reload();
-    refreshPage();
 }
 
 void DocumentsWidget::publishPage()
 {
-    if (m_pageId.isEmpty()) {
-        return;
+    if (m_pageActions->publishPage(m_pageId)) {
+        m_treePanel->reload();
+        refreshPage();
     }
-
-    std::optional<DocumentPage> page;
-    if (!m_pages.findById(m_pageId, &page) || !page.has_value()) {
-        return;
-    }
-
-    int next = 0;
-    m_revisions.nextPageNumber(m_pageId, &next);
-
-    DocumentPublishDialog* dialog =
-        DocumentPublishDialog::forPage(page->draftTitle, next, this);
-    const int     answer = dialog->exec();
-    const QString note   = dialog->note();
-    dialog->deleteLater();
-
-    if (answer != QDialog::Accepted) {
-        return;
-    }
-
-    if (!m_publisher.publishPage(m_pageId, note)) {
-        QMessageBox::warning(this, tr("Could not publish the page"), m_publisher.errorString());
-        return;
-    }
-
-    m_treePanel->reload();
-    refreshPage();
 }

@@ -244,7 +244,7 @@ void TestDocumentHistory::theRecordOfRevisionsMarksNewChangedAndWithdrawnPages()
                               paragraph(QStringLiteral("Second"))));
     QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 reworded"), nullptr));
 
-    QVERIFY(s.removals.setWithdrawPending(seven, true));
+    QVERIFY(s.pageRemovals.setWithdrawPending(seven, true));
     QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 7 withdrawn"), nullptr));
 
     QList<DocumentSpaceRevision> spaceRevisions;

@@ -5,6 +5,7 @@
 #include <QDialog>
 #include <QString>
 
+class DocumentAttachmentSets;
 class DocumentHistoryReader;
 class DocumentImageStore;
 class QPushButton;
@@ -28,7 +29,7 @@ class DocumentRevisionsDialog : public QDialog
 
 public:
     DocumentRevisionsDialog(DocumentHistoryReader& history, DocumentImageStore& images,
-                            QWidget* parent = nullptr);
+                            DocumentAttachmentSets& sets, QWidget* parent = nullptr);
 
     // Fills the list for one Manual space. False when it could not be read,
     // with the reason in errorString().
@@ -46,8 +47,9 @@ private:
     QString selectedPageRevisionId() const;
     bool    selectedIsChanged() const;
 
-    DocumentHistoryReader& m_history;
-    DocumentImageStore&    m_images;
+    DocumentHistoryReader&  m_history;
+    DocumentImageStore&     m_images;
+    DocumentAttachmentSets& m_sets;
 
     QTreeWidget* m_tree          = nullptr;
     QPushButton* m_openButton    = nullptr;

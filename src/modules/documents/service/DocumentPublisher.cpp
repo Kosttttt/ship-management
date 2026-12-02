@@ -3,8 +3,10 @@
 #include "core/TransactionScope.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/service/DocumentRevisionWriter.h"
 
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -13,14 +15,18 @@
 #include <optional>
 
 DocumentPublisher::DocumentPublisher(QSqlDatabase& database, DocumentSpaceRepository& spaces,
-                                     DocumentPageRepository& pages,
-                                     DocumentPageRemovals&   removals,
-                                     DocumentRevisionStore&  revisions)
+                                     DocumentPageRepository&       pages,
+                                     DocumentPageRemovals&         removals,
+                                     DocumentRevisionStore&        revisions,
+                                     DocumentRevisionWriter&       writer,
+                                     DocumentAttachmentRepository& attachments)
     : m_database(database)
     , m_spaces(spaces)
     , m_pages(pages)
     , m_removals(removals)
     , m_revisions(revisions)
+    , m_writer(writer)
+    , m_attachments(attachments)
 {
 }
 
@@ -51,7 +57,16 @@ bool DocumentPublisher::publishPage(const QString& pageId, const QString& note)
             "time.");
         return false;
     }
-    if (!page->hasDraft()) {
+
+    // Since step 3 a page can have changed without a word of it changing: a
+    // file attached, a new version uploaded, one marked to go
+    // (document-attachments-search-spec.md §1.2).
+    bool attachmentsChanged = false;
+    if (!m_attachments.pageHasUnpublishedChanges(pageId, &attachmentsChanged)) {
+        m_errorString = m_attachments.errorString();
+        return false;
+    }
+    if (!page->hasDraft() && !attachmentsChanged) {
         m_errorString = QStringLiteral("This page has no unpublished changes.");
         return false;
     }
@@ -64,19 +79,8 @@ bool DocumentPublisher::publishPage(const QString& pageId, const QString& note)
         return false;
     }
 
-    int number = 0;
-    if (!m_revisions.nextPageNumber(pageId, &number)) {
-        m_errorString = m_revisions.errorString();
-        return false;
-    }
-
-    if (!m_revisions.insertPageRevision(pageId, number, QString(), page->draftTitle,
-                                        page->draftContent, note, nullptr)) {
-        m_errorString = m_revisions.errorString();
-        return false;
-    }
-    if (!m_pages.clearDraft(pageId)) {
-        m_errorString = m_pages.errorString();
+    if (!m_writer.write(*page, QString(), /*withdrawing=*/false, note, nullptr)) {
+        m_errorString = m_writer.errorString();
         return false;
     }
 
@@ -122,7 +126,20 @@ bool DocumentPublisher::pendingChanges(const QString& spaceId, QList<PendingChan
             change.kind  = PendingChange::Kind::Changed;
             change.title = page.draftTitle;
         } else {
-            continue; // published and unchanged: keeps its old revision
+            // Its words are untouched, but one of its files may not be: a
+            // form attached, a new version uploaded, one marked to go. That
+            // is a change to the manual and belongs in its next revision
+            // (document-attachments-search-spec.md §1.2).
+            bool attachmentsChanged = false;
+            if (!m_attachments.pageHasUnpublishedChanges(page.id, &attachmentsChanged)) {
+                m_errorString = m_attachments.errorString();
+                return false;
+            }
+            if (!attachmentsChanged) {
+                continue; // published and unchanged: keeps its old revision
+            }
+            change.kind  = PendingChange::Kind::Changed;
+            change.title = published->title; // the title it is published under
         }
 
         changes->append(change);
@@ -196,33 +213,13 @@ bool DocumentPublisher::publishManual(const QString& spaceId, const QString& not
             return false;
         }
 
-        std::optional<DocumentPageRevision> published;
-        if (!m_revisions.latestPageRevision(page->id, &published)) {
-            m_errorString = m_revisions.errorString();
-            return false;
-        }
-
-        int pageNumber = 0;
-        if (!m_revisions.nextPageNumber(page->id, &pageNumber)) {
-            m_errorString = m_revisions.errorString();
-            return false;
-        }
-
-        // A withdrawal records what was in force when it was withdrawn,
-        // rather than nothing: the revision that removed a section should
-        // still say what the section said.
-        const bool    withdrawing = change.kind == PendingChange::Kind::Withdrawn;
-        const QString title       = withdrawing ? published->title : page->draftTitle;
-        const QString content     = withdrawing ? published->content : page->draftContent;
-
-        if (!m_revisions.insertPageRevision(page->id, pageNumber, spaceRevisionId, title, content,
-                                            QString(), nullptr)) {
-            m_errorString = m_revisions.errorString();
-            return false;
-        }
-
-        if (!m_pages.clearDraft(page->id)) {
-            m_errorString = m_pages.errorString();
+        // One page, one revision — the same step a Collection page publishes
+        // on its own, including the plain text, the index row and the files
+        // this revision is issued with. The note stays empty: a manual has
+        // one note, written on the space revision above.
+        const bool withdrawing = change.kind == PendingChange::Kind::Withdrawn;
+        if (!m_writer.write(*page, spaceRevisionId, withdrawing, QString(), nullptr)) {
+            m_errorString = m_writer.errorString();
             return false;
         }
 

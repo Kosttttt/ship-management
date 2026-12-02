@@ -59,6 +59,12 @@ struct DocumentBlock {
 
 namespace DocumentBlocks {
 
+// A page's stored content with the HTML taken out, for search (§2.3 of
+// document-attachments-search-spec.md) and for anything else that wants the
+// words rather than the markup. Here because this is already the file that
+// knows how to read page content.
+QString plainText(const QString& content);
+
 // The blocks of a page's stored content, in reading order.
 //
 // Qt's own rich-text document does the reading: hand-rolling an HTML parser

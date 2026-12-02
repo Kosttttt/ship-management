@@ -1,5 +1,6 @@
 #include "modules/documents/ui/DocumentHistoryDialog.h"
 
+#include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
 
@@ -25,11 +26,13 @@ QString formatDate(const QDateTime& utc)
 
 DocumentHistoryDialog::DocumentHistoryDialog(DocumentHistoryReader& history,
                                              DocumentRestorer&      restorer,
-                                             DocumentImageStore& images, QWidget* parent)
+                                             DocumentImageStore&     images,
+                                             DocumentAttachmentSets& sets, QWidget* parent)
     : QDialog(parent)
     , m_history(history)
     , m_restorer(restorer)
     , m_images(images)
+    , m_sets(sets)
 {
     setObjectName(QStringLiteral("documentHistoryDialog"));
     setModal(true);
@@ -196,10 +199,18 @@ void DocumentHistoryDialog::viewSelected()
 void DocumentHistoryDialog::compareRevisions(const DocumentPageRevision& older,
                                              const DocumentPageRevision& newer)
 {
+    // Which files differ between the two, listed under the legend (§1.2).
+    QList<DocumentAttachmentSets::Change> attachmentChanges;
+    if (!m_sets.changesBetween(older.id, newer.id, &attachmentChanges)) {
+        QMessageBox::warning(this, tr("Could not read the revisions' files"),
+                             m_sets.errorString());
+        return;
+    }
+
     // The legend's wording lives in the dialog that shows it, so the Record
     // of Revisions says it the same way.
-    DocumentRevisionDialog* dialog =
-        DocumentRevisionDialog::compareRevisions(older, newer, m_images, this);
+    DocumentRevisionDialog* dialog = DocumentRevisionDialog::compareRevisions(
+        older, newer, m_images, this, attachmentChanges);
     dialog->exec();
     dialog->deleteLater();
 }

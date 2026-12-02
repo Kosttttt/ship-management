@@ -5,6 +5,8 @@
 
 #include <QString>
 
+class DocumentAttachmentRepository;
+class DocumentAttachmentSets;
 class DocumentHistoryReader;
 class DocumentImageStore;
 class DocumentPageRepository;
@@ -26,7 +28,9 @@ class DocumentHistoryActions
 public:
     DocumentHistoryActions(DocumentPageRepository& pages, DocumentRevisionStore& revisions,
                            DocumentHistoryReader& history, DocumentRestorer& restorer,
-                           DocumentImageStore& images, QWidget* dialogParent);
+                           DocumentImageStore&           images,
+                           DocumentAttachmentRepository& attachments,
+                           DocumentAttachmentSets& sets, QWidget* dialogParent);
 
     // §2. True when a revision was restored into the draft, so the caller
     // re-reads the page and the tree.
@@ -48,6 +52,11 @@ private:
     DocumentHistoryReader&  m_history;
     DocumentRestorer&       m_restorer;
     DocumentImageStore&     m_images;
+
+    // The files, so a comparison can say what changed about them (§1.2 of
+    // document-attachments-search-spec.md).
+    DocumentAttachmentRepository& m_attachments;
+    DocumentAttachmentSets&       m_sets;
 
     // Where the dialogs appear: the screen, so they are centred on the
     // window the user is looking at.

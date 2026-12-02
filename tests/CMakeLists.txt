@@ -186,6 +186,27 @@ ship_add_migrations(tst_DocumentHistoryUi)
 add_ship_test(tst_DocumentRestore
     modules/documents/tst_DocumentRestore.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentRestore)
+
+# Document Management, step 3 — attachments and search
+# (document-attachments-search-spec.md §3).
+add_ship_test(tst_DocumentAttachments
+    modules/documents/tst_DocumentAttachments.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentAttachments)
+add_ship_test(tst_DocumentSearch
+    modules/documents/tst_DocumentSearch.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentSearch)
+add_ship_test(tst_DocumentAttachmentPublishing
+    modules/documents/tst_DocumentAttachmentPublishing.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentAttachmentPublishing)
+add_ship_test(tst_DocumentAttachmentFiles
+    modules/documents/tst_DocumentAttachmentFiles.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentAttachmentFiles)
+add_ship_test(tst_DocumentAttachmentRules
+    modules/documents/tst_DocumentAttachmentRules.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentAttachmentRules)
+add_ship_test(tst_DocumentSearchIndex
+    modules/documents/tst_DocumentSearchIndex.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentSearchIndex)
 add_ship_test(tst_CertificateImportPlaceholder
     modules/certificates/tst_CertificateImportPlaceholder.cpp ShipCertificates)
 ship_add_migrations(tst_CertificateImportPlaceholder)

@@ -1,5 +1,6 @@
 #include "modules/documents/ui/DocumentRevisionsDialog.h"
 
+#include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
 
@@ -38,12 +39,14 @@ QString markOf(DocumentHistoryReader::RevisionPage::Kind kind)
 
 } // namespace
 
-DocumentRevisionsDialog::DocumentRevisionsDialog(DocumentHistoryReader& history,
-                                                 DocumentImageStore&    images,
-                                                 QWidget*               parent)
+DocumentRevisionsDialog::DocumentRevisionsDialog(DocumentHistoryReader&  history,
+                                                 DocumentImageStore&     images,
+                                                 DocumentAttachmentSets& sets,
+                                                 QWidget*                parent)
     : QDialog(parent)
     , m_history(history)
     , m_images(images)
+    , m_sets(sets)
 {
     setObjectName(QStringLiteral("documentRevisionsDialog"));
     setModal(true);
@@ -202,8 +205,15 @@ void DocumentRevisionsDialog::compareSelected()
         return;
     }
 
-    DocumentRevisionDialog* dialog =
-        DocumentRevisionDialog::compareRevisions(*previous, *revision, m_images, this);
+    QList<DocumentAttachmentSets::Change> attachmentChanges;
+    if (!m_sets.changesBetween(previous->id, revision->id, &attachmentChanges)) {
+        QMessageBox::warning(this, tr("Could not read the revisions' files"),
+                             m_sets.errorString());
+        return;
+    }
+
+    DocumentRevisionDialog* dialog = DocumentRevisionDialog::compareRevisions(
+        *previous, *revision, m_images, this, attachmentChanges);
     dialog->exec();
     dialog->deleteLater();
 }

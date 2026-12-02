@@ -189,7 +189,7 @@ void TestDocumentRestore::aWithdrawnPagesRevisionIsReadableButNotRestorable()
                               paragraph(QStringLiteral("Towing"))));
     QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
 
-    QVERIFY(s.removals.setWithdrawPending(chapter, true));
+    QVERIFY(s.pageRemovals.setWithdrawPending(chapter, true));
     QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 withdrawn"), nullptr));
 
     QList<DocumentSpaceRevision> spaceRevisions;

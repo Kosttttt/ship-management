@@ -7,6 +7,7 @@
 #include <QList>
 #include <QString>
 
+class DocumentAttachmentSets;
 class DocumentImageStore;
 class DocumentRestorer;
 class QPushButton;
@@ -25,7 +26,8 @@ class DocumentHistoryDialog : public QDialog
 
 public:
     DocumentHistoryDialog(DocumentHistoryReader& history, DocumentRestorer& restorer,
-                          DocumentImageStore& images, QWidget* parent = nullptr);
+                          DocumentImageStore& images, DocumentAttachmentSets& sets,
+                          QWidget* parent = nullptr);
 
     // Fills the list for one page. `manualSpace` adds the "Manual rev"
     // column, which a Collection space has nothing to put in. False when the
@@ -58,9 +60,13 @@ private:
 
     QString describe(const DocumentHistoryReader::PageHistoryEntry& entry) const;
 
-    DocumentHistoryReader& m_history;
-    DocumentRestorer&      m_restorer;
-    DocumentImageStore&    m_images;
+    DocumentHistoryReader&  m_history;
+    DocumentRestorer&       m_restorer;
+    DocumentImageStore&     m_images;
+
+    // Which files each revision was published with, so a comparison can say
+    // so under its legend (§1.2 of document-attachments-search-spec.md).
+    DocumentAttachmentSets& m_sets;
 
     QTableWidget* m_table           = nullptr;
     QPushButton*  m_viewButton      = nullptr;

@@ -32,6 +32,12 @@ public:
     // The selected space, or an empty one when nothing is selected.
     DocumentSpace selectedSpace() const;
 
+    // Selects one space by id, as a search result does when the page it
+    // found is in a space the tree is not showing
+    // (document-attachments-search-spec.md §2.1). Does nothing when that
+    // space is not visible here, which is the §4.3 answer.
+    void select(const QString& spaceId);
+
 signals:
     // The selection changed, or the list was rebuilt under it.
     void spaceSelected(const QString& spaceId);

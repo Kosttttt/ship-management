@@ -2,8 +2,13 @@
 
 #include <QString>
 
+class DocumentAttachmentRemovals;
+class DocumentAttachmentRepository;
+class DocumentAttachmentSets;
+class DocumentAttachmentVersions;
 class DocumentHistoryReader;
 class DocumentPageRepository;
+class QSqlDatabase;
 
 // Putting an old revision of a page back (document-history-spec.md §5).
 //
@@ -21,7 +26,10 @@ class DocumentPageRepository;
 class DocumentRestorer
 {
 public:
-    DocumentRestorer(DocumentPageRepository& pages, DocumentHistoryReader& history);
+    DocumentRestorer(QSqlDatabase& database, DocumentPageRepository& pages,
+                     DocumentHistoryReader& history, DocumentAttachmentRepository& attachments,
+                     DocumentAttachmentRemovals& removals, DocumentAttachmentSets& sets,
+                     DocumentAttachmentVersions& versions);
 
     // Copies that revision's title and content into its page's draft,
     // replacing whatever draft was there. Whether to ask first is the
@@ -36,7 +44,17 @@ public:
     QString errorString() const;
 
 private:
-    DocumentPageRepository& m_pages;
-    DocumentHistoryReader&  m_history;
-    QString                 m_errorString;
+    // The files that revision was published with, back into the draft set
+    // (§1.2 of document-attachments-search-spec.md): an old revision's form
+    // is as much a part of it as its words.
+    bool restoreAttachments(const QString& pageId, const QString& pageRevisionId);
+
+    QSqlDatabase&                 m_database;
+    DocumentPageRepository&       m_pages;
+    DocumentHistoryReader&        m_history;
+    DocumentAttachmentRepository& m_attachments;
+    DocumentAttachmentRemovals&   m_removals;
+    DocumentAttachmentSets&       m_sets;
+    DocumentAttachmentVersions&   m_versions;
+    QString                       m_errorString;
 };

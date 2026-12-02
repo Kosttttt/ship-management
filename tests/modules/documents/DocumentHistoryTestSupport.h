@@ -3,37 +3,61 @@
 #include "DocumentTestSupport.h"
 
 #include "core/VesselRepository.h"
+#include "modules/documents/data/DocumentAttachmentRemovals.h"
+#include "modules/documents/data/DocumentAttachmentRepository.h"
+#include "modules/documents/data/DocumentAttachmentSets.h"
+#include "modules/documents/data/DocumentAttachmentVersions.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentImageStore.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
+#include "modules/documents/data/DocumentSearchIndex.h"
+#include "modules/documents/data/DocumentSearchQuery.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
+#include "modules/documents/service/DocumentRevisionWriter.h"
 
-// The fixture the step 2 suites share (document-history-spec.md §7): history,
-// restore and the two history screens all need the same stack built on a
-// temporary database.
+// **The module's whole stack**, on a temporary database, for the suites that
+// need more than one piece of it at once — history, restore, publishing,
+// pictures and attachments.
 //
-// Its own header rather than more in DocumentTestSupport.h, so that step 1's
-// suites do not start depending on step 2's classes to compile.
+// It started in step 2 as the history suites' fixture and grew into this when
+// step 3 gave publishing three more things to depend on. One fixture rather
+// than a block of eight declarations at the top of every test: the suites
+// that had those blocks were a third constructor calls, and every change to a
+// constructor meant editing eleven copies of the same six lines.
+//
+// Still separate from DocumentTestSupport.h, which stays as the small shared
+// pieces — opening a temporary database, the installation contexts, seeding a
+// vessel — so a suite that needs only those is not made to compile all of
+// this.
 namespace DocumentHistoryTestSupport {
 
-// Everything one of these tests needs, built once instead of in every case.
-// Held by value and never copied, because each piece below holds a reference
-// to the pieces above it.
+// Held by value and never copied, because each piece holds references to the
+// ones above it. In dependency order, which is also the order the module
+// itself builds them in.
 struct Stack {
     QSqlDatabase            db;
     VesselRepository        vessels;
     DocumentSpaceRepository spaces;
     DocumentPageRepository  pages;
     DocumentRevisionStore   revisions;
-    DocumentPageRemovals    removals;
-    DocumentPublisher       publisher;
-    DocumentHistoryReader   history;
-    DocumentRestorer        restorer;
+    DocumentPageRemovals    pageRemovals;
     DocumentImageStore      images;
+
+    DocumentAttachmentVersions   versions;
+    DocumentAttachmentSets       sets;
+    DocumentAttachmentRepository attachments;
+    DocumentAttachmentRemovals   attachmentRemovals;
+    DocumentSearchIndex          searchIndex;
+    DocumentSearchQuery          search;
+
+    DocumentRevisionWriter writer;
+    DocumentPublisher      publisher;
+    DocumentHistoryReader  history;
+    DocumentRestorer       restorer;
 
     Stack(QSqlDatabase database, const InstallationContext& installation)
         : db(database)
@@ -41,11 +65,18 @@ struct Stack {
         , spaces(db, installation, vessels)
         , pages(db, spaces)
         , revisions(db, installation.nodeId())
-        , removals(db, pages)
-        , publisher(db, spaces, pages, removals, revisions)
-        , history(db, spaces, pages)
-        , restorer(pages, history)
+        , pageRemovals(db, pages)
         , images(db, installation.nodeId())
+        , versions(db, installation.nodeId())
+        , sets(db, installation.nodeId())
+        , attachments(db, pages, sets, versions, installation.nodeId())
+        , attachmentRemovals(db, attachments, sets)
+        , searchIndex(db)
+        , search(db, spaces)
+        , writer(pages, revisions, searchIndex, sets)
+        , publisher(db, spaces, pages, pageRemovals, revisions, writer, attachments)
+        , history(db, spaces, pages)
+        , restorer(db, pages, history, attachments, attachmentRemovals, sets, versions)
     {
     }
 

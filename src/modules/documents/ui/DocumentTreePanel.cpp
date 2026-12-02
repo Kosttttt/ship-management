@@ -228,6 +228,19 @@ void DocumentTreePanel::reload()
     emit pageSelected(selectedPageId());
 }
 
+void DocumentTreePanel::select(const QString& pageId)
+{
+    const QList<QTreeWidgetItem*> found =
+        m_tree->findItems(QString(), Qt::MatchContains | Qt::MatchRecursive);
+    for (QTreeWidgetItem* item : found) {
+        if (item->data(0, kPageIdRole).toString() == pageId) {
+            m_tree->setCurrentItem(item);
+            m_tree->scrollToItem(item);
+            return;
+        }
+    }
+}
+
 QString DocumentTreePanel::selectedPageId() const
 {
     const QTreeWidgetItem* item = m_tree->currentItem();
