@@ -6,7 +6,7 @@
 #include "modules/documents/ui/DocumentPageView.h"
 #include "modules/documents/ui/DocumentPublishDialog.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
-#include "modules/documents/ui/DocumentTreePanel.h"
+#include "modules/documents/ui/DocumentLibraryTree.h"
 
 #include <QFrame>
 #include <QLabel>
@@ -84,8 +84,7 @@ bool makeFileOnlyChange(Stack& s, FileOnlyChange* made, const QString& fileName,
         made->spaceId = page.spaceId;
         made->pageId  = page.pageId;
     } else {
-        if (!s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                         QString(), &made->spaceId)) {
+        if (!addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &made->spaceId)) {
             return false;
         }
         if (!s.pages.create(made->spaceId, QString(), QStringLiteral("1.2 Fire Drills"),
@@ -149,7 +148,7 @@ void TestDocumentUnpublishedChanges::theBarIsShownForAFileOnlyChange()
     std::optional<DocumentSpace> space;
     QVERIFY(s.spaces.findById(made.spaceId, &space));
 
-    DocumentPageView view(s.images, s.attachments);
+    DocumentPageView view(s.images);
     view.showPage(state, *space, {QStringLiteral("Circulars"), state.published.title},
                   /*editable=*/true);
 
@@ -168,19 +167,26 @@ void TestDocumentUnpublishedChanges::theTreeMarkerIsShownForAFileOnlyChange()
     FileOnlyChange made;
     QVERIFY(makeFileOnlyChange(s, &made, QStringLiteral("SM 73.docx")));
 
-    std::optional<DocumentSpace> space;
-    QVERIFY(s.spaces.findById(made.spaceId, &space));
-
     DocumentPageStatus status(s.revisions, s.attachments);
-    DocumentTreePanel  tree(s.pages, s.moves, s.pageRemovals, s.revisions, s.publisher, status);
-    tree.setSpace(*space, /*editable=*/true);
 
-    auto* widget = tree.findChild<QTreeWidget*>(QStringLiteral("documentPageTree"));
+    // document-library-spec.md §5: one tree of folders → documents → pages,
+    // so a page is a child of its document rather than a top-level row.
+    DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
+                             s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
+                             s.moves, s.pageRemovals, s.revisions, s.publisher, status,
+                             s.filePublisher);
+    tree.setLibrary(QString());
+    tree.selectPage(made.spaceId, made.pageId);
+
+    auto* widget = tree.findChild<QTreeWidget*>(QStringLiteral("documentLibraryTree"));
     QVERIFY(widget != nullptr);
-    QCOMPARE(widget->topLevelItemCount(), 1);
+    QCOMPARE(widget->topLevelItemCount(), 1); // the document
+
+    QTreeWidgetItem* document = widget->topLevelItem(0);
+    QCOMPARE(document->childCount(), 1);
 
     // §5's marker, and its tooltip.
-    QTreeWidgetItem* item = widget->topLevelItem(0);
+    QTreeWidgetItem* item = document->child(0);
     QVERIFY2(item->text(0).endsWith(QStringLiteral("•")), qPrintable(item->text(0)));
     QCOMPARE(item->toolTip(0), QStringLiteral("Has unpublished changes"));
 }
@@ -194,7 +200,7 @@ void TestDocumentUnpublishedChanges::aCollectionPagesPublishButtonIsEnabledForAF
     std::optional<DocumentSpace> space;
     QVERIFY(s.spaces.findById(made.spaceId, &space));
 
-    DocumentPageView view(s.images, s.attachments);
+    DocumentPageView view(s.images);
     view.showPage(stateOf(s, made.pageId, false), *space,
                   {QStringLiteral("Circulars"), QStringLiteral("1.2 Fire Drills")},
                   /*editable=*/true);

@@ -2,6 +2,7 @@
 
 #include "modules/documents/domain/DocumentPage.h"
 #include "modules/documents/domain/DocumentSpace.h"
+#include "modules/documents/ui/DocumentLibraryNode.h"
 
 #include <QString>
 #include <QWidget>
@@ -10,52 +11,76 @@
 
 class DocumentAttachmentActions;
 class DocumentAttachmentFiles;
+class DocumentAttachmentPanel;
 class DocumentAttachmentRemovals;
 class DocumentAttachmentRepository;
 class DocumentAttachmentSets;
 class DocumentAttachmentVersions;
+class DocumentDetailPresenter;
+class DocumentDetailView;
+class DocumentFileActions;
+class DocumentFilePublisher;
+class DocumentFileVersions;
+class DocumentFolderMoves;
+class DocumentFolderRemovals;
+class DocumentFolderRepository;
 class DocumentHistoryActions;
 class DocumentHistoryReader;
 class DocumentImageStore;
+class DocumentLibraryPanel;
+class DocumentLibraryScope;
+class DocumentLibrarySelector;
+class DocumentLibraryTree;
 class DocumentPageActions;
 class DocumentPageMoves;
 class DocumentPageStatus;
 class DocumentPageRemovals;
 class DocumentPageRepository;
-class DocumentPageView;
 class DocumentPublisher;
 class DocumentRestorer;
 class DocumentRevisionStore;
 class DocumentSearchNavigation;
 class DocumentSearchPanel;
 class DocumentSearchQuery;
-class DocumentSpacePanel;
 class DocumentSpaceRepository;
-class DocumentTreePanel;
+class DocumentSpaceWrites;
+class DocumentStandardFolderApplier;
+class DocumentStandardFolders;
 
-// The Documents screen (document-management-spec.md §5): spaces and the page
-// tree on the left, the page on the right.
+// The Documents screen — **three columns** (document-library-spec.md §5): the
+// library tree on the left, what is selected in the middle, attachments on
+// the right.
 //
-// It owns nothing but the three panels and the wiring between them — which
-// space is chosen, which page, and what Save means. Every rule it needs is
-// asked of the repositories rather than kept here (CLAUDE.md §4 rule 3).
+// It owns the columns and the wiring between them — which library is chosen,
+// which document, which page, and what each button means. Every rule it needs
+// is asked of a repository rather than kept here (CLAUDE.md §4 rule 3).
+//
+// It replaces the two-column screen of step 1: DocumentSpacePanel and
+// DocumentTreePanel are gone, because §5 asks for one tree of folders →
+// documents → pages rather than a drop-down of spaces above a tree of pages.
 class DocumentsWidget : public QWidget
 {
     Q_OBJECT
 
 public:
-    DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRepository& pages,
-                    DocumentPageMoves& moves, DocumentPageRemovals& removals,
-                    DocumentRevisionStore& revisions, DocumentPublisher& publisher,
-                    DocumentHistoryReader& history, DocumentRestorer& restorer,
-                    DocumentImageStore& images, DocumentAttachmentRepository& attachments,
-                    DocumentAttachmentVersions& attachmentVersions,
-                    DocumentAttachmentRemovals& attachmentRemovals,
+    DocumentsWidget(DocumentLibraryScope& scope, DocumentFolderRepository& folders,
+                    DocumentFolderMoves& folderMoves, DocumentFolderRemovals& folderRemovals,
+                    DocumentStandardFolderApplier& standardFolders,
+                    DocumentStandardFolders&       standardStructure,
+                    DocumentSpaceRepository& spaces, DocumentSpaceWrites& spaceWrites,
+                    DocumentPageRepository& pages, DocumentPageMoves& moves,
+                    DocumentPageRemovals& removals, DocumentRevisionStore& revisions,
+                    DocumentPublisher& publisher, DocumentHistoryReader& history,
+                    DocumentRestorer& restorer, DocumentImageStore& images,
+                    DocumentAttachmentRepository& attachments,
+                    DocumentAttachmentVersions&   attachmentVersions,
+                    DocumentAttachmentRemovals&   attachmentRemovals,
                     DocumentAttachmentSets& attachmentSets, DocumentAttachmentFiles& files,
+                    DocumentFileVersions& fileVersions, DocumentFilePublisher& filePublisher,
                     DocumentSearchQuery& search, DocumentPageStatus& status,
                     QWidget* parent = nullptr);
 
-    // Out of line because m_historyActions holds a type this header only
+    // Out of line because the action objects hold types this header only
     // names.
     ~DocumentsWidget() override;
 
@@ -65,14 +90,6 @@ public:
     void useSearchPanel(DocumentSearchPanel* panel);
 
 private:
-    void spaceChanged(const QString& spaceId);
-    void pageChanged(const QString& pageId);
-
-    // Re-reads the selected page and redraws the right-hand side. Called
-    // after anything that could have changed it, rather than each caller
-    // working out what to refresh.
-    void refreshPage();
-
     void saveDraft();
     void discardDraft();
     void publishPage();
@@ -81,15 +98,25 @@ private:
     // draft, so the tree and the page are re-read.
     void showHistory();
 
-    // The page's state as the panels have it, so History and Compare ask the
-    // same question of the same page the screen is showing.
-    bool currentState(DocumentPageState* state);
+    // Everything that follows a write: the tree's markers and titles, then
+    // the two right-hand columns. In one place, because every action on this
+    // screen needs exactly this.
+    void reloadAfterChange();
 
+    // Wiring, in the order the columns are built. Separate functions because
+    // one constructor doing all of it was what pushed this file over the
+    // ~300-line rule last time (CLAUDE.md §9).
+    void connectTree();
+    void connectPageView();
+    void connectFileView();
+    void connectAttachments();
 
     DocumentSpaceRepository& m_spaces;
-    DocumentPageRepository&  m_pages;
-    DocumentRevisionStore&   m_revisions;
-    DocumentPublisher&       m_publisher;
+
+    // What is selected and what the middle and right columns therefore show
+    // (§5). It holds which document and which page, because everything here
+    // acts on those two.
+    std::unique_ptr<DocumentDetailPresenter> m_presenter;
 
     // What History…, Revisions… and Compare with published open
     // (document-history-spec.md §2, §3, §4.1).
@@ -98,22 +125,19 @@ private:
     // Save, Discard draft and Publish… — what each asks before it writes.
     std::unique_ptr<DocumentPageActions> m_pageActions;
 
-    // What each button of the Attachments list asks before it acts (§1.1).
+    // What each button of the Attachments column asks before it acts (§1.1).
     std::unique_ptr<DocumentAttachmentActions> m_attachmentActions;
 
-    DocumentAttachmentRepository& m_attachments;
-
-    // "Does this page have unpublished changes?" and the page state built
-    // from it (documents-layout-spec.md §1.3).
-    DocumentPageStatus&           m_status;
+    // And the same for a File document's own buttons (§5).
+    std::unique_ptr<DocumentFileActions> m_fileActions;
 
     // §2.2: the search box lives in the window header; getting from one of
     // its results to a page is this screen's half of the job.
     DocumentSearchNavigation* m_searchNavigation = nullptr;
-    DocumentSpacePanel* m_spacePanel = nullptr;
-    DocumentTreePanel*  m_treePanel  = nullptr;
-    DocumentPageView*   m_pageView   = nullptr;
 
-    DocumentSpace m_space;
-    QString       m_pageId;
+    DocumentLibrarySelector* m_selector     = nullptr;
+    DocumentLibraryTree*     m_tree         = nullptr;
+    DocumentLibraryPanel*    m_libraryPanel = nullptr;
+    DocumentDetailView*      m_detail       = nullptr;
+    DocumentAttachmentPanel* m_attachmentPanel = nullptr;
 };

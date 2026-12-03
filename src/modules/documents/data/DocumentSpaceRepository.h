@@ -1,6 +1,5 @@
 #pragma once
 
-#include "core/InstallationContext.h"
 #include "modules/documents/domain/DocumentSpace.h"
 
 #include <QList>
@@ -8,73 +7,79 @@
 
 #include <optional>
 
+class DocumentLibraryScope;
 class QSqlDatabase;
-class VesselRepository;
 
 // Reads and writes `document_space`. The only file holding SQL for it
 // (CLAUDE.md §4 rule 2).
 //
-// **Who sees and may change what is enforced here** (§4.3, CLAUDE.md §3):
+// **The table now holds documents** — Manual, Collection or File — rather
+// than spaces (document-library-spec.md §2, §3; CLAUDE.md §5). The class
+// keeps its name because the table does, and for the same reason: renaming
+// both would mean rewriting every query and every test in the module for no
+// change in behaviour.
 //
-//   * OFFICE: everything. Creates, renames and deletes company spaces.
-//   * VESSEL: company spaces **read-only** — they will arrive from the office
-//     by package in step 6 — plus its own vessel space, which it may edit.
-//     Another vessel's space is not shown at all.
-//
-// The "which vessel spaces are visible" half comes from VesselRepository,
-// which already applies the installation's vessel filter on every query. So
-// a VESSEL installation sees exactly one vessel and therefore exactly one
-// vessel space, and an archived vessel disappears from both at once — one
-// rule, in one place, rather than a second copy of it here.
+// Who sees and may change what is enforced here, through
+// DocumentLibraryScope (§4) — one implementation shared with the folder
+// repository, because CLAUDE.md §3 is explicit that the vessel filter belongs
+// in the Repository layer and in one place: "A screen that forgets would leak
+// another vessel's data to a crew member."
 class DocumentSpaceRepository
 {
 public:
-    DocumentSpaceRepository(QSqlDatabase&              database,
-                            const InstallationContext& installation,
-                            VesselRepository&          vessels);
+    DocumentSpaceRepository(QSqlDatabase& database, DocumentLibraryScope& scope,
+                            const QString& nodeId);
 
-    // Company spaces first, then vessel spaces, each group by position and
-    // then name. Only spaces this installation may see.
-    bool list(QList<DocumentSpace>* spaces);
+    // Every document this installation may see, Company library first, each
+    // library by position and then name. What search needs, which looks
+    // across both libraries (§5).
+    bool list(QList<DocumentSpace>* documents);
 
-    bool findById(const QString& id, std::optional<DocumentSpace>* space);
+    // The documents of one library. What the tree needs, which shows one
+    // library at a time. A library this installation may not see comes back
+    // empty rather than as an error.
+    bool listIn(const QString& vesselId, QList<DocumentSpace>* documents);
 
-    // OFFICE only: a vessel installation does not create company spaces, and
-    // its own space is made for it.
-    bool createCompanySpace(const QString& name, SpaceKind kind, const QString& description,
-                            QString* newId = nullptr);
+    bool findById(const QString& id, std::optional<DocumentSpace>* document);
 
-    bool rename(const QString& spaceId, const QString& name);
+    // Creating, renaming, moving and deleting a document are
+    // DocumentSpaceWrites, beside this class (CLAUDE.md §9): this one answers
+    // "which documents are there and who may touch them", which is what
+    // every screen and every other repository needs, and the writes are what
+    // four menu items need.
 
-    // Soft delete (CLAUDE.md §6.4). The caller is responsible for the pages:
-    // DocumentPageRepository::softDeleteSpacePages() takes them, and the
-    // screen asks first (§5).
-    //
-    // A vessel space cannot be deleted — it belongs to the vessel, not to
-    // whoever is looking at it, and an archived vessel's space is hidden
-    // rather than removed (§4.3).
-    bool softDelete(const QString& spaceId);
+    // §4's write rule for one document, for the screen to grey its menu items
+    // with. The repository refuses regardless; this is so a person is not
+    // told off after typing.
+    bool mayEdit(const DocumentSpace& document);
 
-    // Giving each active vessel a space of its own is DocumentVesselSpaces,
-    // beside this class (§4.3).
-
-    // §4.3's write rule, for the screen to grey its buttons with. The
-    // repository refuses regardless; this is so a person is not told off
-    // after typing.
-    bool mayEdit(const DocumentSpace& space) const;
+    // The same question about a whole library, for the menu items that are
+    // about the library rather than about one document — New folder, New
+    // document, Apply standard folders.
+    bool mayEditLibrary(const QString& vesselId, bool* editable);
 
     QString errorString() const;
 
+    // Finds the document and checks this installation may change it. The
+    // three lines that start rename, move and delete alike — public so
+    // DocumentSpaceWrites asks §4's rule rather than deciding it a second
+    // time.
+    bool findEditable(const QString& documentId, DocumentSpace* document);
+
+    // One past the last document of that folder in that library, so a new or
+    // moved document lands at the end of its neighbours.
+    int nextPosition(const QString& vesselId, const QString& folderId);
+
+    // The library scope these two classes share, for DocumentSpaceWrites to
+    // ask the same questions of.
+    DocumentLibraryScope& scope() { return m_scope; }
+
+    QString nodeId() const { return m_nodeId; }
+
 private:
-    bool isScopedToOneVessel() const;
 
-    // The vessel ids this installation may see, from VesselRepository — which
-    // excludes archived vessels and, in VESSEL mode, every vessel but its own.
-    bool visibleVesselIds(QStringList* ids);
-
-    QSqlDatabase&       m_database;
-    // By value, never by reference — see InstallationContext.h.
-    InstallationContext m_installation;
-    VesselRepository&   m_vessels;
-    QString             m_errorString;
+    QSqlDatabase&         m_database;
+    DocumentLibraryScope& m_scope;
+    QString               m_nodeId;
+    QString               m_errorString;
 };

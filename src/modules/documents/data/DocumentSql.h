@@ -65,4 +65,22 @@ inline void bindSiblingCondition(QSqlQuery& query, const QString& parentId)
     query.addBindValue(parentId);
 }
 
+// "In this library", where an empty vesselId means the Company library and is
+// stored as NULL (document-library-spec.md §3).
+//
+// Written the same way as siblingCondition() above and for exactly the same
+// reason: an empty QString binds as SQL NULL, and `NULL = ''` is *unknown*
+// rather than true, so the obvious condition would silently match no rows —
+// which here would mean an empty Company library and no error anywhere.
+inline QString libraryCondition()
+{
+    return QStringLiteral("((? = 1 AND vessel_id IS NULL) OR vessel_id = ?)");
+}
+
+inline void bindLibraryCondition(QSqlQuery& query, const QString& vesselId)
+{
+    query.addBindValue(vesselId.isEmpty() ? 1 : 0);
+    query.addBindValue(vesselId);
+}
+
 } // namespace DocumentSql

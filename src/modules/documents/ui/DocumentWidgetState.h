@@ -39,6 +39,16 @@ void remember(QSplitter* splitter, const QString& key);
 // only decides where it starts.
 void rememberSize(QWidget* dialog, const QString& key, double fallbackShare = 0.7);
 
+// Whether a foldable panel was left folded (document-library-spec.md §5:
+// "the fold state and widths are remembered").
+//
+// `defaultFolded` is the answer the first time, before the user has ever
+// folded that panel — which lets the attachments panel keep its own §2.3
+// rule, "folded when the page has no files", as its default while still
+// honouring a choice the user has actually made.
+bool foldedState(const QString& key, bool defaultFolded);
+void setFoldedState(const QString& key, bool folded);
+
 // For the tests: where these values are stored, so a throwaway settings file
 // can be pointed at and the real one never touched (CLAUDE.md §10.1).
 void   setSettingsFileOverride(const QString& filePath);

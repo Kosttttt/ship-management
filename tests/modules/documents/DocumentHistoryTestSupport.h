@@ -7,6 +7,10 @@
 #include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentAttachmentVersions.h"
+#include "modules/documents/data/DocumentFileVersions.h"
+#include "modules/documents/data/DocumentFolderMoves.h"
+#include "modules/documents/data/DocumentFolderRemovals.h"
+#include "modules/documents/data/DocumentFolderRepository.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentImageStore.h"
 #include "modules/documents/data/DocumentPageMoves.h"
@@ -15,7 +19,12 @@
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSearchIndex.h"
 #include "modules/documents/data/DocumentSearchQuery.h"
+#include "modules/documents/data/DocumentLibraryScope.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/data/DocumentSpaceWrites.h"
+#include "modules/documents/data/DocumentStandardFolderApplier.h"
+#include "modules/documents/data/DocumentStandardFolders.h"
+#include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
@@ -43,7 +52,13 @@ namespace DocumentHistoryTestSupport {
 struct Stack {
     QSqlDatabase            db;
     VesselRepository        vessels;
+
+    // document-library-spec.md §4: every repository asks this one object who
+    // may see and change which library, which is why it comes before them.
+    DocumentLibraryScope    scope;
+
     DocumentSpaceRepository spaces;
+    DocumentSpaceWrites     spaceWrites;
     DocumentPageRepository  pages;
     DocumentRevisionStore   revisions;
     DocumentPageRemovals    pageRemovals;
@@ -57,6 +72,15 @@ struct Stack {
     DocumentSearchIndex          searchIndex;
     DocumentSearchQuery          search;
 
+    DocumentFolderRepository      folders;
+    DocumentFolderMoves           folderMoves;
+    DocumentFolderRemovals        folderRemovals;
+    DocumentStandardFolders       standardFolders;
+    DocumentStandardFolderApplier standardApplier;
+
+    DocumentFileVersions  fileVersions;
+    DocumentFilePublisher filePublisher;
+
     DocumentPageStatus     status;
     DocumentRevisionWriter writer;
     DocumentPublisher      publisher;
@@ -66,7 +90,9 @@ struct Stack {
     Stack(QSqlDatabase database, const InstallationContext& installation)
         : db(database)
         , vessels(db, installation)
-        , spaces(db, installation, vessels)
+        , scope(installation, vessels)
+        , spaces(db, scope, installation.nodeId())
+        , spaceWrites(db, spaces)
         , pages(db, spaces)
         , revisions(db, installation.nodeId())
         , pageRemovals(db, pages)
@@ -78,6 +104,13 @@ struct Stack {
         , attachmentRemovals(db, attachments, sets)
         , searchIndex(db)
         , search(db, spaces)
+        , folders(db, scope, installation.nodeId())
+        , folderMoves(db, folders)
+        , folderRemovals(db, folders)
+        , standardFolders(db, scope, installation.nodeId())
+        , standardApplier(db, scope, folders, vessels)
+        , fileVersions(db, installation.nodeId())
+        , filePublisher(db, spaces, fileVersions, revisions)
         , status(revisions, attachments)
         , writer(pages, revisions, searchIndex, sets)
         , publisher(db, spaces, pages, pageRemovals, revisions, writer, status)
@@ -89,6 +122,22 @@ struct Stack {
     Stack(const Stack&)            = delete;
     Stack& operator=(const Stack&) = delete;
 };
+
+// A document at the top of the **Company library** — what createCompanySpace
+// made before the library existed, and where §3.2 of
+// document-library-spec.md says those spaces end up. An empty folder id is
+// the top level of a library, and an empty vessel id is the Company one.
+inline bool addDocument(Stack& s, const QString& name, SpaceKind kind, QString* newId)
+{
+    return s.spaceWrites.create(QString(), QString(), name, kind, QString(), newId);
+}
+
+// The same in a vessel's library, or inside a folder.
+inline bool addDocumentIn(Stack& s, const QString& vesselId, const QString& folderId,
+                          const QString& name, SpaceKind kind, QString* newId)
+{
+    return s.spaceWrites.create(vesselId, folderId, name, kind, QString(), newId);
+}
 
 inline QString paragraph(const QString& text)
 {

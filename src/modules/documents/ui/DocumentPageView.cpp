@@ -1,9 +1,7 @@
 #include "modules/documents/ui/DocumentPageView.h"
 
-#include "modules/documents/ui/DocumentAttachmentPanel.h"
 #include "modules/documents/ui/DocumentPageEditor.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
-#include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QFont>
 #include <QFrame>
@@ -11,7 +9,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QSplitter>
 #include <QStackedWidget>
 #include <QToolBar>
 #include <QVBoxLayout>
@@ -36,12 +33,10 @@ QString revisionLine(const DocumentPageState& state)
 
 } // namespace
 
-DocumentPageView::DocumentPageView(DocumentImageStore&           images,
-                                   DocumentAttachmentRepository& attachments, QWidget* parent)
+DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
     : QWidget(parent)
     , m_images(images)
 {
-    m_attachments = new DocumentAttachmentPanel(attachments, this);
     m_breadcrumb = new QLabel(QString(), this);
     m_breadcrumb->setObjectName(QStringLiteral("documentBreadcrumb"));
     m_breadcrumb->setWordWrap(true);
@@ -120,23 +115,16 @@ DocumentPageView::DocumentPageView(DocumentImageStore&           images,
     m_stack->insertWidget(kReadingPage, m_reader);
     m_stack->insertWidget(kEditingPage, m_editorPage);
 
-    // The page above, its files below, in a splitter: a manual page can have
-    // four forms on it or none, and how much room they get is the reader's
-    // business (§1.1).
-    auto* belowThePage = new QSplitter(Qt::Vertical, this);
-    belowThePage->setObjectName(QStringLiteral("documentPageSplitter"));
-    belowThePage->addWidget(m_stack);
-    belowThePage->addWidget(m_attachments);
-    belowThePage->setStretchFactor(0, 1); // the page grows, the list does not
-
-    // §2.3: remembered, like every other divider on this screen.
-    DocumentWidgetState::remember(belowThePage, QStringLiteral("page"));
+    // document-library-spec.md §5 moves the Attachments list out of this
+    // widget and into a column of its own on the right, so the page gets the
+    // full height. The screen owns that panel now and tells it which page to
+    // show — which is why there is no vertical splitter here any more.
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(m_breadcrumb);
     layout->addLayout(headerRow);
     layout->addWidget(m_draftBar);
-    layout->addWidget(belowThePage, 1);
+    layout->addWidget(m_stack, 1);
 
     connect(m_editButton, &QPushButton::clicked, this, &DocumentPageView::startEditing);
     connect(m_historyButton, &QPushButton::clicked, this, &DocumentPageView::historyRequested);
@@ -173,7 +161,6 @@ void DocumentPageView::showNothing(const QString& message)
     m_draftBar->setVisible(false);
     m_reader->clear();
     m_stack->setCurrentIndex(kReadingPage);
-    m_attachments->showFor(QString(), false);
 }
 
 void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSpace& space,
@@ -220,7 +207,6 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
 
     // The files on the page, with Add/Upload/Remove greyed where the space
     // is read-only (§1.5).
-    m_attachments->showFor(state.page.id, editable);
 
     updateBar();
 }

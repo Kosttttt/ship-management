@@ -192,15 +192,13 @@ void TestDocumentImages::somethingThatIsNotAPictureIsRefused()
 void TestDocumentImages::anEditedPictureIsANewRowAndTheOlderRevisionKeepsTheOld()
 {
     DocumentHistoryTestSupport::Stack s(database(), officeContext());
-    DocumentSpaceRepository& spaces    = s.spaces;
     DocumentPageRepository&  pages     = s.pages;
     DocumentRevisionStore&   revisions = s.revisions;
     DocumentImageStore&      images    = s.images;
     DocumentPublisher&       publisher = s.publisher;
 
     QString spaceId;
-    QVERIFY(spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                      QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
 
     QString pageId;
     QVERIFY(pages.create(spaceId, QString(), QStringLiteral("Mooring plan"), &pageId));

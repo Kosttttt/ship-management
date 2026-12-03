@@ -42,8 +42,7 @@ struct Manual {
 
 bool makePublishedManual(Stack& s, Manual* made)
 {
-    if (!s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                     &made->spaceId)) {
+    if (!addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &made->spaceId)) {
         return false;
     }
     if (!s.pages.create(made->spaceId, QString(), QStringLiteral("Chapter 5"), &made->pageId)) {

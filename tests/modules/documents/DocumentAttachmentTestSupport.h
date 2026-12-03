@@ -37,8 +37,7 @@ inline bool makePublishedCollectionPage(DocumentHistoryTestSupport::Stack& s,
                                         const QString&                     spaceName,
                                         const QString& pageTitle, PublishedPage* made)
 {
-    if (!s.spaces.createCompanySpace(spaceName, SpaceKind::Collection, QString(),
-                                     &made->spaceId)) {
+    if (!addDocument(s, spaceName, SpaceKind::Collection, &made->spaceId)) {
         return false;
     }
     if (!s.pages.create(made->spaceId, QString(), pageTitle, &made->pageId)) {

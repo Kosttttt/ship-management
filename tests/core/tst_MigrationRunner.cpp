@@ -30,10 +30,24 @@ private slots:
     void rejectsDuplicateVersionNumbers();
     void reportsMissingMigrationsFolder();
 
+    // The table-rebuild mode (document-library-spec.md §3.1).
+    void plainModeCannotDropAReferencedTable();
+    void tableRebuildModeDropsAReferencedTable();
+    void tableRebuildRefusesToCommitBrokenReferences();
+    void markerIsRecognisedOnlyOnALineOfItsOwn();
+
 private:
     void writeMigration(const QString& fileName, const QString& sql);
     bool tableExists(const QString& tableName);
     int  rowCountOf(const QString& tableName);
+
+    // For the table-rebuild tests. Foreign keys are off by default on a new
+    // SQLite connection, and the whole point of the mode is what happens
+    // when they are on, so these tests turn them on as Database.cpp does.
+    void    turnOnForeignKeys();
+    bool    foreignKeysAreOn();
+    void    writeParentAndChild();
+    QString rebuildSql(bool copyTheRows);
 
     std::unique_ptr<QTemporaryDir> m_folder;
     QString                        m_connectionName;
@@ -274,6 +288,170 @@ void TestMigrationRunner::reportsMissingMigrationsFolder()
     QVERIFY(!runner.run());
     QVERIFY(runner.errorString().contains(QStringLiteral("was not found")));
 }
+
+// ---------------------------------------------------------------------------
+// The table-rebuild mode (document-library-spec.md §3.1). Tested here on its
+// own, with throwaway migrations of two tables, rather than only through the
+// real migration 016 — the mode is a piece of core, and what it does is
+// "SQLite's procedure", not "whatever the documents module happens to need".
+// ---------------------------------------------------------------------------
+
+void TestMigrationRunner::turnOnForeignKeys()
+{
+    QSqlQuery pragma(QSqlDatabase::database(m_connectionName));
+    QVERIFY(pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON")));
+    QCOMPARE(foreignKeysAreOn(), true);
+}
+
+bool TestMigrationRunner::foreignKeysAreOn()
+{
+    QSqlQuery pragma(QSqlDatabase::database(m_connectionName));
+    return pragma.exec(QStringLiteral("PRAGMA foreign_keys")) && pragma.next()
+           && pragma.value(0).toInt() == 1;
+}
+
+// A parent table, a child table that references it, and one row in each.
+// The starting point for every test below.
+void TestMigrationRunner::writeParentAndChild()
+{
+    writeMigration(QStringLiteral("001_create_tables.sql"),
+                   QStringLiteral("CREATE TABLE parent (id TEXT PRIMARY KEY NOT NULL,"
+                                  " name TEXT NOT NULL);\n"
+                                  "CREATE TABLE child (id TEXT PRIMARY KEY NOT NULL,"
+                                  " parent_id TEXT NOT NULL,"
+                                  " FOREIGN KEY (parent_id) REFERENCES parent (id));\n"
+                                  "INSERT INTO parent (id, name) VALUES ('p1', 'first');\n"
+                                  "INSERT INTO child (id, parent_id) VALUES ('c1', 'p1');"));
+
+    QSqlDatabase    database = QSqlDatabase::database(m_connectionName);
+    MigrationRunner first(database, m_folder->path());
+    QVERIFY2(first.run(), qPrintable(first.errorString()));
+}
+
+// The rebuild as migration 016 does it: a new table with the wider shape,
+// every row copied, the old one dropped, the new one renamed into place.
+QString TestMigrationRunner::rebuildSql(bool copyTheRows)
+{
+    return QStringLiteral(
+               "CREATE TABLE parent_new (id TEXT PRIMARY KEY NOT NULL, name TEXT,"
+               " extra TEXT);\n")
+           + (copyTheRows ? QStringLiteral("INSERT INTO parent_new (id, name)"
+                                           " SELECT id, name FROM parent;\n")
+                          : QString())
+           + QStringLiteral("DROP TABLE parent;\n"
+                            "ALTER TABLE parent_new RENAME TO parent;");
+}
+
+void TestMigrationRunner::plainModeCannotDropAReferencedTable()
+{
+    // Why the mode has to exist at all. With foreign keys on — which is how
+    // Database.cpp opens every connection — DROP TABLE on a referenced table
+    // performs an implicit DELETE FROM first, and that breaks child.parent_id.
+    // Migration 011 got away with the plain path only because nothing
+    // references the certificate table.
+    turnOnForeignKeys();
+    writeParentAndChild();
+
+    writeMigration(QStringLiteral("002_rebuild_parent.sql"), rebuildSql(true));
+
+    QSqlDatabase    database = QSqlDatabase::database(m_connectionName);
+    MigrationRunner runner(database, m_folder->path());
+
+    QVERIFY(!runner.run());
+    QVERIFY(runner.errorString().contains(QStringLiteral("rolled back")));
+
+    // Rolled back whole: the original table and its row are untouched.
+    QCOMPARE(rowCountOf(QStringLiteral("parent")), 1);
+    QCOMPARE(rowCountOf(QStringLiteral("child")), 1);
+    QCOMPARE(rowCountOf(QStringLiteral("schema_version")), 1);
+}
+
+void TestMigrationRunner::tableRebuildModeDropsAReferencedTable()
+{
+    turnOnForeignKeys();
+    writeParentAndChild();
+
+    writeMigration(QStringLiteral("002_rebuild_parent.sql"),
+                   MigrationRunner::tableRebuildMarker() + QStringLiteral("\n")
+                       + rebuildSql(true));
+
+    QSqlDatabase    database = QSqlDatabase::database(m_connectionName);
+    MigrationRunner runner(database, m_folder->path());
+
+    QVERIFY2(runner.run(), qPrintable(runner.errorString()));
+
+    // The rebuilt table has the new column, the old row is still in it, and
+    // the child row still points at a parent that is there.
+    QCOMPARE(rowCountOf(QStringLiteral("parent")), 1);
+    QCOMPARE(rowCountOf(QStringLiteral("child")), 1);
+
+    QSqlQuery query(QSqlDatabase::database(m_connectionName));
+    QVERIFY(query.exec(QStringLiteral("SELECT p.name FROM child c"
+                                      " JOIN parent p ON p.id = c.parent_id")));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toString(), QStringLiteral("first"));
+
+    QVERIFY(query.exec(QStringLiteral("SELECT extra FROM parent")));
+    QVERIFY(query.next());
+
+    // And the connection is as it was found. A mode that left foreign keys
+    // off would disable them for the rest of the program's run.
+    QCOMPARE(foreignKeysAreOn(), true);
+}
+
+void TestMigrationRunner::tableRebuildRefusesToCommitBrokenReferences()
+{
+    turnOnForeignKeys();
+    writeParentAndChild();
+
+    // The mistake the procedure is meant to catch: the rows are not copied
+    // across, so the child is left pointing at a parent that no longer
+    // exists. Without foreign keys on, nothing would complain until somebody
+    // read the page months later — which is why §3.1 insists the check runs
+    // before the commit.
+    writeMigration(QStringLiteral("002_rebuild_parent.sql"),
+                   MigrationRunner::tableRebuildMarker() + QStringLiteral("\n")
+                       + rebuildSql(false));
+
+    QSqlDatabase    database = QSqlDatabase::database(m_connectionName);
+    MigrationRunner runner(database, m_folder->path());
+
+    QVERIFY(!runner.run());
+    QVERIFY(runner.errorString().contains(QStringLiteral("broken references")));
+    QVERIFY(runner.errorString().contains(QStringLiteral("child")));
+
+    // Rolled back cleanly: the parent row is back, nothing was recorded, and
+    // foreign keys are on again.
+    QCOMPARE(rowCountOf(QStringLiteral("parent")), 1);
+    QCOMPARE(rowCountOf(QStringLiteral("child")), 1);
+    QCOMPARE(rowCountOf(QStringLiteral("schema_version")), 1);
+    QCOMPARE(foreignKeysAreOn(), true);
+
+    QSqlQuery query(QSqlDatabase::database(m_connectionName));
+    QVERIFY2(!query.exec(QStringLiteral("SELECT extra FROM parent")),
+             "the rebuilt table must not have survived the rollback");
+}
+
+void TestMigrationRunner::markerIsRecognisedOnlyOnALineOfItsOwn()
+{
+    // A migration that merely mentions the marker in a sentence must run the
+    // ordinary way. Otherwise a comment explaining the procedure would
+    // quietly switch it on.
+    turnOnForeignKeys();
+    writeParentAndChild();
+
+    writeMigration(QStringLiteral("002_rebuild_parent.sql"),
+                   QStringLiteral("-- Not the same thing as ")
+                       + MigrationRunner::tableRebuildMarker()
+                       + QStringLiteral(" on a line of its own.\n") + rebuildSql(true));
+
+    QSqlDatabase    database = QSqlDatabase::database(m_connectionName);
+    MigrationRunner runner(database, m_folder->path());
+
+    QVERIFY2(!runner.run(), "a mention inside a sentence must not switch the mode on");
+    QCOMPARE(rowCountOf(QStringLiteral("parent")), 1);
+}
+
 
 QTEST_MAIN(TestMigrationRunner)
 #include "tst_MigrationRunner.moc"

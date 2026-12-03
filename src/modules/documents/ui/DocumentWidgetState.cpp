@@ -7,6 +7,8 @@
 #include <QSplitter>
 #include <QWidget>
 
+#include <memory>
+
 namespace {
 
 QString g_settingsFileOverride;
@@ -70,6 +72,18 @@ private:
 };
 
 } // namespace
+
+bool DocumentWidgetState::foldedState(const QString& key, bool defaultFolded)
+{
+    std::unique_ptr<QSettings> settings(openSettings(nullptr));
+    return settings->value(QStringLiteral("documents/fold/") + key, defaultFolded).toBool();
+}
+
+void DocumentWidgetState::setFoldedState(const QString& key, bool folded)
+{
+    std::unique_ptr<QSettings> settings(openSettings(nullptr));
+    settings->setValue(QStringLiteral("documents/fold/") + key, folded);
+}
 
 void DocumentWidgetState::setSettingsFileOverride(const QString& filePath)
 {

@@ -11,8 +11,14 @@
 DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationContext& installation)
     : m_installation(installation)
     , m_vessels(database, installation)
-    , m_spaces(database, installation, m_vessels)
-    , m_vesselSpaces(database, installation, m_vessels)
+    , m_scope(installation, m_vessels)
+    , m_folders(database, m_scope, installation.nodeId())
+    , m_folderMoves(database, m_folders)
+    , m_folderRemovals(database, m_folders)
+    , m_standardFolders(database, m_scope, installation.nodeId())
+    , m_standardFolderApplier(database, m_scope, m_folders, m_vessels)
+    , m_spaces(database, m_scope, installation.nodeId())
+    , m_spaceWrites(database, m_spaces)
     , m_pages(database, m_spaces)
     , m_moves(database, m_pages)
     , m_removals(database, m_pages)
@@ -31,6 +37,8 @@ DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationConte
     , m_history(database, m_spaces, m_pages)
     , m_restorer(database, m_pages, m_history, m_attachments, m_attachmentRemovals,
                  m_attachmentSets, m_attachmentVersions)
+    , m_fileVersions(database, installation.nodeId())
+    , m_filePublisher(database, m_spaces, m_fileVersions, m_revisions)
     // §1.4: a folder of the program's own, under the computer's temporary
     // location, passed down from here. Nothing below this line ever works
     // out a path for itself (CLAUDE.md §10.1).
@@ -68,10 +76,6 @@ QIcon DocumentsModule::icon() const
 
 QWidget* DocumentsModule::createMainWidget(QWidget* parent)
 {
-    // §4.3: one space per active vessel, made the first time this screen is
-    // built rather than at start-up, so a program that never opens Documents
-    // never writes a row — and idempotent, so opening it again changes
-    // nothing.
     // §2.3: revisions published before migration 015 have no plain text and
     // nothing to find them by, so they are filled in once — here, the first
     // time the screen opens after the update, rather than at start-up, so a
@@ -88,17 +92,33 @@ QWidget* DocumentsModule::createMainWidget(QWidget* parent)
         qInfo() << "Indexed" << indexed << "published revisions for search";
     }
 
-    int created = 0;
-    if (!m_vesselSpaces.ensureAll(&created)) {
-        // Not fatal: the company spaces are still readable, and the vessel
-        // spaces will be made the next time this screen opens.
-        qWarning() << "Could not create the vessel spaces:" << m_vesselSpaces.errorString();
+    // §2: the standard vessel folder structure, and every vessel library
+    // that has not got it yet. The seed writes the default structure only
+    // into an empty table, and Apply adds missing folders only — so both are
+    // safe to run every time this screen opens, and a vessel added to the
+    // fleet since last time gets its folders without anybody pressing
+    // anything.
+    if (!m_standardFolders.ensureSeeded()) {
+        qWarning() << "Could not write the standard folders:"
+                   << m_standardFolders.errorString();
     }
 
-    m_screen = new DocumentsWidget(m_spaces, m_pages, m_moves, m_removals, m_revisions,
-                                   m_publisher, m_history, m_restorer, m_images, m_attachments,
-                                   m_attachmentVersions, m_attachmentRemovals,
-                                   m_attachmentSets, m_files, m_search, m_status, parent);
+    int addedFolders = 0;
+    if (!m_standardFolderApplier.applyToAllVessels(&addedFolders)) {
+        // Not fatal: the libraries are all still readable, and the folders
+        // will be added the next time this screen opens.
+        qWarning() << "Could not apply the standard folders:"
+                   << m_standardFolderApplier.errorString();
+    } else if (addedFolders > 0) {
+        qInfo() << "Added" << addedFolders << "standard folders";
+    }
+
+    m_screen = new DocumentsWidget(
+        m_scope, m_folders, m_folderMoves, m_folderRemovals, m_standardFolderApplier,
+        m_standardFolders, m_spaces, m_spaceWrites, m_pages, m_moves, m_removals, m_revisions,
+        m_publisher, m_history, m_restorer, m_images, m_attachments, m_attachmentVersions,
+        m_attachmentRemovals, m_attachmentSets, m_files, m_fileVersions, m_filePublisher,
+        m_search, m_status, parent);
     joinSearchToScreen();
     return m_screen;
 }

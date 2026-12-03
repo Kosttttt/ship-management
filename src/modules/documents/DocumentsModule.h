@@ -7,6 +7,10 @@
 #include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentAttachmentVersions.h"
+#include "modules/documents/data/DocumentFileVersions.h"
+#include "modules/documents/data/DocumentFolderMoves.h"
+#include "modules/documents/data/DocumentFolderRemovals.h"
+#include "modules/documents/data/DocumentFolderRepository.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentImageStore.h"
 #include "modules/documents/data/DocumentPageMoves.h"
@@ -15,9 +19,13 @@
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSearchIndex.h"
 #include "modules/documents/data/DocumentSearchQuery.h"
+#include "modules/documents/data/DocumentLibraryScope.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
-#include "modules/documents/data/DocumentVesselSpaces.h"
+#include "modules/documents/data/DocumentSpaceWrites.h"
+#include "modules/documents/data/DocumentStandardFolderApplier.h"
+#include "modules/documents/data/DocumentStandardFolders.h"
 #include "modules/documents/service/DocumentAttachmentFiles.h"
+#include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
@@ -80,15 +88,27 @@ private:
     // members in declaration order.
     InstallationContext m_installation;
 
-    // Core-owned, and read here for one thing: which vessels are active, so
-    // each gets its own space (§4.3).
+    // Core-owned, and read here for two things: which vessels are active, so
+    // the Library drop-down can list them, and which libraries this
+    // installation may see at all (document-library-spec.md §4).
     VesselRepository m_vessels;
 
-    // In the order they depend on each other: the pages ask the spaces about
-    // permission, the moves ask the pages, and the publisher needs all three
-    // plus the revisions.
+    // **Who may see and change which library** (§4), in one place, consulted
+    // by every repository below. Declared before all of them.
+    DocumentLibraryScope m_scope;
+
+    // The library: folders, the standard structure, and applying it (§2, §3).
+    DocumentFolderRepository      m_folders;
+    DocumentFolderMoves           m_folderMoves;
+    DocumentFolderRemovals        m_folderRemovals;
+    DocumentStandardFolders       m_standardFolders;
+    DocumentStandardFolderApplier m_standardFolderApplier;
+
+    // In the order they depend on each other: the pages ask the documents
+    // about permission, the moves ask the pages, and the publisher needs all
+    // three plus the revisions.
     DocumentSpaceRepository m_spaces;
-    DocumentVesselSpaces    m_vesselSpaces;
+    DocumentSpaceWrites     m_spaceWrites;
     DocumentPageRepository  m_pages;
     DocumentPageMoves       m_moves;
     DocumentPageRemovals    m_removals;
@@ -121,6 +141,11 @@ private:
     // reader, the pages and the attachments — so both come after them.
     DocumentHistoryReader   m_history;
     DocumentRestorer        m_restorer;
+
+    // File documents (§2): the versions, and the upload → publish workflow.
+    // After the documents and the revisions, which the publisher asks.
+    DocumentFileVersions  m_fileVersions;
+    DocumentFilePublisher m_filePublisher;
 
     // Getting a file out of the database and onto the computer (§1.4). The
     // folder is passed in from here and never worked out further down.

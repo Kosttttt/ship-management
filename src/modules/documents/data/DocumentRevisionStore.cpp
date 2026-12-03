@@ -198,7 +198,8 @@ bool DocumentRevisionStore::nextSpaceNumber(const QString& spaceId, int* number)
 }
 
 bool DocumentRevisionStore::insertSpaceRevision(const QString& spaceId, int number,
-                                                const QString& note, QString* newId)
+                                                const QString& note, QString* newId,
+                                                const QString& fileVersionId)
 {
     m_errorString.clear();
 
@@ -208,13 +209,14 @@ bool DocumentRevisionStore::insertSpaceRevision(const QString& spaceId, int numb
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "INSERT INTO document_space_revision"
-        " (id, space_id, number, note,"
+        " (id, space_id, number, note, file_version_id,"
         "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
     query.addBindValue(id);
     query.addBindValue(spaceId);
     query.addBindValue(number);
     query.addBindValue(DocumentSql::nullableText(note.trimmed()));
+    query.addBindValue(DocumentSql::nullableText(fileVersionId));
     query.addBindValue(now);
     query.addBindValue(DocumentSql::systemUser());
     query.addBindValue(now);
@@ -222,7 +224,10 @@ bool DocumentRevisionStore::insertSpaceRevision(const QString& spaceId, int numb
     query.addBindValue(m_nodeId);
 
     if (!query.exec()) {
-        m_errorString = QStringLiteral("Could not record the manual's revision:\n%1")
+        // "the revision" rather than "the manual's revision": the same row
+        // now records a File document's revision too
+        // (document-library-spec.md §3).
+        m_errorString = QStringLiteral("Could not record the revision:\n%1")
                             .arg(query.lastError().text());
         return false;
     }

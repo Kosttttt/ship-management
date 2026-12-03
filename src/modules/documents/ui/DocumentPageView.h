@@ -7,8 +7,6 @@
 #include <QStringList>
 #include <QWidget>
 
-class DocumentAttachmentPanel;
-class DocumentAttachmentRepository;
 class DocumentImageStore;
 class DocumentPageEditor;
 class DocumentRichEdit;
@@ -30,13 +28,10 @@ class DocumentPageView : public QWidget
     Q_OBJECT
 
 public:
-    DocumentPageView(DocumentImageStore& images, DocumentAttachmentRepository& attachments,
-                     QWidget* parent = nullptr);
-
-    // The Attachments list under the content (§1.1 of
-    // document-attachments-search-spec.md). Exposed so the screen can wire
-    // its buttons and reload it, the same way it drives the tree panel.
-    DocumentAttachmentPanel* attachmentPanel() const { return m_attachments; }
+    // No attachments repository any more: document-library-spec.md §5 puts
+    // the Attachments list in its own column on the right, which the screen
+    // owns.
+    explicit DocumentPageView(DocumentImageStore& images, QWidget* parent = nullptr);
 
     // Shows one page. `trail` is the breadcrumb, ancestors first, ending with
     // this page's own title. `editable` greys Edit for a space this
@@ -107,10 +102,6 @@ private:
     QStackedWidget*        m_stack   = nullptr;
     DocumentRichEdit*   m_reader     = nullptr;
     DocumentPageEditor* m_editorPage = nullptr;
-
-    // Under the page, in a splitter: a manual page can have four forms on
-    // it or none, and how much room they get is the reader's business.
-    DocumentAttachmentPanel* m_attachments = nullptr;
 
     DocumentPageState m_state;
     DocumentSpace     m_space;

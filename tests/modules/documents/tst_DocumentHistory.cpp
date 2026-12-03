@@ -56,8 +56,7 @@ void TestDocumentHistory::aCollectionPagesHistoryComesBackNewestFirst()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
 
@@ -97,8 +96,7 @@ void TestDocumentHistory::aManualPagesHistoryCarriesTheManualRevisionNumber()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
     QString chapter;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), &chapter));
     QVERIFY(s.pages.saveDraft(chapter, QStringLiteral("Chapter 5"), paragraph(QStringLiteral("First"))));
@@ -140,8 +138,7 @@ void TestDocumentHistory::compareWithPublishedMarksExactlyTheDraftsChanges()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
 
@@ -189,8 +186,7 @@ void TestDocumentHistory::compareWithPreviousFindsTheRevisionBeforeIt()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
 
@@ -221,8 +217,7 @@ void TestDocumentHistory::theRecordOfRevisionsMarksNewChangedAndWithdrawnPages()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
 
     QString five;
     QString six;
@@ -302,16 +297,13 @@ void TestDocumentHistory::anotherVesselsHistoryIsNotReadable()
     {
         // The office makes the other vessel's space and publishes in it.
         Stack          office(db, officeContext());
-        QList<DocumentSpace> spaces;
-        QVERIFY(office.spaces.createCompanySpace(QStringLiteral("V DUE pages"),
-                                                 SpaceKind::Collection, QString(), &otherSpace));
-        // Made a vessel space directly, because createCompanySpace() makes
-        // company ones and this test is about a vessel's own space.
-        QSqlQuery claim(db);
-        claim.prepare(QStringLiteral("UPDATE document_space SET vessel_id = ? WHERE id = ?"));
-        claim.addBindValue(QStringLiteral("vessel-2"));
-        claim.addBindValue(otherSpace);
-        QVERIFY(claim.exec());
+        // Straight into the other vessel's library, which §3.2 of
+        // document-library-spec.md made possible: a vessel library holds as
+        // many documents as it likes, so this no longer has to be a company
+        // document reassigned by hand.
+        QVERIFY(addDocumentIn(office, QStringLiteral("vessel-2"), QString(),
+                              QStringLiteral("V DUE pages"), SpaceKind::Collection,
+                              &otherSpace));
 
         QVERIFY(office.pages.create(otherSpace, QString(), QStringLiteral("Night orders"),
                                     &otherPage));

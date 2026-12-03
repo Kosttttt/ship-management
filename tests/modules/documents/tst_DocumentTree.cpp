@@ -3,7 +3,9 @@
 #include "core/VesselRepository.h"
 #include "modules/documents/data/DocumentPageMoves.h"
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/data/DocumentLibraryScope.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/data/DocumentSpaceWrites.h"
 
 #include <QtTest>
 
@@ -49,9 +51,14 @@ void TestDocumentTree::init()
 
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
-    QVERIFY(spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &m_spaceId));
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
+    DocumentSpaceWrites     writes(db, spaces);
+
+    // At the top of the Company library: an empty vessel id and an empty
+    // folder id (document-library-spec.md §3).
+    QVERIFY(writes.create(QString(), QString(), QStringLiteral("SMS Manual"),
+                          SpaceKind::Manual, QString(), &m_spaceId));
 }
 
 void TestDocumentTree::cleanup()
@@ -63,7 +70,8 @@ void TestDocumentTree::topLevelAndChildPagesAreCreated()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
 
     QString chapter;
@@ -89,7 +97,8 @@ void TestDocumentTree::theTreeComesBackParentsBeforeChildren()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
 
     QString five;
@@ -120,7 +129,8 @@ void TestDocumentTree::moveUpAndMoveDownReorderSiblings()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
     DocumentPageMoves       moves(db, pages);
 
@@ -149,7 +159,8 @@ void TestDocumentTree::movingAtTheEndsDoesNothing()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
     DocumentPageMoves       moves(db, pages);
 
@@ -167,7 +178,8 @@ void TestDocumentTree::moveToReparentsThePage()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
     DocumentPageMoves       moves(db, pages);
 
@@ -189,7 +201,8 @@ void TestDocumentTree::moveToTheTopOfTheTree()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
     DocumentPageMoves       moves(db, pages);
 
@@ -209,7 +222,8 @@ void TestDocumentTree::aPageCannotBeMovedUnderItself()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
     DocumentPageMoves       moves(db, pages);
 
@@ -229,7 +243,8 @@ void TestDocumentTree::aPageCannotBeMovedUnderItsOwnChild()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
     DocumentPageMoves       moves(db, pages);
 
@@ -253,13 +268,16 @@ void TestDocumentTree::aPageCannotBeMovedIntoAnotherSpace()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
+    DocumentLibraryScope    spacesScope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, spacesScope, officeContext().nodeId());
     DocumentPageRepository  pages(db, spaces);
     DocumentPageMoves       moves(db, pages);
 
+    DocumentSpaceWrites     writes(db, spaces);
+
     QString otherSpace;
-    QVERIFY(spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                      QString(), &otherSpace));
+    QVERIFY(writes.create(QString(), QString(), QStringLiteral("Circulars"),
+                          SpaceKind::Collection, QString(), &otherSpace));
 
     QString here;
     QString there;
@@ -277,7 +295,8 @@ void TestDocumentTree::aPageOfAReadOnlySpaceCannotBeCreatedOrMoved()
 {
     QSqlDatabase            db = database();
     VesselRepository        officeVessels(db, officeContext());
-    DocumentSpaceRepository office(db, officeContext(), officeVessels);
+    DocumentLibraryScope    officeScope(officeContext(), officeVessels);
+    DocumentSpaceRepository office(db, officeScope, officeContext().nodeId());
     DocumentPageRepository  officePages(db, office);
 
     QString page;
@@ -288,7 +307,8 @@ void TestDocumentTree::aPageOfAReadOnlySpaceCannotBeCreatedOrMoved()
     const InstallationContext context = vesselContext(vesselId, QStringLiteral("9074729"));
 
     VesselRepository        vessels(db, context);
-    DocumentSpaceRepository onBoardSpaces(db, context, vessels);
+    DocumentLibraryScope    onBoardSpacesScope(context, vessels);
+    DocumentSpaceRepository onBoardSpaces(db, onBoardSpacesScope, context.nodeId());
     DocumentPageRepository  onBoardPages(db, onBoardSpaces);
     DocumentPageMoves       onBoardMoves(db, onBoardPages);
 

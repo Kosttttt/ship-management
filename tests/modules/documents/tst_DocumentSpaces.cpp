@@ -1,21 +1,31 @@
 #include "DocumentTestSupport.h"
 
 #include "core/VesselRepository.h"
+#include "modules/documents/data/DocumentLibraryScope.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
-#include "modules/documents/data/DocumentVesselSpaces.h"
+#include "modules/documents/data/DocumentSpaceWrites.h"
 
 #include <QtTest>
 
 using namespace DocumentTestSupport;
 
-// document-management-spec.md §4.3 and §7: who sees and may change which
-// space, and the vessel spaces that are created for themselves.
+// **Who sees and may change which library** (document-library-spec.md §4 and
+// §6; document-management-spec.md §4.3 before it).
 //
-// The access rules are the ones that matter most. A screen that forgot them
-// would let a ship issue its own revision of the company's SMS, or show one
-// vessel another's paperwork — which is why they are tested here, in the
-// repository, with no widget in sight (CLAUDE.md §3).
+// These are the rules that matter most. A screen that forgot them would let a
+// ship issue its own revision of the company's SMS, or show one vessel
+// another's paperwork — which is why they are tested here, in the repository,
+// with no widget in sight (CLAUDE.md §3).
+//
+// **What changed with the library** (§3.2): a vessel no longer has one space
+// created for it. It has a *library*, which may hold any number of documents
+// in any number of folders, and the question "may this installation write
+// here" is asked of DocumentLibraryScope by every repository in the module.
+// So the four tests this suite used to have about one-space-per-vessel are
+// gone, and what they were really protecting — an archived vessel
+// disappearing without its rows being destroyed — is tested here as its
+// library disappearing from the drop-down.
 class TestDocumentSpaces : public QObject
 {
     Q_OBJECT
@@ -24,16 +34,14 @@ private slots:
     void init();
     void cleanup();
 
-    void theOfficeCreatesAndEditsCompanySpaces();
-    void aVesselCannotCreateACompanySpace();
-    void aVesselSeesCompanySpacesReadOnly();
-    void aVesselMayEditItsOwnSpace();
-    void aVesselNeverSeesAnotherVesselsSpace();
+    void theOfficeCreatesAndEditsCompanyDocuments();
+    void aVesselCannotCreateACompanyDocument();
+    void aVesselSeesCompanyDocumentsReadOnly();
+    void aVesselMayCreateDocumentsInItsOwnLibrary();
+    void aVesselNeverSeesAnotherVesselsLibrary();
 
-    void vesselSpacesAreCreatedOncePerActiveVessel();
-    void runningTheSetupTwiceCreatesNoDuplicates();
-    void anArchivedVesselsSpaceIsHiddenNotDeleted();
-    void aVesselSpaceCannotBeDeleted();
+    void theDropDownListsCompanyThenEveryVisibleVessel();
+    void anArchivedVesselsLibraryIsHiddenNotDeleted();
 
 private:
     QSqlDatabase database() { return QSqlDatabase::database(m_connectionName); }
@@ -62,18 +70,19 @@ void TestDocumentSpaces::cleanup()
     closeDatabase(m_connectionName);
 }
 
-void TestDocumentSpaces::theOfficeCreatesAndEditsCompanySpaces()
+void TestDocumentSpaces::theOfficeCreatesAndEditsCompanyDocuments()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
-    DocumentVesselSpaces    setup(db, officeContext(), vessels);
+    DocumentLibraryScope    scope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, scope, officeContext().nodeId());
+    DocumentSpaceWrites     writes(db, spaces);
 
     QString id;
-    QVERIFY2(spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                       QString(), &id),
-             qPrintable(spaces.errorString()));
-    QVERIFY(spaces.rename(id, QStringLiteral("SMS Manual, 2026")));
+    QVERIFY2(writes.create(QString(), QString(), QStringLiteral("SMS Manual"),
+                           SpaceKind::Manual, QString(), &id),
+             qPrintable(writes.errorString()));
+    QVERIFY(writes.rename(id, QStringLiteral("SMS Manual, 2026")));
 
     QList<DocumentSpace> listed;
     QVERIFY(spaces.list(&listed));
@@ -81,52 +90,62 @@ void TestDocumentSpaces::theOfficeCreatesAndEditsCompanySpaces()
     QCOMPARE(listed.first().name, QStringLiteral("SMS Manual, 2026"));
     QCOMPARE(listed.first().kind, SpaceKind::Manual);
     QVERIFY(!listed.first().isVesselSpace());
+
+    // At the top of the Company library, which is where §3.2 puts the spaces
+    // that existed before folders did.
+    QVERIFY(listed.first().folderId.isEmpty());
     QVERIFY(spaces.mayEdit(listed.first()));
 
-    QVERIFY(spaces.softDelete(id));
+    QVERIFY(writes.softDelete(id));
     QVERIFY(spaces.list(&listed));
     QVERIFY(listed.isEmpty());
 }
 
-void TestDocumentSpaces::aVesselCannotCreateACompanySpace()
+void TestDocumentSpaces::aVesselCannotCreateACompanyDocument()
 {
-    QSqlDatabase            db = database();
-    VesselRepository        vessels(db, vesselContext(m_ownVesselId, QStringLiteral("9074729")));
-    DocumentSpaceRepository spaces(db, vesselContext(m_ownVesselId, QStringLiteral("9074729")),
-                                   vessels);
+    QSqlDatabase              db      = database();
+    const InstallationContext context = vesselContext(m_ownVesselId, QStringLiteral("9074729"));
+    VesselRepository          vessels(db, context);
+    DocumentLibraryScope      scope(context, vessels);
+    DocumentSpaceRepository   spaces(db, scope, context.nodeId());
+    DocumentSpaceWrites       writes(db, spaces);
 
-    QVERIFY(!spaces.createCompanySpace(QStringLiteral("Invented On Board"), SpaceKind::Manual,
-                                       QString(), nullptr));
-    QVERIFY2(spaces.errorString().contains(QStringLiteral("office")),
-             qPrintable(spaces.errorString()));
+    QVERIFY(!writes.create(QString(), QString(), QStringLiteral("Invented On Board"),
+                           SpaceKind::Manual, QString(), nullptr));
+    QVERIFY2(writes.errorString().contains(QStringLiteral("office")),
+             qPrintable(writes.errorString()));
     QCOMPARE(rowCountOf(db, QStringLiteral("document_space")), 0);
 }
 
-void TestDocumentSpaces::aVesselSeesCompanySpacesReadOnly()
+void TestDocumentSpaces::aVesselSeesCompanyDocumentsReadOnly()
 {
     QSqlDatabase            db = database();
     VesselRepository        officeVessels(db, officeContext());
-    DocumentSpaceRepository office(db, officeContext(), officeVessels);
+    DocumentLibraryScope    officeScope(officeContext(), officeVessels);
+    DocumentSpaceRepository office(db, officeScope, officeContext().nodeId());
+    DocumentSpaceWrites     officeWrites(db, office);
 
     QString companyId;
-    QVERIFY(office.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &companyId));
+    QVERIFY(officeWrites.create(QString(), QString(), QStringLiteral("SMS Manual"),
+                                SpaceKind::Manual, QString(), &companyId));
 
     const InstallationContext onBoardContext =
         vesselContext(m_ownVesselId, QStringLiteral("9074729"));
     VesselRepository        onBoardVessels(db, onBoardContext);
-    DocumentSpaceRepository onBoard(db, onBoardContext, onBoardVessels);
+    DocumentLibraryScope    onBoardScope(onBoardContext, onBoardVessels);
+    DocumentSpaceRepository onBoard(db, onBoardScope, onBoardContext.nodeId());
+    DocumentSpaceWrites     onBoardWrites(db, onBoard);
 
     // Visible: a ship has to be able to read the company's SMS.
     std::optional<DocumentSpace> company;
     QVERIFY(onBoard.findById(companyId, &company));
-    QVERIFY2(company.has_value(), "a vessel must be able to read company spaces");
+    QVERIFY2(company.has_value(), "a vessel must be able to read company documents");
 
     // Read-only: it will arrive from the office by package in step 6, and
-    // until then nothing on board may change it (§4.3).
+    // until then nothing on board may change it (§4).
     QVERIFY(!onBoard.mayEdit(*company));
-    QVERIFY(!onBoard.rename(companyId, QStringLiteral("Renamed On Board")));
-    QVERIFY(!onBoard.softDelete(companyId));
+    QVERIFY(!onBoardWrites.rename(companyId, QStringLiteral("Renamed On Board")));
+    QVERIFY(!onBoardWrites.softDelete(companyId));
 
     // And the stored row is untouched, not merely the call refused.
     std::optional<DocumentSpace> reread;
@@ -134,53 +153,60 @@ void TestDocumentSpaces::aVesselSeesCompanySpacesReadOnly()
     QCOMPARE(reread->name, QStringLiteral("SMS Manual"));
 }
 
-void TestDocumentSpaces::aVesselMayEditItsOwnSpace()
+void TestDocumentSpaces::aVesselMayCreateDocumentsInItsOwnLibrary()
 {
-    QSqlDatabase               db = database();
-    const InstallationContext  context = vesselContext(m_ownVesselId, QStringLiteral("9074729"));
-    VesselRepository           vessels(db, context);
-    DocumentSpaceRepository    spaces(db, context, vessels);
-    DocumentVesselSpaces       setup(db, context, vessels);
+    QSqlDatabase              db      = database();
+    const InstallationContext context = vesselContext(m_ownVesselId, QStringLiteral("9074729"));
+    VesselRepository          vessels(db, context);
+    DocumentLibraryScope      scope(context, vessels);
+    DocumentSpaceRepository   spaces(db, scope, context.nodeId());
+    DocumentSpaceWrites       writes(db, spaces);
 
-    QVERIFY(setup.ensureAll(nullptr));
+    // §3.2 removed the UNIQUE on vessel_id, so a ship may now have as many
+    // documents as it likes — which is the whole point of a library.
+    QString first;
+    QString second;
+    QVERIFY2(writes.create(m_ownVesselId, QString(), QStringLiteral("Ship's circulars"),
+                           SpaceKind::Collection, QString(), &first),
+             qPrintable(writes.errorString()));
+    QVERIFY(writes.create(m_ownVesselId, QString(), QStringLiteral("Mooring plan"),
+                          SpaceKind::File, QString(), &second));
 
     QList<DocumentSpace> listed;
     QVERIFY(spaces.list(&listed));
-    QCOMPARE(listed.size(), 1); // its own, and nothing else exists yet
-    QVERIFY(listed.first().isVesselSpace());
-    QCOMPARE(listed.first().vesselId, m_ownVesselId);
+    QCOMPARE(listed.size(), 2);
+    for (const DocumentSpace& document : listed) {
+        QVERIFY(document.isVesselSpace());
+        QCOMPARE(document.vesselId, m_ownVesselId);
 
-    // The other half of §4.3, and the half that makes the module usable at
-    // sea: its own space is entirely the ship's.
-    QVERIFY(spaces.mayEdit(listed.first()));
-    QVERIFY2(spaces.rename(listed.first().id, QStringLiteral("V UNO — ship's files")),
-             qPrintable(spaces.errorString()));
+        // The other half of §4, and the half that makes the module usable at
+        // sea: its own library is entirely the ship's.
+        QVERIFY(spaces.mayEdit(document));
+    }
+
+    QVERIFY2(writes.rename(first, QStringLiteral("V UNO — circulars")),
+             qPrintable(writes.errorString()));
 }
 
-void TestDocumentSpaces::aVesselNeverSeesAnotherVesselsSpace()
+void TestDocumentSpaces::aVesselNeverSeesAnotherVesselsLibrary()
 {
     QSqlDatabase            db = database();
     VesselRepository        officeVessels(db, officeContext());
-    DocumentSpaceRepository office(db, officeContext(), officeVessels);
-    DocumentVesselSpaces    setup(db, officeContext(), officeVessels);
+    DocumentLibraryScope    officeScope(officeContext(), officeVessels);
+    DocumentSpaceRepository office(db, officeScope, officeContext().nodeId());
+    DocumentSpaceWrites     officeWrites(db, office);
 
-    int created = 0;
-    QVERIFY(setup.ensureAll(&created));
-    QCOMPARE(created, 2); // one each for V UNO and V TRE
-
-    QString othersSpaceId;
-    QList<DocumentSpace> all;
-    QVERIFY(office.list(&all));
-    for (const DocumentSpace& space : all) {
-        if (space.vesselId == m_otherVesselId) {
-            othersSpaceId = space.id;
-        }
-    }
-    QVERIFY(!othersSpaceId.isEmpty());
+    QString mine;
+    QString theirs;
+    QVERIFY(officeWrites.create(m_ownVesselId, QString(), QStringLiteral("V UNO reports"),
+                                SpaceKind::Collection, QString(), &mine));
+    QVERIFY(officeWrites.create(m_otherVesselId, QString(), QStringLiteral("V TRE reports"),
+                                SpaceKind::Collection, QString(), &theirs));
 
     const InstallationContext context = vesselContext(m_ownVesselId, QStringLiteral("9074729"));
     VesselRepository          vessels(db, context);
-    DocumentSpaceRepository   onBoard(db, context, vessels);
+    DocumentLibraryScope      scope(context, vessels);
+    DocumentSpaceRepository   onBoard(db, scope, context.nodeId());
 
     QList<DocumentSpace> listed;
     QVERIFY(onBoard.list(&listed));
@@ -189,98 +215,71 @@ void TestDocumentSpaces::aVesselNeverSeesAnotherVesselsSpace()
 
     // Nor by id, which is the route a screen would take.
     std::optional<DocumentSpace> others;
-    QVERIFY(onBoard.findById(othersSpaceId, &others));
-    QVERIFY2(!others.has_value(), "another vessel's space must not be readable by id");
+    QVERIFY(onBoard.findById(theirs, &others));
+    QVERIFY2(!others.has_value(), "another vessel's document must not be readable by id");
+
+    // Nor is the library itself admitted to exist (§4).
+    bool visible = true;
+    QVERIFY(scope.maySee(m_otherVesselId, &visible));
+    QVERIFY(!visible);
 }
 
-void TestDocumentSpaces::vesselSpacesAreCreatedOncePerActiveVessel()
+void TestDocumentSpaces::theDropDownListsCompanyThenEveryVisibleVessel()
+{
+    QSqlDatabase         db = database();
+    VesselRepository     officeVessels(db, officeContext());
+    DocumentLibraryScope officeScope(officeContext(), officeVessels);
+
+    QList<DocumentLibrary> libraries;
+    QVERIFY(officeScope.libraries(&libraries));
+    QCOMPARE(libraries.size(), 3); // Company, V TRE, V UNO
+    QVERIFY(libraries.first().isCompany());
+
+    // §5: a vessel installation's drop-down holds two entries — the Company
+    // library it may read, and its own.
+    const InstallationContext context = vesselContext(m_ownVesselId, QStringLiteral("9074729"));
+    VesselRepository          vessels(db, context);
+    DocumentLibraryScope      scope(context, vessels);
+
+    QVERIFY(scope.libraries(&libraries));
+    QCOMPARE(libraries.size(), 2);
+    QVERIFY(libraries.first().isCompany());
+    QCOMPARE(libraries.last().vesselId, m_ownVesselId);
+}
+
+void TestDocumentSpaces::anArchivedVesselsLibraryIsHiddenNotDeleted()
 {
     QSqlDatabase            db = database();
     VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
-    DocumentVesselSpaces    setup(db, officeContext(), vessels);
+    DocumentLibraryScope    scope(officeContext(), vessels);
+    DocumentSpaceRepository spaces(db, scope, officeContext().nodeId());
+    DocumentSpaceWrites     writes(db, spaces);
 
-    int created = 0;
-    QVERIFY(setup.ensureAll(&created));
-    QCOMPARE(created, 2);
-
-    QList<DocumentSpace> listed;
-    QVERIFY(spaces.list(&listed));
-    QCOMPARE(listed.size(), 2);
-    for (const DocumentSpace& space : listed) {
-        // Always a Collection (§2): a ship's own space is its circulars and
-        // reports, not a controlled manual with revisions of the whole.
-        QCOMPARE(space.kind, SpaceKind::Collection);
-        QVERIFY(space.isVesselSpace());
-    }
-}
-
-void TestDocumentSpaces::runningTheSetupTwiceCreatesNoDuplicates()
-{
-    QSqlDatabase            db = database();
-    VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
-    DocumentVesselSpaces    setup(db, officeContext(), vessels);
-
-    int first = 0;
-    QVERIFY(setup.ensureAll(&first));
-    QCOMPARE(first, 2);
-
-    // §4.3: the screen calls this every time it opens, so this is not an
-    // edge case — it is the ordinary path from the second time onwards.
-    int second = 0;
-    QVERIFY(setup.ensureAll(&second));
-    QCOMPARE(second, 0);
-
-    QCOMPARE(rowCountOf(db, QStringLiteral("document_space")), 2);
-}
-
-void TestDocumentSpaces::anArchivedVesselsSpaceIsHiddenNotDeleted()
-{
-    QSqlDatabase            db = database();
-    VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
-    DocumentVesselSpaces    setup(db, officeContext(), vessels);
-
-    QVERIFY(setup.ensureAll(nullptr));
-    QCOMPARE(rowCountOf(db, QStringLiteral("document_space")), 2);
+    QVERIFY(writes.create(m_ownVesselId, QString(), QStringLiteral("V UNO reports"),
+                          SpaceKind::Collection, QString(), nullptr));
+    QVERIFY(writes.create(m_otherVesselId, QString(), QStringLiteral("V TRE reports"),
+                          SpaceKind::Collection, QString(), nullptr));
 
     // Archive V TRE the way the vessel screen does.
     QVERIFY(vessels.archive(m_otherVesselId));
+
+    QList<DocumentLibrary> libraries;
+    QVERIFY(scope.libraries(&libraries));
+    QCOMPARE(libraries.size(), 2); // Company and V UNO
 
     QList<DocumentSpace> listed;
     QVERIFY(spaces.list(&listed));
     QCOMPARE(listed.size(), 1);
     QCOMPARE(listed.first().vesselId, m_ownVesselId);
 
-    // **Hidden, not deleted** (§4.3): the row is still there, so restoring
-    // the vessel brings its pages back with it rather than leaving them
+    // **Hidden, not deleted**: the rows are still there, so restoring the
+    // vessel brings its documents back with it rather than leaving them
     // orphaned.
     QCOMPARE(rowCountOf(db, QStringLiteral("document_space")), 2);
 
     QVERIFY(vessels.restore(m_otherVesselId));
     QVERIFY(spaces.list(&listed));
     QCOMPARE(listed.size(), 2);
-}
-
-void TestDocumentSpaces::aVesselSpaceCannotBeDeleted()
-{
-    QSqlDatabase            db = database();
-    VesselRepository        vessels(db, officeContext());
-    DocumentSpaceRepository spaces(db, officeContext(), vessels);
-    DocumentVesselSpaces    setup(db, officeContext(), vessels);
-
-    QVERIFY(setup.ensureAll(nullptr));
-
-    QList<DocumentSpace> listed;
-    QVERIFY(spaces.list(&listed));
-    QVERIFY(!listed.isEmpty());
-
-    // Even at the office. It belongs to the vessel, and §4.3 settles what
-    // happens to it: hidden when the vessel is archived.
-    QVERIFY(!spaces.softDelete(listed.first().id));
-    QVERIFY2(spaces.errorString().contains(QStringLiteral("archived")),
-             qPrintable(spaces.errorString()));
 }
 
 QTEST_MAIN(TestDocumentSpaces)

@@ -50,6 +50,7 @@ set(SHIP_MIGRATION_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/013_drop_document_library.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/014_create_document_spaces.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/015_create_document_attachments.sql
+    ${CMAKE_CURRENT_SOURCE_DIR}/migrations/016_create_document_library.sql
 )
 
 # Compiles the migrations into a target, reachable at ":/migrations/...".
@@ -72,6 +73,7 @@ qt_add_library(ShipCore STATIC
     src/core/Database.h               src/core/Database.cpp
     src/core/SqlStatementSplitter.h   src/core/SqlStatementSplitter.cpp
     src/core/MigrationRunner.h        src/core/MigrationRunner.cpp
+    src/core/MigrationApplier.h       src/core/MigrationApplier.cpp
     src/core/ImoNumberValidator.h     src/core/ImoNumberValidator.cpp
     src/core/InstallationContext.h    src/core/InstallationContext.cpp
     src/core/InstallationRepository.h src/core/InstallationRepository.cpp
@@ -216,6 +218,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/DocumentsModule.cpp
     src/modules/documents/domain/DocumentSpace.h
     src/modules/documents/domain/DocumentSpace.cpp
+    src/modules/documents/domain/DocumentFolder.h
+    src/modules/documents/domain/DocumentFileVersion.h
     src/modules/documents/domain/DocumentPage.h
     src/modules/documents/domain/DocumentBlocks.h
     src/modules/documents/domain/DocumentBlocks.cpp
@@ -224,10 +228,24 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/domain/DocumentAttachment.h
     src/modules/documents/domain/DocumentAttachment.cpp
     src/modules/documents/data/DocumentSql.h
-    src/modules/documents/data/DocumentVesselSpaces.h
-    src/modules/documents/data/DocumentVesselSpaces.cpp
     src/modules/documents/data/DocumentSpaceRepository.h
     src/modules/documents/data/DocumentSpaceRepository.cpp
+    src/modules/documents/data/DocumentSpaceWrites.h
+    src/modules/documents/data/DocumentSpaceWrites.cpp
+    src/modules/documents/data/DocumentLibraryScope.h
+    src/modules/documents/data/DocumentLibraryScope.cpp
+    src/modules/documents/data/DocumentFolderRepository.h
+    src/modules/documents/data/DocumentFolderRepository.cpp
+    src/modules/documents/data/DocumentFolderMoves.h
+    src/modules/documents/data/DocumentFolderMoves.cpp
+    src/modules/documents/data/DocumentFolderRemovals.h
+    src/modules/documents/data/DocumentFolderRemovals.cpp
+    src/modules/documents/data/DocumentStandardFolders.h
+    src/modules/documents/data/DocumentStandardFolders.cpp
+    src/modules/documents/data/DocumentStandardFolderApplier.h
+    src/modules/documents/data/DocumentStandardFolderApplier.cpp
+    src/modules/documents/data/DocumentFileVersions.h
+    src/modules/documents/data/DocumentFileVersions.cpp
     src/modules/documents/data/DocumentPageRepository.h
     src/modules/documents/data/DocumentPageRepository.cpp
     src/modules/documents/data/DocumentPageMoves.h
@@ -252,6 +270,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentSearchQuery.cpp
     src/modules/documents/data/DocumentImageStore.h
     src/modules/documents/data/DocumentImageStore.cpp
+    src/modules/documents/service/DocumentFilePublisher.h
+    src/modules/documents/service/DocumentFilePublisher.cpp
     src/modules/documents/service/DocumentPublisher.h
     src/modules/documents/service/DocumentPublisher.cpp
     src/modules/documents/service/DocumentRestorer.h
@@ -286,6 +306,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentPageActions.cpp
     src/modules/documents/ui/DocumentAttachmentPanel.h
     src/modules/documents/ui/DocumentAttachmentPanel.cpp
+    src/modules/documents/ui/DocumentAttachmentRow.h
+    src/modules/documents/ui/DocumentAttachmentRow.cpp
     src/modules/documents/ui/DocumentAttachmentActions.h
     src/modules/documents/ui/DocumentAttachmentActions.cpp
     src/modules/documents/ui/DocumentVersionsDialog.h
@@ -298,8 +320,6 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentPageEditor.cpp
     src/modules/documents/ui/DocumentPageView.h
     src/modules/documents/ui/DocumentPageView.cpp
-    src/modules/documents/ui/DocumentSpacePanel.h
-    src/modules/documents/ui/DocumentSpacePanel.cpp
     src/modules/documents/ui/DocumentTreeActions.h
     src/modules/documents/ui/DocumentTreeActions.cpp
     src/modules/documents/ui/DocumentTreeMenu.h
@@ -308,8 +328,37 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentTreeRow.cpp
     src/modules/documents/ui/DocumentWidgetState.h
     src/modules/documents/ui/DocumentWidgetState.cpp
-    src/modules/documents/ui/DocumentTreePanel.h
-    src/modules/documents/ui/DocumentTreePanel.cpp
+    src/modules/documents/ui/DocumentLibraryNode.h
+    src/modules/documents/ui/DocumentLibrarySelector.h
+    src/modules/documents/ui/DocumentLibrarySelector.cpp
+    src/modules/documents/ui/DocumentLibraryMenu.h
+    src/modules/documents/ui/DocumentLibraryMenu.cpp
+    src/modules/documents/ui/DocumentMoveTargetDialog.h
+    src/modules/documents/ui/DocumentMoveTargetDialog.cpp
+    src/modules/documents/ui/DocumentStandardFoldersDialog.h
+    src/modules/documents/ui/DocumentStandardFoldersDialog.cpp
+    src/modules/documents/ui/DocumentLibraryActions.h
+    src/modules/documents/ui/DocumentLibraryActions.cpp
+    src/modules/documents/ui/DocumentLibraryTrail.h
+    src/modules/documents/ui/DocumentLibraryTrail.cpp
+    src/modules/documents/ui/DocumentLibraryTreeBuilder.h
+    src/modules/documents/ui/DocumentLibraryTreeBuilder.cpp
+    src/modules/documents/ui/DocumentLibraryTreeMenus.h
+    src/modules/documents/ui/DocumentLibraryTreeMenus.cpp
+    src/modules/documents/ui/DocumentLibraryTree.h
+    src/modules/documents/ui/DocumentLibraryTree.cpp
+    src/modules/documents/ui/DocumentLibraryPanel.h
+    src/modules/documents/ui/DocumentLibraryPanel.cpp
+    src/modules/documents/ui/DocumentFileView.h
+    src/modules/documents/ui/DocumentFileView.cpp
+    src/modules/documents/ui/DocumentFileActions.h
+    src/modules/documents/ui/DocumentFileActions.cpp
+    src/modules/documents/ui/DocumentFileHistoryDialog.h
+    src/modules/documents/ui/DocumentFileHistoryDialog.cpp
+    src/modules/documents/ui/DocumentDetailView.h
+    src/modules/documents/ui/DocumentDetailView.cpp
+    src/modules/documents/ui/DocumentDetailPresenter.h
+    src/modules/documents/ui/DocumentDetailPresenter.cpp
     src/modules/documents/ui/DocumentsWidget.h
     src/modules/documents/ui/DocumentsWidget.cpp
 )

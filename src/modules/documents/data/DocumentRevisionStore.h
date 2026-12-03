@@ -48,8 +48,12 @@ public:
     bool nextPageNumber(const QString& pageId, int* number);
     bool nextSpaceNumber(const QString& spaceId, int* number);
 
+    // `fileVersionId` is set only for a File document, where a revision
+    // publishes one uploaded version of the file
+    // (document-library-spec.md §3). Empty for a Manual, whose revision
+    // covers a set of pages instead.
     bool insertSpaceRevision(const QString& spaceId, int number, const QString& note,
-                             QString* newId);
+                             QString* newId, const QString& fileVersionId = QString());
 
     // `spaceRevisionId` is empty in a Collection space, where a page's own
     // number is all there is.

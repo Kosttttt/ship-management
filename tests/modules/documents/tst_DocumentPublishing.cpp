@@ -80,8 +80,7 @@ void TestDocumentPublishing::aCollectionPageGoesFromDraftToRevisionOne()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                      QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
 
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
@@ -118,8 +117,7 @@ void TestDocumentPublishing::editingAPublishedPageMakesRevisionTwo()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                      QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
 
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
@@ -150,8 +148,7 @@ void TestDocumentPublishing::aCollectionPageWithNoChangesCannotBePublished()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                      QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
 
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
@@ -168,8 +165,7 @@ void TestDocumentPublishing::aManualPageCannotBePublishedOnItsOwn()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
 
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), &pageId));
@@ -188,8 +184,7 @@ void TestDocumentPublishing::aManualRevisionNeedsANote()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), nullptr));
 
     // Blank, and blank-looking: a note of three spaces is no note.
@@ -206,8 +201,7 @@ void TestDocumentPublishing::aManualRevisionListsAndPublishesOnlyTheChangedPages
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
 
     QString five;
     QString six;
@@ -269,8 +263,7 @@ void TestDocumentPublishing::aFailedManualPublishLeavesNothingHalfWritten()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
 
     QString five;
     QString six;
@@ -319,8 +312,7 @@ void TestDocumentPublishing::aManualWithNothingChangedCannotBePublished()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), nullptr));
     QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
 
@@ -333,8 +325,7 @@ void TestDocumentPublishing::aWithdrawnPageStaysUntilThePublishThatRemovesIt()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
 
     QString keep;
     QString withdraw;
@@ -393,8 +384,7 @@ void TestDocumentPublishing::undoWithdrawBeforePublishRestoresThePage()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual, QString(),
-                                      &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
 
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 6"), &pageId));

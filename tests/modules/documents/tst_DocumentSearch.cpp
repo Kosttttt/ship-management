@@ -85,8 +85,7 @@ void TestDocumentSearch::aPageIsFoundByItsTitle()
 {
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
     const QString pageId = publishPage(s, spaceId, QStringLiteral("5.2 Fire Drills"),
                                        QStringLiteral("Nothing about the word here."));
     QVERIFY(!pageId.isEmpty());
@@ -101,8 +100,7 @@ void TestDocumentSearch::aPageIsFoundByItsPublishedText()
 {
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
     const QString pageId =
         publishPage(s, spaceId, QStringLiteral("Chapter 5"),
                     QStringLiteral("Drills shall be carried out at least once a month."));
@@ -131,8 +129,7 @@ void TestDocumentSearch::draftTextIsNotSearchedButItsTitleIs()
     // a page they are in the middle of writing.
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
 
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Towing Operations"), &pageId));
@@ -186,8 +183,7 @@ void TestDocumentSearch::everyWordMustAppear()
 {
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
     const QString both =
         publishPage(s, spaceId, QStringLiteral("Chapter 5"),
                     QStringLiteral("Fire drills are held every month in port."));
@@ -207,8 +203,7 @@ void TestDocumentSearch::searchIsCaseInsensitive()
 {
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
     const QString pageId =
         publishPage(s, spaceId, QStringLiteral("Enclosed Space Entry"),
                     QStringLiteral("A PERMIT is required before entry."));
@@ -228,8 +223,7 @@ void TestDocumentSearch::oneLetterFindsNothing()
     // manuals, which is not a search result.
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
     QVERIFY(!publishPage(s, spaceId, QStringLiteral("Anchoring"),
                          QStringLiteral("Let go the anchor."))
                  .isEmpty());
@@ -259,25 +253,19 @@ void TestDocumentSearch::aVesselNeverFindsAnotherVesselsPage()
     {
         Stack   office(db, officeContext());
         QString otherSpace;
-        QVERIFY(office.spaces.createCompanySpace(QStringLiteral("V DUE pages"),
-                                                 SpaceKind::Collection, QString(),
-                                                 &otherSpace));
-        // Made into the other vessel's own space directly, because
-        // createCompanySpace() makes company ones.
-        QSqlQuery claim(db);
-        claim.prepare(QStringLiteral("UPDATE document_space SET vessel_id = ? WHERE id = ?"));
-        claim.addBindValue(QStringLiteral("vessel-2"));
-        claim.addBindValue(otherSpace);
-        QVERIFY(claim.exec());
+        // Straight into the other vessel's library (§3.2 of
+        // document-library-spec.md), rather than a company document
+        // reassigned by hand.
+        QVERIFY(addDocumentIn(office, QStringLiteral("vessel-2"), QString(),
+                              QStringLiteral("V DUE pages"), SpaceKind::Collection,
+                              &otherSpace));
 
         otherPage = publishPage(office, otherSpace, QStringLiteral("Night orders"),
                                 QStringLiteral("Call the master at any time."));
         QVERIFY(!otherPage.isEmpty());
 
         QString companySpace;
-        QVERIFY(office.spaces.createCompanySpace(QStringLiteral("Fleet Circulars"),
-                                                 SpaceKind::Collection, QString(),
-                                                 &companySpace));
+        QVERIFY(addDocument(office, QStringLiteral("Fleet Circulars"), SpaceKind::Collection, &companySpace));
         companyPage = publishPage(office, companySpace, QStringLiteral("Circular 01"),
                                   QStringLiteral("Call the office at any time."));
         QVERIFY(!companyPage.isEmpty());

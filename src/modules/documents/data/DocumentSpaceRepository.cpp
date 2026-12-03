@@ -1,286 +1,204 @@
 #include "modules/documents/data/DocumentSpaceRepository.h"
 
-#include "core/Vessel.h"
-#include "core/VesselRepository.h"
+#include "modules/documents/data/DocumentLibraryScope.h"
 #include "modules/documents/data/DocumentSql.h"
 
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
-#include <QStringList>
 #include <QUuid>
 
 namespace {
 
-// Positional, and read back positionally in spaceFromRow(). Anything new goes
-// on the END of this list, never into the middle: inserting a column anywhere
-// else shifts every field after it by one, and nothing about that mistake
-// looks wrong at a glance.
+// Positional, and read back positionally in documentFromRow(). Anything new
+// goes on the END of this list, never into the middle: inserting a column
+// anywhere else shifts every field after it by one, and nothing about that
+// mistake looks wrong at a glance.
 const QString kColumns =
-    QStringLiteral("id, name, kind, vessel_id, description, position");
+    QStringLiteral("id, name, kind, vessel_id, description, position, folder_id");
 
-DocumentSpace spaceFromRow(const QSqlQuery& query)
+DocumentSpace documentFromRow(const QSqlQuery& query)
 {
-    DocumentSpace space;
-    space.id   = query.value(0).toString();
-    space.name = query.value(1).toString();
-    space.kind = kindFromCode(query.value(2).toString());
-    // NULL reads back as an empty QString, which is what "company space"
-    // means here (DocumentSpace::isVesselSpace()).
-    space.vesselId    = query.value(3).toString();
-    space.description = query.value(4).toString();
-    space.position    = query.value(5).toInt();
-    return space;
+    DocumentSpace document;
+    document.id   = query.value(0).toString();
+    document.name = query.value(1).toString();
+    document.kind = kindFromCode(query.value(2).toString());
+    // NULL reads back as an empty QString, which is what "the Company
+    // library" and "the top level of its library" mean here.
+    document.vesselId    = query.value(3).toString();
+    document.description = query.value(4).toString();
+    document.position    = query.value(5).toInt();
+    document.folderId    = query.value(6).toString();
+    return document;
 }
 
 } // namespace
 
-DocumentSpaceRepository::DocumentSpaceRepository(QSqlDatabase&              database,
-                                                 const InstallationContext& installation,
-                                                 VesselRepository&          vessels)
+DocumentSpaceRepository::DocumentSpaceRepository(QSqlDatabase&         database,
+                                                 DocumentLibraryScope& scope,
+                                                 const QString&        nodeId)
     : m_database(database)
-    , m_installation(installation)
-    , m_vessels(vessels)
+    , m_scope(scope)
+    , m_nodeId(nodeId)
 {
 }
 
-bool DocumentSpaceRepository::isScopedToOneVessel() const
+bool DocumentSpaceRepository::list(QList<DocumentSpace>* documents)
 {
-    return m_installation.isConfigured() && m_installation.mode() == InstallationMode::Vessel;
-}
+    m_errorString.clear();
+    documents->clear();
 
-bool DocumentSpaceRepository::visibleVesselIds(QStringList* ids)
-{
-    ids->clear();
-
-    QList<Vessel> vessels;
-    if (!m_vessels.list(&vessels)) {
-        m_errorString = m_vessels.errorString();
+    // The libraries this installation may see, asked of the one place that
+    // decides it (§4). Reading the whole table and filtering afterwards is
+    // how another vessel's rows end up in this process's memory.
+    QList<DocumentLibrary> libraries;
+    if (!m_scope.libraries(&libraries)) {
+        m_errorString = m_scope.errorString();
         return false;
     }
-    for (const Vessel& vessel : vessels) {
-        ids->append(vessel.id);
+
+    for (const DocumentLibrary& library : libraries) {
+        QList<DocumentSpace> inLibrary;
+        if (!listIn(library.vesselId, &inLibrary)) {
+            return false;
+        }
+        documents->append(inLibrary);
     }
     return true;
 }
 
-bool DocumentSpaceRepository::list(QList<DocumentSpace>* spaces)
+bool DocumentSpaceRepository::listIn(const QString& vesselId, QList<DocumentSpace>* documents)
 {
     m_errorString.clear();
-    spaces->clear();
+    documents->clear();
 
-    QStringList visible;
-    if (!visibleVesselIds(&visible)) {
+    bool visible = false;
+    if (!m_scope.maySee(vesselId, &visible)) {
+        m_errorString = m_scope.errorString();
         return false;
+    }
+    if (!visible) {
+        return true; // a vessel never sees another vessel's library (§4)
     }
 
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("SELECT %1 FROM document_space"
-                                 " WHERE is_deleted = 0"
-                                 // Company spaces first (§5: the office's
-                                 // spaces, then the ships'), each group by the
-                                 // position the office arranged and then by
-                                 // name so the order is never arbitrary.
-                                 " ORDER BY CASE WHEN vessel_id IS NULL THEN 0 ELSE 1 END,"
-                                 "          position, name COLLATE NOCASE")
-                      .arg(kColumns));
+                                 " WHERE is_deleted = 0 AND %2"
+                                 " ORDER BY position, name COLLATE NOCASE")
+                      .arg(kColumns, DocumentSql::libraryCondition()));
+    DocumentSql::bindLibraryCondition(query, vesselId);
 
     if (!query.exec()) {
         m_errorString =
-            QStringLiteral("Could not read the spaces:\n%1").arg(query.lastError().text());
+            QStringLiteral("Could not read the documents:\n%1").arg(query.lastError().text());
         return false;
     }
-
     while (query.next()) {
-        const DocumentSpace space = spaceFromRow(query);
-
-        // A vessel space is shown only when its vessel is one this
-        // installation can see. That covers both of §4.3's rules at once: a
-        // VESSEL installation sees only its own vessel, and an archived
-        // vessel is not in the list at all — so its space is hidden rather
-        // than deleted, which is what the spec asks for.
-        if (space.isVesselSpace() && !visible.contains(space.vesselId)) {
-            continue;
-        }
-        spaces->append(space);
+        documents->append(documentFromRow(query));
     }
     return true;
 }
 
-bool DocumentSpaceRepository::findById(const QString& id, std::optional<DocumentSpace>* space)
+bool DocumentSpaceRepository::findById(const QString& id, std::optional<DocumentSpace>* document)
 {
     m_errorString.clear();
-    space->reset();
+    document->reset();
 
-    // Through list(), not a query of its own: the visibility rule then has
-    // exactly one implementation, and asking for another vessel's space by
-    // its id cannot slip past it.
-    QList<DocumentSpace> spaces;
-    if (!list(&spaces)) {
-        return false;
-    }
-    for (const DocumentSpace& candidate : spaces) {
-        if (candidate.id == id) {
-            *space = candidate;
-            return true;
-        }
-    }
-    return true; // not visible here: a successful "no", not a failure
-}
+    QSqlQuery query(m_database);
+    query.prepare(
+        QStringLiteral("SELECT %1 FROM document_space WHERE id = ? AND is_deleted = 0")
+            .arg(kColumns));
+    query.addBindValue(id);
 
-bool DocumentSpaceRepository::mayEdit(const DocumentSpace& space) const
-{
-    if (!isScopedToOneVessel()) {
-        return true; // the office edits everything
-    }
-    // On a ship: its own space only. Company spaces are read-only there.
-    return space.isVesselSpace() && space.vesselId == m_installation.vesselScope();
-}
-
-bool DocumentSpaceRepository::createCompanySpace(const QString& name, SpaceKind kind,
-                                                 const QString& description, QString* newId)
-{
-    m_errorString.clear();
-
-    if (isScopedToOneVessel()) {
-        m_errorString = QStringLiteral(
-            "Company spaces are created at the office. This computer keeps its own vessel's "
-            "space only.");
-        return false;
-    }
-    if (name.trimmed().isEmpty()) {
-        m_errorString = QStringLiteral("A space needs a name.");
-        return false;
-    }
-    if (kindToCode(kind).isEmpty()) {
-        m_errorString = QStringLiteral("Choose whether this is a manual or a collection.");
-        return false;
-    }
-
-    // One past the last company space, so a new one lands at the end of the
-    // list rather than wherever a default would put it.
-    int      position = 0;
-    QSqlQuery next(m_database);
-    if (next.exec(QStringLiteral("SELECT COALESCE(MAX(position), -1) + 1 FROM document_space"
-                                 " WHERE vessel_id IS NULL"))
-        && next.next()) {
-        position = next.value(0).toInt();
-    }
-
-    const QString id  = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString now = DocumentSql::nowUtc();
-
-    QSqlQuery insert(m_database);
-    insert.prepare(QStringLiteral(
-        "INSERT INTO document_space"
-        " (id, name, kind, vessel_id, description, position,"
-        "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
-    insert.addBindValue(id);
-    insert.addBindValue(name.trimmed());
-    insert.addBindValue(kindToCode(kind));
-    insert.addBindValue(DocumentSql::nullableText(description.trimmed()));
-    insert.addBindValue(position);
-    insert.addBindValue(now);
-    insert.addBindValue(DocumentSql::systemUser());
-    insert.addBindValue(now);
-    insert.addBindValue(DocumentSql::systemUser());
-    insert.addBindValue(m_installation.nodeId());
-
-    if (!insert.exec()) {
+    if (!query.exec()) {
         m_errorString =
-            QStringLiteral("Could not create the space:\n%1").arg(insert.lastError().text());
+            QStringLiteral("Could not read the document:\n%1").arg(query.lastError().text());
         return false;
     }
+    if (!query.next()) {
+        return true; // gone: a successful "no"
+    }
 
-    if (newId != nullptr) {
-        *newId = id;
+    const DocumentSpace found = documentFromRow(query);
+
+    // The visibility rule again, because an id can be asked for directly —
+    // from a remembered selection, or a stale menu — and must not be a way
+    // round it (§4).
+    bool visible = false;
+    if (!m_scope.maySee(found.vesselId, &visible)) {
+        m_errorString = m_scope.errorString();
+        return false;
+    }
+    if (visible) {
+        *document = found;
     }
     return true;
 }
 
-bool DocumentSpaceRepository::rename(const QString& spaceId, const QString& name)
+bool DocumentSpaceRepository::mayEdit(const DocumentSpace& document)
 {
-    m_errorString.clear();
-
-    if (name.trimmed().isEmpty()) {
-        m_errorString = QStringLiteral("A space needs a name.");
+    bool editable = false;
+    if (!m_scope.mayEdit(document.vesselId, &editable)) {
+        m_errorString = m_scope.errorString();
         return false;
     }
-
-    std::optional<DocumentSpace> existing;
-    if (!findById(spaceId, &existing)) {
-        return false;
-    }
-    if (!existing.has_value()) {
-        m_errorString = QStringLiteral("This space is no longer there.");
-        return false;
-    }
-    if (!mayEdit(*existing)) {
-        m_errorString = QStringLiteral(
-            "Company spaces are managed at the office and cannot be changed here.");
-        return false;
-    }
-
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("UPDATE document_space SET"
-                                 "  name = ?, updated_at = ?, updated_by = ?,"
-                                 "  revision = revision + 1"
-                                 " WHERE id = ? AND is_deleted = 0"));
-    query.addBindValue(name.trimmed());
-    query.addBindValue(DocumentSql::nowUtc());
-    query.addBindValue(DocumentSql::systemUser());
-    query.addBindValue(spaceId);
-
-    if (!query.exec()) {
-        m_errorString =
-            QStringLiteral("Could not rename the space:\n%1").arg(query.lastError().text());
-        return false;
-    }
-    return query.numRowsAffected() > 0;
+    return editable;
 }
 
-bool DocumentSpaceRepository::softDelete(const QString& spaceId)
+bool DocumentSpaceRepository::mayEditLibrary(const QString& vesselId, bool* editable)
+{
+    m_errorString.clear();
+    if (!m_scope.mayEdit(vesselId, editable)) {
+        m_errorString = m_scope.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool DocumentSpaceRepository::findEditable(const QString& documentId, DocumentSpace* document)
 {
     m_errorString.clear();
 
     std::optional<DocumentSpace> existing;
-    if (!findById(spaceId, &existing)) {
+    if (!findById(documentId, &existing)) {
         return false;
     }
     if (!existing.has_value()) {
-        m_errorString = QStringLiteral("This space is no longer there.");
-        return false;
-    }
-    if (existing->isVesselSpace()) {
-        // It belongs to the vessel rather than to whoever is looking at it,
-        // and §4.3 says an archived vessel's space is hidden, not removed.
-        m_errorString = QStringLiteral(
-            "A vessel's own space cannot be deleted. It disappears by itself when the vessel "
-            "is archived.");
-        return false;
-    }
-    if (!mayEdit(*existing)) {
-        m_errorString = QStringLiteral(
-            "Company spaces are managed at the office and cannot be deleted here.");
+        // Gone, or in a library this installation cannot see — the same
+        // answer on purpose: a vessel must not be able to tell the two apart,
+        // or the message would itself say that another vessel has a document
+        // by that id (§4).
+        m_errorString = QStringLiteral("This document is no longer there.");
         return false;
     }
 
+    bool editable = false;
+    if (!m_scope.mayEdit(existing->vesselId, &editable)) {
+        m_errorString = m_scope.errorString();
+        return false;
+    }
+    if (!editable) {
+        m_errorString = DocumentLibraryScope::refusalFor(existing->vesselId);
+        return false;
+    }
+    *document = *existing;
+    return true;
+}
+
+int DocumentSpaceRepository::nextPosition(const QString& vesselId, const QString& folderId)
+{
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral("UPDATE document_space SET"
-                                 "  is_deleted = 1, updated_at = ?, updated_by = ?,"
-                                 "  revision = revision + 1"
-                                 " WHERE id = ? AND is_deleted = 0"));
-    query.addBindValue(DocumentSql::nowUtc());
-    query.addBindValue(DocumentSql::systemUser());
-    query.addBindValue(spaceId);
+    query.prepare(QStringLiteral("SELECT COALESCE(MAX(position), -1) + 1 FROM document_space"
+                                 " WHERE is_deleted = 0 AND %1"
+                                 "   AND ((? = 1 AND folder_id IS NULL) OR folder_id = ?)")
+                      .arg(DocumentSql::libraryCondition()));
+    DocumentSql::bindLibraryCondition(query, vesselId);
+    // The same integer trick as DocumentSql::siblingCondition(): an empty
+    // QString binds as SQL NULL, and `NULL = ''` is unknown rather than true.
+    query.addBindValue(folderId.isEmpty() ? 1 : 0);
+    query.addBindValue(folderId);
 
-    if (!query.exec()) {
-        m_errorString =
-            QStringLiteral("Could not delete the space:\n%1").arg(query.lastError().text());
-        return false;
-    }
-    return query.numRowsAffected() > 0;
+    return (query.exec() && query.next()) ? query.value(0).toInt() : 0;
 }
 
 QString DocumentSpaceRepository::errorString() const

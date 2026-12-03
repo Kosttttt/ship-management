@@ -4549,6 +4549,216 @@ redeployed with the exe copied first and `windeployqt` after it. The app was
 not launched — the developer does the on-screen checks.
 
 
+### Document Management, step 3b — the library ✅
+
+`docs/document-library-spec.md`, in full. The biggest structural change this
+module has had: a *library* of folders and documents replaces a flat list of
+spaces, and a vessel's one space becomes a vessel library.
+
+**Two storage decisions were left to this round. Both are reported here for
+the developer to confirm or overrule.**
+
+**1. The standard vessel folder structure lives in a table of its own,**
+`document_standard_folder`, nested through `parent_id` like `document_folder`
+beside it. The alternatives were hard-coding it in C++ or inserting it in
+migration 016. Neither works: §5 has the office *editing* the structure, which
+makes it data rather than code; and a migration must never be edited once it
+has been applied (CLAUDE.md §6.6), so a structure written by 016 could never
+be corrected without a second migration for every change.
+
+So the table is created empty by the migration and **seeded from code into an
+empty table only** — `DocumentStandardFolders::ensureSeeded()`, which the
+module calls every time the Documents screen opens. Running it a second time
+adds nothing, even after the office has renamed half of it. The default is
+five folders in `kSeed`: Shipboard manuals and Drawings at the top, with
+General, Hull and Engine under the first. **That is a guess, and the
+developer's to replace** — it is five lines in one array and changing it is
+safe, because the seed never touches a table that already has rows.
+
+**2. A File document's versions live in `document_file_version`,** the twin of
+`document_attachment_version` from step 3, and which version is *current* is
+read back through a new `document_space_revision.file_version_id` rather than
+written on the version row. §3 asked for the attachment file storage to be
+reused rather than a second mechanism invented, and this is that: the same
+immutable-row shape, the same 25 MB rule (`DocumentAttachmentLimits`, shared,
+not copied), the same `DocumentAttachmentFiles` for Open and Save as…
+
+Pointing the revision at the version rather than flagging the version is what
+keeps §6.7: "which revision is this file" has exactly one answer — the
+revision that names it — so there is no stored status to go stale. It also
+means Rev 1 still hands out the file Rev 1 was approved with, which is the
+whole reason an approved plan is version-controlled at all.
+
+What differs from an attachment: a version hangs off the *document* rather
+than off a page, because a File document has no pages; and it carries the
+office's free-text `label` — "Rev 3 — approved DNV 12 May 2024" — because what
+a class society writes on an approved drawing is not this program's to format.
+
+**`MigrationRunner` has a second mode, and it is tested as a mode.** §3.1 asks
+for SQLite's documented procedure for altering a table other tables reference:
+foreign keys **off before** the transaction (`PRAGMA foreign_keys` is ignored
+*inside* one), `PRAGMA foreign_key_check` clean **before** commit, keys back on
+afterwards. A migration asks for it with a marker line of its own:
+
+```sql
+-- MIGRATION-MODE: TABLE-REBUILD
+```
+
+Applying one migration came out of `MigrationRunner` into a new
+`core/MigrationApplier` — the runner had reached 438 lines with the mode in it,
+and the seam is a real one: the runner finds, orders and checksums the files,
+and the applier runs one of them in whichever mode it asks for. Four new cases
+in `tst_MigrationRunner`, including `plainModeCannotDropAReferencedTable`,
+which is the proof the mode was needed rather than the assumption, and
+`tableRebuildRefusesToCommitBrokenReferences`, which is §6's forced violation.
+
+**Migration 016.** Creates `document_standard_folder` and `document_folder`,
+rebuilds `document_space` (kind widened to MANUAL / COLLECTION / FILE, the
+`vessel_id` UNIQUE constraint dropped, `folder_id` added), then creates
+`document_file_version` and adds `document_space_revision.file_version_id`.
+Its statements are ordered so that no table ever references a table that does
+not exist at that moment, because `ALTER TABLE … RENAME TO` re-parses the whole
+schema and would fail on a dangling reference.
+
+**§3.2's data move needs no rewriting, which is the point.** `folder_id` NULL
+already means "at the top of its library", `vessel_id` already says which
+library, and vessel spaces were already Collections — so company spaces land at
+the top of the Company library and vessel spaces become Collections at the top
+of their vessel's library by being *preserved*, not converted.
+`tst_DocumentLibraryMigration` proves it on a database built from real 014/015
+rows: a company Manual, a vessel Collection, two pages (one pending
+withdrawal), a space revision, a page revision with `plain_text`, an FTS row,
+an attachment with two versions, a revision–attachment link and an image — all
+of it still there and still linked, `foreign_key_check` clean, keys back on. It
+also strips the marker line from the real 016 into a `QTemporaryDir` and proves
+the migration then fails, so losing that line cannot pass silently.
+
+**§4's permissions are in one place.** `DocumentLibraryScope` answers who may
+see and change which library, and every repository in the module consults it —
+rather than three repositories each carrying their own copy of the rule, which
+is three chances to forget. CLAUDE.md §3 is explicit that the vessel filter
+belongs in the repository layer and in one place: "a screen that forgets would
+leak another vessel's data to a crew member."
+
+**§5's screen is three columns.** The library tree on the left, what is
+selected in the middle, attachments on the right.
+
+- **The Library drop-down** (`DocumentLibrarySelector`) replaces the space
+  drop-down: Company, then each vessel this installation may see — two entries
+  on a vessel, because §4 says a vessel never learns another vessel's library
+  exists.
+- **One tree** (`DocumentLibraryTree`) of folders → documents → pages replaces
+  `DocumentTreePanel` and the list half of `DocumentSpacePanel`, both deleted.
+  Two panels could not have shown a manual inside a folder at all. Kinds are
+  marked `[M]` / `[C]` / `[F]` for now: there are still no icon assets in
+  `resources/`, the same cosmetic gap the module's own icon has.
+- **The pages of one document at a time.** Folders and documents are always
+  loaded; a document's pages load when it is the document being looked at.
+  Loading every page of every document would be a revision query and an
+  attachment query each, on every reload — and a reload happens after every
+  edit.
+- **The File document view** (`DocumentFileView`): the current version's name,
+  size, label and date, its note, Open, Save as…, Upload new version…,
+  Publish… and History. Open and Save as… act on the version the view is
+  *showing*, so nobody opens a published file while reading about an uploaded
+  one.
+- **Both side panels fold and are remembered.** The Attachments column folds by
+  its own heading, as §2.3 already had it; the library column has a ◂ of its
+  own. A remembered fold wins, and §2.3's "folded when the page has no files"
+  is what applies until the reader has ever folded it themselves — which is why
+  that rule's existing test still passes unchanged.
+- **Standard vessel folders…** (office, Company library) and **Apply standard
+  folders** (office, a vessel library) are on the right-click menu. Apply adds
+  missing folders only: it never moves, renames or restores one, and a folder
+  the ship deleted stays deleted, which is what "missing only" has to mean
+  where deletion is soft.
+
+**Existing assertions that changed, and why.** All of them are consequences of
+the spec, not of the implementation:
+
+- `tst_DocumentSpaces` lost four cases about one-space-per-vessel
+  (`vesselSpacesAreCreatedOncePerActiveVessel`,
+  `runningTheSetupTwiceCreatesNoDuplicates`, `aVesselSpaceCannotBeDeleted`,
+  and the `DocumentVesselSpaces` half of `aVesselMayEditItsOwnSpace`). §3.2
+  removes that mechanism: a vessel has a library now, not one space, so
+  "exactly one, undeletable" is no longer true and should not be asserted. What
+  those cases were really protecting — an archived vessel vanishing without its
+  rows being destroyed — is asserted instead as
+  `anArchivedVesselsLibraryIsHiddenNotDeleted`, and two new cases cover the
+  drop-down's contents and a vessel creating several documents of its own.
+- `tst_DocumentLayout`'s `theSpaceDropDownListsEverySpaceAndSelectsOne` is
+  gone with `DocumentSpacePanel`; the Library drop-down is covered in the new
+  `tst_DocumentLibraryScreen`.
+- `theTreeHasEveryActionTheButtonRowHad` and
+  `theRightClickMenuMovesAPageLikeTheButtonsDid` became one case,
+  `thePageMenuHasEveryActionTheButtonRowHad`, asked of `DocumentTreeMenu`
+  directly. The menu is now built and connected for the length of one popup, so
+  there is no panel holding wired-up actions for a test to trigger. That the
+  items do the work is covered where the work is — `tst_DocumentTree` for
+  moving and deleting pages — and what the case was ever really about, which
+  actions exist and which are greyed on a read-only library, is unchanged.
+- `DocumentPageView` no longer takes an attachments repository: §5 moved that
+  list into a column of its own, so every construction of it in the tests lost
+  an argument.
+- `DocumentSpaceRepository::createCompanySpace()` is gone. Creating a document
+  is `DocumentSpaceWrites::create(vesselId, folderId, name, kind, …)`, because
+  a document now goes somewhere. The test fixture gained `addDocument()` and
+  `addDocumentIn()` for it, and two suites that used to create a company space
+  and then claim it for a vessel with a hand-written `UPDATE` now simply create
+  it in that vessel's library.
+- Nothing else changed. The other 70 suites pass untouched.
+
+**New suites** (§6). `tst_DocumentLibraryFolders` (8): nested folders, moving
+one, the move under its own descendant that must be refused, delete only when
+empty and with a reason otherwise, Company folders refused on a vessel, each
+kind of document created in a folder, a document moved between folders, and two
+manuals in one folder keeping separate revision numbering.
+`tst_DocumentStandardFolders` (5): the seed into an empty table only, a new
+vessel library getting the structure, Apply adding only what is missing and
+nothing the second time, Apply never moving, renaming or restoring, and the
+office-only rule — including that a vessel may still apply the structure to its
+own library but not to anybody else's. `tst_DocumentFileDocuments` (7): upload →
+pending, publish → current with its revision number, older versions kept and
+listed with their revisions, publishing refused when nothing is pending, the
+25 MB limit refused before anything is stored, Open and Save as… handing out
+the stored bytes, and a read-only library refusing both upload and publish.
+`tst_DocumentLibraryScreen` (6): the Library drop-down, the tree's three
+levels and its breadcrumb, one document's pages loaded at a time, the menu
+offering what applies and greying what §4 forbids, the File view showing the
+current version, and both side panels folding and coming back folded through a
+throwaway settings file. `tst_DocumentLibraryMigration` (7) and
+`tst_MigrationRunner`'s four new cases are described above.
+
+**File sizes** (CLAUDE.md §9). Everything this round added is split and inside
+the guideline. The splits, each along a seam the round itself created:
+
+- `MigrationRunner.cpp` would have been 438 → **237**, with
+  `MigrationApplier.cpp` (228) beside it.
+- `DocumentFolderRepository.cpp` 527 → **295**, with `DocumentFolderMoves`
+  (140) and `DocumentFolderRemovals` (102).
+- `DocumentStandardFolders.cpp` 416 → **273**, with
+  `DocumentStandardFolderApplier` (192).
+- `DocumentSpaceRepository.cpp` 380 → **207**, with `DocumentSpaceWrites`
+  (198) — reads on one side, writes on the other.
+- `DocumentLibraryTree.cpp` 561 → **254**, with `DocumentLibraryTreeMenus`
+  (190), `DocumentLibraryTreeBuilder` (228) and `DocumentLibraryTrail` (96).
+- `DocumentLibraryActions.cpp` 315 → **273**, with `DocumentMoveTargetDialog`.
+- `DocumentsWidget.cpp` 288 → **252**, with `DocumentDetailPresenter` (134:
+  what is selected and what the two right-hand columns therefore show) and
+  `DocumentDetailView` (84: the switch between a page, a file and a folder).
+- `DocumentAttachmentPanel.cpp` reached 307 when it gained the remembered
+  fold, and came back to **241** with `DocumentAttachmentRow` (105) — the same
+  cut `DocumentTreeRow` is.
+
+`DocumentPageView.cpp` is **277**, down from 287, having lost the attachments
+list. The module's largest production file is still
+`DocumentAttachmentRepository.cpp` at 310, unchanged by this round.
+
+**Verification.** Clean Debug and Release rebuilds from empty build
+directories, 0 warnings, **78/78 suites and 990/990 cases** in each. `dist\`
+redeployed with the exe copied first and `windeployqt` after it. The app was
+not launched — the developer does the on-screen checks.
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -5285,11 +5495,15 @@ were all updated to match.
 ## Next step
 
 **Document Management, step 4 — links between pages, and templates.** Steps
-1, 2 and 3 are in: spaces, the page tree, the editor, draft → publish,
-history, comparison, restore, attachments and search. The window and the
-Documents screen have been rearranged since, and the file-only-change bug the
-developer found on screen is fixed. Steps 2 and 3, and both halves of the
-layout round, are waiting on the developer's on-screen checks.
+1, 2, 3 and 3b are in: the library of folders and documents, the page tree,
+the editor, draft → publish, history, comparison, restore, attachments,
+search, File documents and the standard vessel folder structure. The window
+and the Documents screen have been rearranged since step 1, and the
+file-only-change bug the developer found on screen is fixed. Steps 2, 3 and 3b,
+and both halves of the layout round, are waiting on the developer's on-screen
+checks — and step 3b has two storage decisions in its entry above for the
+developer to confirm or overrule, the standard folder structure's table and
+its seeded default being the one most likely to want changing.
 
 Per `docs/document-management-spec.md` §3 the step is a link from one page to
 another, and a template to start a page from. No spec for it yet — bring it
@@ -5329,9 +5543,8 @@ Carried over, unchanged by this round and listed with reasons in
 `docs/roadmap-and-pending.md`: the audit trail viewer; ship-to-shore sync
 and role-based access control (deliberately last); and making the sidebar
 badge share `CertificateListRows`. The module's largest production file is
-`DocumentAttachmentRepository.cpp` at 310; everything step 3 added is split
-and inside the guideline, and `tst_DocumentPublishing.cpp` lost 59 lines to
-the shared test fixture without losing a case.
+still `DocumentAttachmentRepository.cpp` at 310; everything step 3b added is
+split and inside the guideline.
 
 Two of step 3's decisions are the developer's to confirm or overrule, written
 out in its entry above: the FTS5 index table has no audit or sync columns

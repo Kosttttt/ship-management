@@ -58,8 +58,8 @@ inline bool openDatabaseAtVersion(const QString& connectionName, int highestVers
     // up to `highestVersion`. Real files rather than hand-written SQL,
     // because the point is to exercise what will actually run on the
     // developer's machine.
-    static QTemporaryDir folders[16];
-    QTemporaryDir&       folder = folders[qBound(0, highestVersion, 15)];
+    static QTemporaryDir folders[32];
+    QTemporaryDir&       folder = folders[qBound(0, highestVersion, 31)];
     if (!folder.isValid()) {
         return false;
     }

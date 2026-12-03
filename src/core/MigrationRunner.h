@@ -35,6 +35,16 @@ public:
     // on the first failure, leaving the failed migration fully rolled back.
     bool run();
 
+    // The line a migration puts in itself to ask to be run with SQLite's
+    // procedure for altering a table that other tables reference
+    // (document-library-spec.md §3.1). A marker inside the file rather than a
+    // list of file names in this class, so that how a migration is applied is
+    // visible to whoever reads the migration.
+    //
+    // Matched as a whole line, case ignored. It sits inside an SQL comment,
+    // so SQLite never sees it.
+    static QString tableRebuildMarker();
+
     // The highest migration number this program carries, for the backup
     // check that refuses a backup made by a newer version
     // (database-backup-spec §5.1 check 3). Reads the migrations folder, not
@@ -56,8 +66,6 @@ private:
     bool discoverMigrations(QList<MigrationFile>* files);
     bool readRecordedChecksums(QHash<int, QString>* checksums);
     bool readMigrationFile(const MigrationFile& file, QString* sql);
-    bool applyMigration(const MigrationFile& file, const QString& sql, const QString& checksum);
-    bool recordMigration(const MigrationFile& file, const QString& checksum);
 
     QSqlDatabase& m_database;
     QString       m_migrationsDirectory;

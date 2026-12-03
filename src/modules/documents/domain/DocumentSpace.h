@@ -16,8 +16,14 @@ enum class SpaceKind {
     Manual,
 
     // Each page is published on its own and carries its own count. Circulars,
-    // forms, and every vessel's own space.
-    Collection
+    // forms, and a vessel's own notes.
+    Collection,
+
+    // One file with versions (document-library-spec.md §2): an approved plan,
+    // a drawing, any external PDF or Word document. It has no pages — its
+    // bytes are in document_file_version, and publishing a new version gives
+    // it a revision of its own.
+    File
 };
 
 QString   kindToCode(SpaceKind kind);
@@ -40,6 +46,22 @@ struct DocumentSpace {
     QString description;
     int     position = 0;
 
+    // Which folder of that library it is in; empty means the library's top
+    // level (document-library-spec.md §3).
+    QString folderId;
+
+    // "Which library is this in", asked as a question rather than by testing
+    // the string, so the two readings cannot drift apart. The name predates
+    // the library step, when a vessel had exactly one space; it still answers
+    // the same question — is this a vessel's or the company's.
     bool isVesselSpace() const { return !vesselId.isEmpty(); }
+
     bool isManual() const { return kind == SpaceKind::Manual; }
+
+    // A File document has no pages, so every screen that walks a page tree
+    // has to ask (§5).
+    bool isFile() const { return kind == SpaceKind::File; }
+
+    // Manual and Collection both hold pages; File does not.
+    bool hasPages() const { return kind == SpaceKind::Manual || kind == SpaceKind::Collection; }
 };

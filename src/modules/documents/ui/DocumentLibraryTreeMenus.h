@@ -1,0 +1,109 @@
+#pragma once
+
+#include "modules/documents/ui/DocumentLibraryTreeBuilder.h"
+
+#include <QHash>
+#include <QObject>
+#include <QPoint>
+#include <QString>
+
+#include <memory>
+
+class DocumentFilePublisher;
+class DocumentFolderMoves;
+class DocumentFolderRemovals;
+class DocumentFolderRepository;
+class DocumentLibraryActions;
+class DocumentLibraryMenu;
+class DocumentPageMoves;
+class DocumentPageRemovals;
+class DocumentPageRepository;
+class DocumentPublisher;
+class DocumentRevisionStore;
+class DocumentSpaceRepository;
+class DocumentSpaceWrites;
+class DocumentStandardFolderApplier;
+class DocumentStandardFolders;
+class DocumentTreeActions;
+class DocumentTreeMenu;
+class QWidget;
+
+// **Which right-click menu applies, and what its items do**
+// (document-library-spec.md §5: "Right-click gives what applies").
+//
+// Split from DocumentLibraryTree, whose constructor was 135 lines of menu
+// wiring (CLAUDE.md §9). The seam is a real one: the tree knows what is
+// selected and how it is drawn, and this knows what may be done to it.
+//
+// There are two menus because there are two kinds of thing under the
+// pointer: DocumentLibraryMenu for a folder or a document, and
+// DocumentTreeMenu for a page — which is step 1's menu, unchanged.
+//
+// Every item is carried out **inside** popupFor(), because QMenu::exec()
+// blocks: the state passed in is still the state when the item fires. That
+// is why this takes a snapshot rather than keeping a reference to the tree.
+class DocumentLibraryTreeMenus : public QObject
+{
+    Q_OBJECT
+
+public:
+    DocumentLibraryTreeMenus(DocumentFolderRepository& folders, DocumentFolderMoves& folderMoves,
+                             DocumentFolderRemovals&        folderRemovals,
+                             DocumentSpaceRepository&       documents,
+                             DocumentSpaceWrites&           documentWrites,
+                             DocumentStandardFolderApplier& standardFolders,
+                             DocumentStandardFolders&       standardStructure,
+                             DocumentPageRepository& pages, DocumentPageMoves& pageMoves,
+                             DocumentPageRemovals&  pageRemovals,
+                             DocumentRevisionStore& revisions, DocumentPublisher& publisher,
+                             QWidget* parent);
+
+    // Out of line: the two action objects are types this header only names.
+    ~DocumentLibraryTreeMenus() override;
+
+    // What the menu needs to know to decide what applies.
+    struct Context {
+        DocumentLibraryNode                  node;
+        DocumentLibraryTreeBuilder::Contents contents;
+        QHash<QString, QString>              pageTitles;
+
+        QString vesselId;        // empty = the Company library
+        bool    editable = false; // may this library be changed at all (§4)
+        bool    isOffice = false;
+
+        DocumentSpace currentDocument;
+    };
+
+    // Shows the menu that applies and carries out whatever is chosen.
+    // Returns true when something changed, so the tree reloads in one place.
+    bool popupFor(const Context& context, const QPoint& globalPosition);
+
+    // New page and Publish revision…, which the toolbar above the page
+    // offers (documents-layout-spec.md §2.3) but which belong to the whole
+    // document rather than to one page.
+    bool createPage(const Context& context, bool asChild);
+    bool publishRevision(const DocumentSpace& document);
+
+signals:
+    // Compare with published, asked for one page of the Publish revision…
+    // dialog. Carried out by the screen, which owns the history actions.
+    void compareWithPublishedRequested(const QString& pageId);
+
+    // Something about the library's shape changed — a folder or a document
+    // was created, renamed, moved or deleted — rather than only a page.
+    void libraryChanged();
+
+private:
+    bool popupLibraryMenu(const Context& context, const QPoint& globalPosition);
+    bool popupPageMenu(const Context& context, const QPoint& globalPosition, bool onAPage);
+
+    DocumentPageMoves& m_pageMoves;
+
+    std::unique_ptr<DocumentLibraryActions> m_libraryActions;
+    std::unique_ptr<DocumentTreeActions>    m_pageActions;
+
+    DocumentLibraryMenu* m_libraryMenu = nullptr;
+    DocumentTreeMenu*    m_pageMenu    = nullptr;
+
+    QWidget* m_parent = nullptr;
+};

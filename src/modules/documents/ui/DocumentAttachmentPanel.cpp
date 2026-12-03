@@ -1,6 +1,8 @@
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
 
 #include "modules/documents/data/DocumentAttachmentRepository.h"
+#include "modules/documents/ui/DocumentAttachmentRow.h"
+#include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QFont>
 #include <QHBoxLayout>
@@ -15,31 +17,6 @@
 #include <QVBoxLayout>
 
 namespace {
-
-enum Column {
-    NameColumn,
-    VersionColumn,
-    SizeColumn,
-    DateColumn,
-    ChangeColumn,
-    DescriptionColumn,
-    ColumnCount,
-};
-
-QString changeLabel(const DocumentAttachment& attachment)
-{
-    switch (attachment.change()) {
-    case DocumentAttachment::Change::Added:
-        return DocumentAttachmentPanel::tr("new");
-    case DocumentAttachment::Change::NewVersion:
-        return DocumentAttachmentPanel::tr("new version");
-    case DocumentAttachment::Change::Removed:
-        return DocumentAttachmentPanel::tr("to be removed");
-    case DocumentAttachment::Change::None:
-        break;
-    }
-    return QString();
-}
 
 } // namespace
 
@@ -62,9 +39,8 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
 
     m_table = new QTableWidget(this);
     m_table->setObjectName(QStringLiteral("attachmentTable"));
-    m_table->setColumnCount(ColumnCount);
-    m_table->setHorizontalHeaderLabels({tr("Name"), tr("Version"), tr("Size"), tr("Date"),
-                                        tr("Change"), tr("Description")});
+    m_table->setColumnCount(DocumentAttachmentRow::columnCount());
+    m_table->setHorizontalHeaderLabels(DocumentAttachmentRow::headings());
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -129,7 +105,15 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
                 updateButtons();
                 m_fileMenu->exec(m_table->viewport()->mapToGlobal(where));
             });
-    connect(m_heading, &QToolButton::toggled, this, &DocumentAttachmentPanel::setFolded);
+    // clicked, not toggled: setFolded() sets the check state itself whenever
+    // the list is re-read, and toggled would make that look like a choice the
+    // reader had made and write it down.
+    connect(m_heading, &QToolButton::clicked, this, [this](bool folded) {
+        setFolded(folded);
+        // document-library-spec.md §5: the fold state is remembered. Written
+        // only when the reader decides it, never when the list redraws.
+        DocumentWidgetState::setFoldedState(foldKey(), folded);
+    });
 
     connect(m_table, &QTableWidget::itemSelectionChanged, this,
             &DocumentAttachmentPanel::updateButtons);
@@ -175,58 +159,22 @@ void DocumentAttachmentPanel::reload()
     // another page, which is where the count they folded away stops being
     // the count in front of them.
     //
+    // document-library-spec.md §5 adds "and remembered": a fold the reader
+    // chose now lasts across pages and across runs, and the rule above is
+    // what applies until they have ever chosen one.
+    //
     // Not read back from the widget: QWidget::isVisible() is false for every
     // child of a window that has not been shown yet, so asking it would have
     // left the section folded on a page that has files.
-    setFolded(m_loaded.isEmpty());
+    setFolded(DocumentWidgetState::foldedState(foldKey(), m_loaded.isEmpty()));
     updateButtons();
 }
 
 void DocumentAttachmentPanel::fillTable()
 {
-    const QString selected = selectedAttachmentId();
-
-    m_table->setRowCount(m_loaded.size());
-    for (int row = 0; row < m_loaded.size(); ++row) {
-        const DocumentAttachment& attachment = m_loaded.at(row);
-
-        auto* name = new QTableWidgetItem(attachment.name);
-        name->setData(Qt::UserRole, attachment.id);
-
-        auto* version = new QTableWidgetItem(
-            attachment.latest.sequence > 0 ? tr("v%1").arg(attachment.latest.sequence)
-                                           : QString());
-        auto* size = new QTableWidgetItem(
-            DocumentAttachmentLimits::formatSize(attachment.latest.sizeBytes));
-        auto* date = new QTableWidgetItem(
-            attachment.latest.createdAtUtc.toLocalTime().toString(
-                QStringLiteral("dd MMM yyyy"))); // stored UTC, shown local
-        auto* change      = new QTableWidgetItem(changeLabel(attachment));
-        auto* description = new QTableWidgetItem(attachment.description);
-
-        if (attachment.change() == DocumentAttachment::Change::Removed) {
-            // Struck through while it is on its way out, the same marking a
-            // page withdrawn from a manual gets (§1.2).
-            QFont marked = name->font();
-            marked.setStrikeOut(true);
-            name->setFont(marked);
-            description->setFont(marked);
-        }
-
-        m_table->setItem(row, NameColumn, name);
-        m_table->setItem(row, VersionColumn, version);
-        m_table->setItem(row, SizeColumn, size);
-        m_table->setItem(row, DateColumn, date);
-        m_table->setItem(row, ChangeColumn, change);
-        m_table->setItem(row, DescriptionColumn, description);
-
-        if (attachment.id == selected) {
-            m_table->selectRow(row);
-        }
-    }
-
-    m_table->horizontalHeader()->setStretchLastSection(true);
-    m_table->resizeColumnToContents(NameColumn);
+    // The selected file is kept selected across a reload, so adding a
+    // version does not move the reader off the row they were on.
+    DocumentAttachmentRow::fill(m_table, m_loaded, selectedAttachmentId());
 }
 
 QString DocumentAttachmentPanel::selectedAttachmentId() const
@@ -235,8 +183,7 @@ QString DocumentAttachmentPanel::selectedAttachmentId() const
     if (selected.isEmpty()) {
         return QString();
     }
-    QTableWidgetItem* name = m_table->item(selected.first()->row(), NameColumn);
-    return name == nullptr ? QString() : name->data(Qt::UserRole).toString();
+    return DocumentAttachmentRow::idOfRow(m_table, selected.first()->row());
 }
 
 void DocumentAttachmentPanel::updateButtons()
@@ -270,6 +217,11 @@ void DocumentAttachmentPanel::updateButtons()
     }
 }
 
+QString DocumentAttachmentPanel::foldKey()
+{
+    return QStringLiteral("attachments");
+}
+
 void DocumentAttachmentPanel::setFolded(bool folded)
 {
     m_folded = folded;
@@ -281,4 +233,9 @@ void DocumentAttachmentPanel::setFolded(bool folded)
     m_heading->setText(tr("%1 Attachments (%2)")
                            .arg(folded ? QStringLiteral("▸") : QStringLiteral("▾"))
                            .arg(m_loaded.size()));
+
+    // document-library-spec.md §5: this is a column of its own now, so a
+    // folded list is a narrow column rather than a wide empty one, and the
+    // splitter hands the room to the page.
+    setMaximumWidth(folded ? m_heading->sizeHint().width() + 8 : QWIDGETSIZE_MAX);
 }

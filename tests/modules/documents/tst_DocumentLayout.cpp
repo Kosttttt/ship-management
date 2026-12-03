@@ -4,9 +4,7 @@
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
 #include "modules/documents/ui/DocumentHistoryDialog.h"
 #include "modules/documents/ui/DocumentPageView.h"
-#include "modules/documents/ui/DocumentSpacePanel.h"
 #include "modules/documents/ui/DocumentTreeMenu.h"
-#include "modules/documents/ui/DocumentTreePanel.h"
 #include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QAction>
@@ -40,9 +38,7 @@ private slots:
     void init();
     void cleanup();
 
-    void theSpaceDropDownListsEverySpaceAndSelectsOne();
-    void theTreeHasEveryActionTheButtonRowHad();
-    void theRightClickMenuMovesAPageLikeTheButtonsDid();
+    void thePageMenuHasEveryActionTheButtonRowHad();
     void attachmentsAreFoldedWhenThePageHasNoneAndOpenWhenItDoes();
     void theManualButtonsAreInTheToolbarAboveThePage();
     void aSplitterPositionAndADialogSizeComeBackAfterARestart();
@@ -72,112 +68,51 @@ void TestDocumentLayout::cleanup()
     closeDatabase(m_connectionName);
 }
 
-void TestDocumentLayout::theSpaceDropDownListsEverySpaceAndSelectsOne()
-{
-    // §2.3: company spaces then vessel spaces, as a drop-down rather than a
-    // list taking a third of the column.
-    Stack s(database(), officeContext());
-
-    QString manual;
-    QString circulars;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &manual));
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &circulars));
-
-    DocumentSpacePanel panel(s.spaces, s.pageRemovals);
-    panel.reload();
-
-    auto* drop = panel.findChild<QComboBox*>(QStringLiteral("documentSpaceSelector"));
-    QVERIFY2(drop != nullptr, "the spaces are a drop-down now");
-    QCOMPARE(drop->count(), 2);
-
-    // Selecting by id still works, which is what a search result needs.
-    panel.select(circulars);
-    QCOMPARE(panel.selectedSpace().id, circulars);
-    panel.select(manual);
-    QCOMPARE(panel.selectedSpace().id, manual);
-
-    // §2.3's [+] and [⋯] are there, and the space's own actions are behind
-    // the menu rather than on three buttons.
-    QVERIFY(panel.findChild<QToolButton*>(QStringLiteral("newPageQuickButton")) != nullptr);
-    QVERIFY(panel.findChild<QToolButton*>(QStringLiteral("spaceMenuButton")) != nullptr);
-    QVERIFY(panel.findChild<QAction*>(QStringLiteral("newSpaceButton")) != nullptr);
-    QVERIFY(panel.findChild<QAction*>(QStringLiteral("renameSpaceButton")) != nullptr);
-    QVERIFY(panel.findChild<QAction*>(QStringLiteral("deleteSpaceButton")) != nullptr);
-}
-
-void TestDocumentLayout::theTreeHasEveryActionTheButtonRowHad()
+void TestDocumentLayout::thePageMenuHasEveryActionTheButtonRowHad()
 {
     // §2.3 lists seven: New page here, New child page, Move up, Move down,
     // Move to…, Delete / Withdraw, Undo withdraw. Asserted by name, so a
     // button that was quietly dropped on the way to a menu would show up
     // here rather than on the developer's screen.
-    Stack s(database(), officeContext());
+    //
+    // **What changed with the library** (document-library-spec.md §5): the
+    // menu is built and connected by DocumentLibraryTreeMenus for the length
+    // of one popup, so there is no longer a panel holding wired-up actions to
+    // trigger from a test. The menu itself is asked instead — which is where
+    // "what is offered and what is greyed" was decided all along. That the
+    // items do the work is covered where the work is: tst_DocumentTree for
+    // moving and deleting pages.
+    QWidget          host;
+    DocumentTreeMenu menu(&host);
 
-    QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &spaceId));
-    QString pageId;
-    QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), &pageId));
-
-    DocumentPageStatus status(s.revisions, s.attachments);
-    DocumentTreePanel  tree(s.pages, s.moves, s.pageRemovals, s.revisions, s.publisher, status);
-
-    std::optional<DocumentSpace> space;
-    QVERIFY(s.spaces.findById(spaceId, &space));
-    tree.setSpace(*space, /*editable=*/true);
+    menu.update(/*hasSpace=*/true, /*hasPage=*/true, /*editable=*/true,
+                /*withdrawing=*/false);
 
     for (const QString& name :
          {QStringLiteral("newPageAction"), QStringLiteral("newChildPageAction"),
           QStringLiteral("movePageUpAction"), QStringLiteral("movePageDownAction"),
-          QStringLiteral("movePageToAction"), QStringLiteral("deletePageAction"),
-          QStringLiteral("undoWithdrawAction")}) {
-        auto* action = tree.findChild<QAction*>(name);
+          QStringLiteral("movePageToAction"), QStringLiteral("deletePageAction")}) {
+        auto* action = host.findChild<QAction*>(name);
         QVERIFY2(action != nullptr, qPrintable(name));
+        QVERIFY2(action->isEnabled(), qPrintable(name));
     }
 
-    // And on a read-only space every one of them that writes is greyed —
-    // the same answer the buttons gave (§4.3).
-    tree.setSpace(*space, /*editable=*/false);
-    QVERIFY(!tree.findChild<QAction*>(QStringLiteral("newPageAction"))->isEnabled());
-    QVERIFY(!tree.findChild<QAction*>(QStringLiteral("deletePageAction"))->isEnabled());
-    QVERIFY(!tree.findChild<QAction*>(QStringLiteral("movePageUpAction"))->isEnabled());
-}
+    // Undo withdraw is the seventh, and is worth offering only while
+    // something is waiting to be withdrawn (§2.3).
+    auto* undo = host.findChild<QAction*>(QStringLiteral("undoWithdrawAction"));
+    QVERIFY(undo != nullptr);
+    QVERIFY(!undo->isEnabled());
+    menu.update(/*hasSpace=*/true, /*hasPage=*/true, /*editable=*/true,
+                /*withdrawing=*/true);
+    QVERIFY(undo->isEnabled());
 
-void TestDocumentLayout::theRightClickMenuMovesAPageLikeTheButtonsDid()
-{
-    // The actions are wired to the same work: triggering Move down from the
-    // menu reorders the tree exactly as the ▼ button used to.
-    Stack s(database(), officeContext());
-
-    QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &spaceId));
-    QString first;
-    QString second;
-    QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), &first));
-    QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 6"), &second));
-
-    DocumentPageStatus status(s.revisions, s.attachments);
-    DocumentTreePanel  tree(s.pages, s.moves, s.pageRemovals, s.revisions, s.publisher, status);
-
-    std::optional<DocumentSpace> space;
-    QVERIFY(s.spaces.findById(spaceId, &space));
-    tree.setSpace(*space, true);
-    tree.select(first);
-
-    auto* widget = tree.findChild<QTreeWidget*>(QStringLiteral("documentPageTree"));
-    // Both pages are unpublished drafts, so each carries the • marker — the
-    // order is what this is about, not the decoration.
-    QVERIFY(widget->topLevelItem(0)->text(0).startsWith(QStringLiteral("Chapter 5")));
-
-    tree.findChild<QAction*>(QStringLiteral("movePageDownAction"))->trigger();
-
-    QVERIFY(widget->topLevelItem(0)->text(0).startsWith(QStringLiteral("Chapter 6")));
-    QVERIFY(widget->topLevelItem(1)->text(0).startsWith(QStringLiteral("Chapter 5")));
-    // Still selected, so the reorder did not move the reader's place.
-    QCOMPARE(tree.selectedPageId(), first);
+    // And on a read-only library every one of them that writes is greyed —
+    // the same answer the buttons gave (§4).
+    menu.update(/*hasSpace=*/true, /*hasPage=*/true, /*editable=*/false,
+                /*withdrawing=*/false);
+    QVERIFY(!host.findChild<QAction*>(QStringLiteral("newPageAction"))->isEnabled());
+    QVERIFY(!host.findChild<QAction*>(QStringLiteral("deletePageAction"))->isEnabled());
+    QVERIFY(!host.findChild<QAction*>(QStringLiteral("movePageUpAction"))->isEnabled());
 }
 
 void TestDocumentLayout::attachmentsAreFoldedWhenThePageHasNoneAndOpenWhenItDoes()
@@ -229,8 +164,7 @@ void TestDocumentLayout::theManualButtonsAreInTheToolbarAboveThePage()
     Stack s(database(), officeContext());
 
     QString manual;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &manual));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &manual));
     QString pageId;
     QVERIFY(s.pages.create(manual, QString(), QStringLiteral("Chapter 5"), &pageId));
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Chapter 5"),
@@ -246,7 +180,10 @@ void TestDocumentLayout::theManualButtonsAreInTheToolbarAboveThePage()
     std::optional<DocumentSpace> space;
     QVERIFY(s.spaces.findById(manual, &space));
 
-    DocumentPageView view(s.images, s.attachments);
+    // §5 of document-library-spec.md took the Attachments list out of this
+    // widget and gave it a column of its own, so it no longer takes an
+    // attachments repository.
+    DocumentPageView view(s.images);
     view.showPage(state, *space, {QStringLiteral("SMS Manual")}, /*editable=*/true);
 
     auto* publishRevision =

@@ -1,9 +1,8 @@
 #include "core/MigrationRunner.h"
 
-#include "core/SqlStatementSplitter.h"
+#include "core/MigrationApplier.h"
 
 #include <QCryptographicHash>
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
@@ -11,7 +10,6 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTextStream>
-#include <QUuid>
 
 #include <algorithm>
 
@@ -82,7 +80,12 @@ bool MigrationRunner::run()
             continue;
         }
 
-        if (!applyMigration(file, sql, checksum)) {
+        // How the file is run — plain, or SQLite's table-rebuild procedure —
+        // is the file's own choice, and MigrationApplier reads it from the
+        // file (document-library-spec.md §3.1).
+        MigrationApplier applier(m_database);
+        if (!applier.apply({file.version, file.fileName, sql, checksum})) {
+            m_errorString = applier.errorString();
             return false;
         }
         m_applied.append(file.fileName);
@@ -193,73 +196,6 @@ bool MigrationRunner::readMigrationFile(const MigrationFile& file, QString* sql)
     return true;
 }
 
-bool MigrationRunner::applyMigration(const MigrationFile& file,
-                                     const QString&       sql,
-                                     const QString&       checksum)
-{
-    // One transaction per migration. If number 5 fails, migrations 1 to 4 stay
-    // applied and recorded; only the broken one is undone. SQLite rolls back
-    // CREATE TABLE as readily as INSERT, so a half-built schema is impossible.
-    if (!m_database.transaction()) {
-        m_errorString = QStringLiteral("Could not start a transaction for migration %1:\n%2")
-                            .arg(file.fileName, m_database.lastError().text());
-        return false;
-    }
-
-    const QStringList statements = SqlStatementSplitter::split(sql);
-    for (const QString& statement : statements) {
-        QSqlQuery query(m_database);
-        if (!query.exec(statement)) {
-            const QString reason = query.lastError().text();
-            m_database.rollback();
-            m_errorString = QStringLiteral("Migration %1 failed and was rolled back.\n\n"
-                                           "Statement:\n%2\n\nThe database reported:\n%3")
-                                .arg(file.fileName, statement, reason);
-            return false;
-        }
-    }
-
-    if (!recordMigration(file, checksum)) {
-        m_database.rollback();
-        return false;
-    }
-
-    if (!m_database.commit()) {
-        m_errorString = QStringLiteral("Could not commit migration %1:\n%2")
-                            .arg(file.fileName, m_database.lastError().text());
-        m_database.rollback();
-        return false;
-    }
-
-    return true;
-}
-
-bool MigrationRunner::recordMigration(const MigrationFile& file, const QString& checksum)
-{
-    const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
-    const QString id  = QUuid::createUuid().toString(QUuid::WithoutBraces);
-
-    QSqlQuery insert(m_database);
-    insert.prepare(QStringLiteral(
-        "INSERT INTO schema_version"
-        " (id, version, file_name, checksum, created_at, created_by,"
-        "  updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, ?, ?, 'SYSTEM', ?, 'SYSTEM', 0, 'LOCAL', 1)"));
-    insert.addBindValue(id);
-    insert.addBindValue(file.version);
-    insert.addBindValue(file.fileName);
-    insert.addBindValue(checksum);
-    insert.addBindValue(now);
-    insert.addBindValue(now);
-
-    if (!insert.exec()) {
-        m_errorString = QStringLiteral("Could not record migration %1 in schema_version:\n%2")
-                            .arg(file.fileName, insert.lastError().text());
-        return false;
-    }
-    return true;
-}
-
 QString MigrationRunner::errorString() const
 {
     return m_errorString;
@@ -293,4 +229,9 @@ bool MigrationRunner::highestAvailableVersion(int* version)
         *version = files.last().version;
     }
     return true;
+}
+
+QString MigrationRunner::tableRebuildMarker()
+{
+    return QStringLiteral("-- MIGRATION-MODE: TABLE-REBUILD");
 }

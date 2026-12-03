@@ -7,6 +7,8 @@ QString kindToCode(SpaceKind kind)
         return QStringLiteral("MANUAL");
     case SpaceKind::Collection:
         return QStringLiteral("COLLECTION");
+    case SpaceKind::File:
+        return QStringLiteral("FILE");
     case SpaceKind::Unset:
         break;
     }
@@ -23,6 +25,9 @@ SpaceKind kindFromCode(const QString& code)
     }
     if (code == QLatin1String("COLLECTION")) {
         return SpaceKind::Collection;
+    }
+    if (code == QLatin1String("FILE")) {
+        return SpaceKind::File;
     }
     // Anything else — including a code from a newer version of the program
     // than this one — reads back as Unset rather than being guessed at.

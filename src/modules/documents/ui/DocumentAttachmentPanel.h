@@ -54,6 +54,9 @@ private:
     // clicked. The heading always says how many there are.
     void setFolded(bool folded);
 
+    // Remembered under this name (document-library-spec.md §5).
+    static QString foldKey();
+
     DocumentAttachmentRepository& m_attachments;
 
     // §2.3: a foldable section. The heading is the toggle; the table and the

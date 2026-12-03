@@ -215,6 +215,27 @@ ship_add_migrations(tst_DocumentUnpublishedChanges)
 add_ship_test(tst_DocumentLayout
     modules/documents/tst_DocumentLayout.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentLayout)
+# Document Management, step 3b — the library (document-library-spec.md §6).
+add_ship_test(tst_DocumentLibraryMigration
+    modules/documents/tst_DocumentLibraryMigration.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentLibraryMigration)
+
+add_ship_test(tst_DocumentLibraryFolders
+    modules/documents/tst_DocumentLibraryFolders.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentLibraryFolders)
+
+add_ship_test(tst_DocumentStandardFolders
+    modules/documents/tst_DocumentStandardFolders.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentStandardFolders)
+
+add_ship_test(tst_DocumentFileDocuments
+    modules/documents/tst_DocumentFileDocuments.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentFileDocuments)
+
+add_ship_test(tst_DocumentLibraryScreen
+    modules/documents/tst_DocumentLibraryScreen.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentLibraryScreen)
+
 add_ship_test(tst_CertificateImportPlaceholder
     modules/certificates/tst_CertificateImportPlaceholder.cpp ShipCertificates)
 ship_add_migrations(tst_CertificateImportPlaceholder)

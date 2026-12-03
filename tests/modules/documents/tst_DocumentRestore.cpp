@@ -49,8 +49,7 @@ void TestDocumentRestore::restoreCopiesTheRevisionIntoTheDraftAndPublishesNothin
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
 
@@ -90,8 +89,7 @@ void TestDocumentRestore::aRestoredDraftPublishesAsANewRevision()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
 
@@ -136,9 +134,7 @@ void TestDocumentRestore::restoreIsRefusedOnAReadOnlySpace()
     QString revisionId;
     {
         Stack office(db, officeContext());
-        QVERIFY(office.spaces.createCompanySpace(QStringLiteral("SMS Manual"),
-                                                 SpaceKind::Collection, QString(),
-                                                 &companySpace));
+        QVERIFY(addDocument(office, QStringLiteral("SMS Manual"), SpaceKind::Collection, &companySpace));
         QVERIFY(office.pages.create(companySpace, QString(), QStringLiteral("Chapter 5"),
                                     &companyPage));
         QVERIFY(office.pages.saveDraft(companyPage, QStringLiteral("Chapter 5"),
@@ -181,8 +177,7 @@ void TestDocumentRestore::aWithdrawnPagesRevisionIsReadableButNotRestorable()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
     QString chapter;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 6"), &chapter));
     QVERIFY(s.pages.saveDraft(chapter, QStringLiteral("Chapter 6"),

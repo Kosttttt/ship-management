@@ -108,8 +108,7 @@ void TestDocumentSearchIndex::plainTextIsFilledInForRevisionsPublishedBeforeTheM
     // which is exactly the state a database upgraded from 014 is in.
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
     const QString pageId =
         publishPage(s, spaceId, QStringLiteral("Chapter 5"),
                     QStringLiteral("Drills shall be carried out once a month."));
@@ -143,8 +142,7 @@ void TestDocumentSearchIndex::theIndexRepairsItselfIfARowGoesMissing()
     // at the next start, without anybody being asked.
     Stack   s(database(), officeContext());
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Collection, &spaceId));
     const QString pageId = publishPage(s, spaceId, QStringLiteral("Chapter 5"),
                                        QStringLiteral("Lifeboat lowering drill."));
     QVERIFY(!pageId.isEmpty());

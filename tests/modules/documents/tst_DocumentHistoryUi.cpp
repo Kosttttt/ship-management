@@ -66,8 +66,7 @@ void TestDocumentHistoryUi::theHistoryTableShowsEveryRevisionNewestFirst()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
     QString chapter;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), &chapter));
     for (int issue = 1; issue <= 2; ++issue) {
@@ -120,8 +119,7 @@ void TestDocumentHistoryUi::aCollectionSpaceHasNoManualRevColumn()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     const QString pageId = publishThreeTimes(s, spaceId, QStringLiteral("Circular 01"));
     QVERIFY(!pageId.isEmpty());
 
@@ -145,8 +143,7 @@ void TestDocumentHistoryUi::restoreFromTheDialogWritesTheDraft()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     const QString pageId = publishThreeTimes(s, spaceId, QStringLiteral("Circular 01"));
     QVERIFY(!pageId.isEmpty());
 
@@ -186,8 +183,7 @@ void TestDocumentHistoryUi::restoreIsGreyedOnAReadOnlySpace()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("Circulars"), SpaceKind::Collection,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &spaceId));
     const QString pageId = publishThreeTimes(s, spaceId, QStringLiteral("Circular 01"));
     QVERIFY(!pageId.isEmpty());
 
@@ -211,8 +207,7 @@ void TestDocumentHistoryUi::theRecordOfRevisionsListsEachRevisionAndItsPages()
     Stack s(database(), officeContext());
 
     QString spaceId;
-    QVERIFY(s.spaces.createCompanySpace(QStringLiteral("SMS Manual"), SpaceKind::Manual,
-                                        QString(), &spaceId));
+    QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
 
     QString five;
     QString six;

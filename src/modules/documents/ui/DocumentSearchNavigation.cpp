@@ -1,20 +1,20 @@
 #include "modules/documents/ui/DocumentSearchNavigation.h"
 
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/ui/DocumentLibrarySelector.h"
+#include "modules/documents/ui/DocumentLibraryTree.h"
 #include "modules/documents/ui/DocumentSearchPanel.h"
-#include "modules/documents/ui/DocumentSpacePanel.h"
-#include "modules/documents/ui/DocumentTreePanel.h"
 
 #include <optional>
 
 DocumentSearchNavigation::DocumentSearchNavigation(DocumentSpaceRepository& spaces,
-                                                   DocumentSpacePanel*      spacePanel,
-                                                   DocumentTreePanel*       treePanel,
+                                                   DocumentLibrarySelector* selector,
+                                                   DocumentLibraryTree*     tree,
                                                    QObject*                 parent)
     : QObject(parent)
     , m_spaces(spaces)
-    , m_spacePanel(spacePanel)
-    , m_treePanel(treePanel)
+    , m_selector(selector)
+    , m_tree(tree)
 {
 }
 
@@ -35,23 +35,28 @@ void DocumentSearchNavigation::use(DocumentSearchPanel* panel)
 
 QString DocumentSearchNavigation::trailFor(const DocumentSearchQuery::Hit& hit)
 {
-    // The space's name, then the page's ancestors — but only when the tree is
-    // already showing that space. Reading another space's whole tree to label
-    // one search result would be work nobody asked for; the space's name on
-    // its own is enough to say where a result is.
-    std::optional<DocumentSpace> space;
-    if (!m_spaces.findById(hit.spaceId, &space) || !space.has_value()) {
+    // The document's name, then the page's ancestors — but only when the tree
+    // is already showing that document. Reading another document's whole tree
+    // to label one search result would be work nobody asked for; the
+    // document's name on its own is enough to say where a result is.
+    std::optional<DocumentSpace> document;
+    if (!m_spaces.findById(hit.spaceId, &document) || !document.has_value()) {
         return QString();
     }
 
-    if (m_spacePanel != nullptr && m_spacePanel->selectedSpace().id == hit.spaceId) {
-        const QStringList trail = m_treePanel->trailFor(hit.pageId);
+    if (m_tree != nullptr && m_tree->currentDocument().id == hit.spaceId) {
+        DocumentLibraryNode node;
+        node.kind       = DocumentLibraryNode::Kind::Page;
+        node.id         = hit.pageId;
+        node.documentId = hit.spaceId;
+
+        const QStringList trail = m_tree->trailFor(node);
         if (trail.size() > 1) {
             // Without the page's own title, which the result already shows.
             return QStringList(trail.mid(0, trail.size() - 1)).join(QStringLiteral(" › "));
         }
     }
-    return space->name;
+    return document->name;
 }
 
 void DocumentSearchNavigation::open(const QString& spaceId, const QString& pageId)
@@ -60,14 +65,24 @@ void DocumentSearchNavigation::open(const QString& spaceId, const QString& pageI
         return;
     }
 
-    // Through the spaces panel, so choosing a space does everything it
-    // normally does — the tree, the §4.3 editable check, all of it.
-    if (m_spacePanel != nullptr && m_spacePanel->selectedSpace().id != spaceId) {
-        m_spacePanel->select(spaceId);
+    std::optional<DocumentSpace> document;
+    if (!m_spaces.findById(spaceId, &document) || !document.has_value()) {
+        // Refused or gone. The repository is what decides whether this
+        // installation may see it (§4), and a result it will not hand over
+        // is one this screen cannot open.
+        return;
     }
 
-    if (m_treePanel != nullptr) {
-        m_treePanel->select(pageId);
+    // The library first: a result in the Company library while a vessel
+    // library is on screen has to switch the drop-down, which switches the
+    // tree (§5).
+    if (m_selector != nullptr && m_selector->selectedVesselId() != document->vesselId) {
+        m_selector->select(document->vesselId);
+    }
+
+    if (m_tree != nullptr) {
+        // Which also switches document if the result is in another one.
+        m_tree->selectPage(spaceId, pageId);
     }
     emit pageChosen(pageId);
 }
