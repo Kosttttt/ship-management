@@ -103,7 +103,9 @@ database.
   the name unambiguous once other modules have tables of their own).
   There is deliberately no `certificate_type` table — see
   `docs/certificate-control-spec.md` §5 for why.
-- **The documents module owns:** `document_space`, `document_page`,
+- **The documents module owns:** `document_folder`, `document_space` (which,
+  from the library step on, holds *documents* — Manual, Collection or File —
+  not "spaces"; the name was kept to avoid renaming tables), `document_page`,
   `document_page_revision`, `document_space_revision`, `document_image`,
   and the tables its later steps add (attachments, packages) — see
   `docs/document-management-spec.md`. (`document` and `document_version`
@@ -307,6 +309,9 @@ Rules going forward:
      a whole-manual revision; Collection spaces publish page by page)
   2. History + compare + restore
   3. Attachments + search
+  3b. The library — Company and per-vessel libraries, nested folders,
+      documents of three kinds (Manual / Collection / File), standard vessel
+      folders, three-column screen (`docs/document-library-spec.md`)
   4. Links between pages + templates
   5. Printed output — PDF/`.odt`, change bars, Record of Revisions, List of
      Effective Pages, "Print changed pages"

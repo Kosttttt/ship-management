@@ -11,9 +11,12 @@ the first step 1 — a table of uploaded files, built in `47179f5` — and
 decided the module should work like Confluence instead: spaces, a page
 tree, pages read and edited in place, history. That library is removed.
 
-Steps: 1 spaces + page tree + editor + draft/publish (✅ built, `7717f6a`;
-waiting for the developer's on-screen check); 2 history + compare;
-3 attachments + search; 4 links + templates; 5 printed output (PDF, change
+Steps: 1 spaces + page tree + editor + draft/publish ✅; 2 history +
+compare ✅; 3 attachments + search ✅ (plus the unpublished-changes fix and
+the new Confluence-like layout, `406ecbb`, `e67ca4c`); **3b the library** —
+Company and per-vessel libraries, folders, documents of three kinds
+(Manual / Collection / File), standard vessel folders, attachments on the
+right (`docs/document-library-spec.md`); 4 links + templates; 5 printed output (PDF, change
 bars, Record of Revisions, List of Effective Pages, Print changed pages,
 `.odt`); 6 office → vessel packages with the master's receipt.
 
