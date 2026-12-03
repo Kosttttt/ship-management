@@ -76,6 +76,16 @@ struct DocumentSpaceRevision {
 struct DocumentPageState {
     DocumentPage page;
 
+    // Whether anything about this page is unpublished — its text **or** its
+    // files (documents-layout-spec.md §1.3).
+    //
+    // Filled in by DocumentPageStatus, which is the one place that question
+    // is answered. Not `page.hasDraft()`: that is the text alone, and asking
+    // it instead is exactly the bug §1 of that spec is about — a page whose
+    // only change was an attached form looked settled everywhere except the
+    // publish list.
+    bool unpublishedChanges = false;
+
     bool                 hasPublished = false;
     DocumentPageRevision published;
 

@@ -4298,6 +4298,99 @@ build (the search box's tooltip says so); links between pages and templates
 (step 4); printed output (step 5); office → vessel packages (step 6).
 
 
+### Documents — a file-only change is an unpublished change ✅
+
+`docs/documents-layout-spec.md` §1, shipped on its own ahead of §2's layout
+work. No schema change.
+
+**What the developer saw.** He added a file to page 1.2 and got no "This page
+has unpublished changes" bar and no marker in the tree. Publish revision…
+listed 1.2 as changed — correctly — but its Compare button **did nothing at
+all** when pressed.
+
+**One question, four answers.** "Does this page have unpublished changes?" was
+answered with `page.hasDraft()` — the **text alone** — in four places, while
+`DocumentPublisher::pendingChanges()` answered it properly by also counting
+attachment changes. So the publish list was right and everything around it was
+wrong:
+
+| Where | What it cost |
+|---|---|
+| `DocumentPageView::updateBar()` | no unpublished-changes bar |
+| `DocumentTreePanel::reload()` | no ● marker and no tooltip in the tree |
+| the Collection page's Publish button | **a page whose only change was a file could not be published at all** — not yet hit, same cause |
+| `DocumentHistoryActions::compareDraftWithPublished()` | returned silently: Compare did nothing |
+
+Four copies of one question is how four answers happen, so now there is one:
+`DocumentPageStatus`, in the service layer because it spans the page's draft
+and its attachments and neither repository owns the other. The publisher asks
+it too — shared, not copied, which is what §1.3 required — and that let the
+publisher drop its own attachment dependency. `DocumentPageState` gained
+`unpublishedChanges`, filled in by `DocumentPageStatus::stateFor()` so that
+nobody can hand the page view a state with that answer missing, which would
+look exactly like a page with nothing outstanding.
+
+One `hasDraft()` stays, in `DocumentPageView::startEditing()`: there the
+question is "is there draft **text** to edit", which is a different question,
+and a page whose only change is a file should open its editor on the published
+words. Agreed with the developer and written into the comment.
+
+**A fifth mistake, found by the test rather than on screen.** With the four
+sites fixed, Compare opened — and said "Nothing has changed between these
+two." The comparison dialog overwrote its own legend whenever the *text* was
+unchanged, throwing away the line listing the files. A page whose words are
+the same and whose form went from v1 to v2 has changed; it now says so, and
+§1.3's legend reads "Text unchanged · SM 73.docx v1 → v2".
+
+**Nothing in this module fails silently** (§1.3). `compareDraftWithPublished()`
+was split: `draftComparisonFor()` returns the dialog or the reason there is
+nothing to compare, and the caller shows that reason. Eight "the thing has
+gone" paths in `DocumentAttachmentActions` and three in
+`DocumentRevisionsDialog` that returned without a word now say so. The guards
+that correspond to a disabled or hidden button are left as guards — they
+cannot be reached by a click.
+
+**Tests** (§1.4): `tst_DocumentUnpublishedChanges`, 6 cases, **UI-level on
+purpose** — every mistake above passed the repository tests, because the data
+was right and four screens asked it the wrong question. They assert the bar,
+the marker, the Publish button (and that it really publishes), the legend, and
+that Compare with nothing outstanding says so.
+
+The last case is **exactly what the developer did**: page 1.2 of a Manual
+space, only its attached file changed, open Publish revision…, press Compare
+for 1.2. It finds the Compare button on 1.2's row, clicks it, checks the
+dialog asked for that page, and then checks what the screen makes of the
+request — a comparison whose legend names the file.
+
+They are asserted with `isVisibleTo()` rather than `isVisible()`: a view that
+is never shown has no visible children at all, and what is being tested is the
+bar's own state inside the view.
+
+**Proof that each test is load-bearing.** The tests call the new shared
+answer, so they cannot be compiled against the tree as it was. Instead each
+site was switched back to `page.hasDraft()` one at a time — the probe
+technique this project already uses — and the failures recorded:
+
+| Site reverted to the old expression | Cases that then fail |
+|---|---|
+| the unpublished-changes bar | `theBarIsShownForAFileOnlyChange` |
+| the Collection Publish button | `aCollectionPagesPublishButtonIsEnabledForAFileOnlyChange` |
+| the tree marker | `theTreeMarkerIsShownForAFileOnlyChange` |
+| `draftComparisonFor()` | `compareFromTheBarOpensAndNamesTheFile`, `theDevelopersCase_compareFromThePublishRevisionDialog` |
+| the legend overwrite (the fifth mistake) | the same two, on the legend's text rather than the dialog's existence |
+
+Each probe fails exactly its own case and nothing else, and the restored tree
+is green — so no test is passing by accident and none of them overlap.
+
+**No existing assertion had to change.** 71 suites and 932 cases, up from
+70/924: the one new suite and its eight cases, nothing else touched.
+
+**Verification.** Clean Debug and Release rebuilds from empty build
+directories, 0 warnings, **71/71 suites and 932/932 cases** in each. `dist\`
+redeployed with the exe copied first and `windeployqt` after it. The app was
+not launched.
+
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The

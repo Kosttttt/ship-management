@@ -197,7 +197,11 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
     // §6.2: a page of a manual has no Publish of its own — it is published
     // with the manual's next revision.
     m_publishButton->setVisible(editable && !space.isManual());
-    m_publishButton->setEnabled(state.page.hasDraft());
+    // Its text **or** its files: a Collection page whose only change is an
+    // attached form is as publishable as one whose words changed
+    // (documents-layout-spec.md §1.3). Asking hasDraft() here is what made
+    // it unpublishable.
+    m_publishButton->setEnabled(state.unpublishedChanges);
 
     // Reading shows the **published** content. A never-published page has
     // only its draft, which is what it shows, marked as a draft (§5).
@@ -221,7 +225,7 @@ void DocumentPageView::updateBar()
     // The bar is about an unpublished change to something already published.
     // On a page that has never been published there is nothing to compare it
     // against — the revision line already says "Draft — not published".
-    const bool show = m_state.hasPublished && m_state.page.hasDraft()
+    const bool show = m_state.hasPublished && m_state.unpublishedChanges
                       && m_stack->currentIndex() == kReadingPage;
     m_draftBar->setVisible(show);
     m_continueButton->setEnabled(m_editable);
@@ -240,6 +244,12 @@ void DocumentPageView::startEditing()
     // content otherwise — which is what "after publishing, the draft is
     // cleared and the published content is what Edit starts from" means
     // (§6.2).
+    //
+    // `hasDraft()` and not `unpublishedChanges` on purpose: the question
+    // here is "is there draft **text** to edit", which is a different
+    // question from "has this page unpublished changes". A page whose only
+    // change is an attached form has no draft text, and its editor should
+    // open on the published words (documents-layout-spec.md §1.3).
     if (m_state.page.hasDraft()) {
         m_titleEdit->setText(m_state.page.draftTitle);
         m_editor->setHtml(m_state.page.draftContent);

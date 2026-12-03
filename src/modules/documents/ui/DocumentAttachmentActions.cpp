@@ -24,6 +24,16 @@ QString translated(const char* text)
     return QCoreApplication::translate("DocumentAttachmentActions", text);
 }
 
+// §1.3 of documents-layout-spec.md: nothing in this module fails silently.
+// A file that has gone between the list being drawn and a button being
+// pressed is rare, and a button that does nothing is exactly the complaint
+// this round started from.
+void sayItIsGone(QWidget* parent)
+{
+    QMessageBox::information(parent, translated("That file is no longer there"),
+                             translated("The list has been re-read; please try again."));
+}
+
 } // namespace
 
 DocumentAttachmentActions::DocumentAttachmentActions(DocumentAttachmentRepository& attachments,
@@ -98,6 +108,7 @@ bool DocumentAttachmentActions::uploadVersion(const QString& attachmentId)
 
     std::optional<DocumentAttachment> attachment;
     if (!m_attachments.findById(attachmentId, &attachment) || !attachment.has_value()) {
+        sayItIsGone(m_parent);
         return false;
     }
 
@@ -148,6 +159,7 @@ void DocumentAttachmentActions::openVersion(const QString& versionId)
 
     std::optional<DocumentAttachmentVersion> version;
     if (!m_versions.find(versionId, &version) || !version.has_value()) {
+        sayItIsGone(m_parent);
         return;
     }
 
@@ -178,6 +190,7 @@ void DocumentAttachmentActions::saveVersionAs(const QString& versionId)
 
     std::optional<DocumentAttachmentVersion> version;
     if (!m_versions.find(versionId, &version) || !version.has_value()) {
+        sayItIsGone(m_parent);
         return;
     }
 
@@ -204,6 +217,7 @@ void DocumentAttachmentActions::open(const QString& attachmentId)
 {
     std::optional<DocumentAttachment> attachment;
     if (!m_attachments.findById(attachmentId, &attachment) || !attachment.has_value()) {
+        sayItIsGone(m_parent);
         return;
     }
     // The newest version, which is what the list is showing.
@@ -214,6 +228,7 @@ void DocumentAttachmentActions::saveAs(const QString& attachmentId)
 {
     std::optional<DocumentAttachment> attachment;
     if (!m_attachments.findById(attachmentId, &attachment) || !attachment.has_value()) {
+        sayItIsGone(m_parent);
         return;
     }
     saveVersionAs(attachment->latest.id);
@@ -223,6 +238,7 @@ bool DocumentAttachmentActions::removeOrUndo(const QString& attachmentId)
 {
     std::optional<DocumentAttachment> attachment;
     if (!m_attachments.findById(attachmentId, &attachment) || !attachment.has_value()) {
+        sayItIsGone(m_parent);
         return false;
     }
 
@@ -271,6 +287,7 @@ void DocumentAttachmentActions::showVersions(const QString& attachmentId)
 {
     std::optional<DocumentAttachment> attachment;
     if (!m_attachments.findById(attachmentId, &attachment) || !attachment.has_value()) {
+        sayItIsGone(m_parent);
         return;
     }
 

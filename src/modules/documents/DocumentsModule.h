@@ -18,6 +18,7 @@
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/data/DocumentVesselSpaces.h"
 #include "modules/documents/service/DocumentAttachmentFiles.h"
+#include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/service/DocumentRevisionWriter.h"
@@ -92,6 +93,10 @@ private:
     DocumentAttachmentRemovals   m_attachmentRemovals;
     DocumentSearchIndex          m_searchIndex;
     DocumentSearchQuery          m_search;
+
+    // The one answer to "does this page have unpublished changes?"
+    // (documents-layout-spec.md §1.3). Before the publisher, which asks it.
+    DocumentPageStatus           m_status;
 
     // Publishing one page as one revision, which both kinds of publishing
     // are built out of, and then the two kinds themselves.

@@ -6,6 +6,7 @@
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/ui/DocumentAttachmentActions.h"
@@ -34,22 +35,25 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
                                  DocumentAttachmentRemovals&   attachmentRemovals,
                                  DocumentAttachmentSets&       attachmentSets,
                                  DocumentAttachmentFiles& files, DocumentSearchQuery& search,
-                                 QWidget* parent)
+                                 DocumentPageStatus& status, QWidget* parent)
     : QWidget(parent)
     , m_spaces(spaces)
     , m_pages(pages)
     , m_revisions(revisions)
     , m_publisher(publisher)
     , m_historyActions(std::make_unique<DocumentHistoryActions>(
-          pages, revisions, history, restorer, images, attachments, attachmentSets, this))
+          pages, revisions, history, restorer, images, attachments, attachmentSets, status,
+          this))
     , m_attachmentActions(std::make_unique<DocumentAttachmentActions>(
           attachments, attachmentVersions, attachmentRemovals, files, this))
     , m_pageActions(std::make_unique<DocumentPageActions>(pages, revisions, publisher, this))
     , m_attachments(attachments)
+    , m_status(status)
 {
     m_searchPanel = new DocumentSearchPanel(search, this);
     m_spacePanel  = new DocumentSpacePanel(spaces, removals, this);
-    m_treePanel   = new DocumentTreePanel(pages, moves, removals, revisions, publisher, this);
+    m_treePanel   =
+        new DocumentTreePanel(pages, moves, removals, revisions, publisher, status, this);
     m_pageView    = new DocumentPageView(images, attachments, this);
 
     // Spaces above the tree, both on the left, the page on the right (§5).
@@ -180,10 +184,12 @@ bool DocumentsWidget::currentState(DocumentPageState* state)
         return false;
     }
 
-    // Which revision is current, and the manual's number for it — a rule, so
-    // it is worked out in the repository layer and not here (§4.2).
-    if (!m_revisions.stateFor(*page, m_space.isManual(), state)) {
-        QMessageBox::warning(this, tr("Could not read the page"), m_revisions.errorString());
+    // Which revision is current, the manual's number for it, and whether
+    // anything about the page is unpublished — all three asked of
+    // DocumentPageStatus, so that a state this screen hands to the page view
+    // can never be missing the last one (documents-layout-spec.md §1.3).
+    if (!m_status.stateFor(*page, m_space.isManual(), state)) {
+        QMessageBox::warning(this, tr("Could not read the page"), m_status.errorString());
         return false;
     }
     return true;

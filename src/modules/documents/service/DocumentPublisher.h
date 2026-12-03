@@ -4,9 +4,9 @@
 #include <QString>
 #include <QStringList>
 
-class DocumentAttachmentRepository;
 class DocumentPageRemovals;
 class DocumentPageRepository;
+class DocumentPageStatus;
 class DocumentRevisionStore;
 class DocumentRevisionWriter;
 class DocumentSpaceRepository;
@@ -26,7 +26,7 @@ public:
     DocumentPublisher(QSqlDatabase& database, DocumentSpaceRepository& spaces,
                       DocumentPageRepository& pages, DocumentPageRemovals& removals,
                       DocumentRevisionStore& revisions, DocumentRevisionWriter& writer,
-                      DocumentAttachmentRepository& attachments);
+                      DocumentPageStatus& status);
 
     // One line of the Publish revision… dialog (§6.2).
     struct PendingChange {
@@ -86,9 +86,10 @@ private:
     // publishing are built out of (step 3 gave it three more things to do).
     DocumentRevisionWriter&       m_writer;
 
-    // Whether a page whose words are untouched has changed anyway, because
-    // one of its files has (§1.2).
-    DocumentAttachmentRepository& m_attachments;
+    // "Does this page have unpublished changes?" — its text or its files,
+    // asked in the one place that answers it
+    // (documents-layout-spec.md §1.3).
+    DocumentPageStatus&           m_status;
 
     QString                  m_errorString;
 };

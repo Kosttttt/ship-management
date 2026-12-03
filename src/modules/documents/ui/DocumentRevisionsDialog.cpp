@@ -170,6 +170,9 @@ void DocumentRevisionsDialog::openSelected()
         return;
     }
     if (!revision.has_value()) {
+        // §1.3 of documents-layout-spec.md: nothing here fails silently.
+        QMessageBox::information(this, tr("That revision is no longer there"),
+                                 tr("It may have been removed since this list was read."));
         return;
     }
 
@@ -192,6 +195,8 @@ void DocumentRevisionsDialog::compareSelected()
 
     std::optional<DocumentPageRevision> revision;
     if (!m_history.findPageRevision(revisionId, &revision) || !revision.has_value()) {
+        QMessageBox::information(this, tr("That revision is no longer there"),
+                                 tr("It may have been removed since this list was read."));
         return;
     }
 
@@ -202,6 +207,9 @@ void DocumentRevisionsDialog::compareSelected()
         return;
     }
     if (!previous.has_value()) {
+        QMessageBox::information(
+            this, tr("Nothing to compare"),
+            tr("This is the page's first revision, so there is nothing before it."));
         return;
     }
 

@@ -258,6 +258,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/service/DocumentRestorer.cpp
     src/modules/documents/service/DocumentRevisionWriter.h
     src/modules/documents/service/DocumentRevisionWriter.cpp
+    src/modules/documents/service/DocumentPageStatus.h
+    src/modules/documents/service/DocumentPageStatus.cpp
     src/modules/documents/service/DocumentAttachmentFiles.h
     src/modules/documents/service/DocumentAttachmentFiles.cpp
     src/modules/documents/ui/WordPasteCleaner.h

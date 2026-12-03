@@ -99,9 +99,15 @@ DocumentRevisionDialog* DocumentRevisionDialog::compare(const QString& legend,
     const DocumentDiff::Result result = DocumentDiff::compare(oldContent, newContent);
     DocumentDiffRenderer::apply(dialog->m_page->document(), result);
 
-    if (result.isUnchanged()) {
+    if (result.isUnchanged() && attachmentLine.isEmpty()) {
         // Said plainly rather than shown as a page with no marks on it,
         // which looks the same as a comparison that failed.
+        //
+        // Only when there is nothing on the files line either: a page whose
+        // words are the same and whose form went from v1 to v2 **has**
+        // changed, and saying "nothing has changed" over the top of that
+        // line was the rest of what the developer saw
+        // (documents-layout-spec.md §1).
         dialog->m_legend->setText(legend + QStringLiteral("\n")
                                   + tr("Nothing has changed between these two."));
     }
@@ -139,11 +145,21 @@ DocumentRevisionDialog* DocumentRevisionDialog::compareRevisions(
 DocumentRevisionDialog* DocumentRevisionDialog::compareWithDraft(
     const DocumentPageRevision& published, const QString& draftTitle,
     const QString& draftContent, DocumentImageStore& images, QWidget* parent,
-    const QList<DocumentAttachmentSets::Change>& attachmentChanges)
+    const QList<DocumentAttachmentSets::Change>& attachmentChanges, bool textUnchanged)
 {
+    // §1.3 of documents-layout-spec.md: a page whose only change is a file
+    // is compared against itself, so the legend has to say why there are no
+    // marks on it — "Text unchanged · SM 73.docx v1 → v2".
+    QString files = attachmentLine(attachmentChanges);
+    if (textUnchanged) {
+        files = files.isEmpty()
+                    ? tr("Text unchanged")
+                    : tr("Text unchanged") + QStringLiteral(" · ") + files;
+    }
+
     return compare(tr("Comparing Rev %1 (%2) → this draft")
                        .arg(published.number)
                        .arg(shownDate(published.publishedAtUtc)),
                    draftTitle.isEmpty() ? published.title : draftTitle, published.content,
-                   draftContent, images, parent, attachmentLine(attachmentChanges));
+                   draftContent, images, parent, files);
 }

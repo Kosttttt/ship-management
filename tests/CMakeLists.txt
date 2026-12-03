@@ -207,6 +207,9 @@ ship_add_migrations(tst_DocumentAttachmentRules)
 add_ship_test(tst_DocumentSearchIndex
     modules/documents/tst_DocumentSearchIndex.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentSearchIndex)
+add_ship_test(tst_DocumentUnpublishedChanges
+    modules/documents/tst_DocumentUnpublishedChanges.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentUnpublishedChanges)
 add_ship_test(tst_CertificateImportPlaceholder
     modules/certificates/tst_CertificateImportPlaceholder.cpp ShipCertificates)
 ship_add_migrations(tst_CertificateImportPlaceholder)

@@ -4,6 +4,7 @@
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
+#include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/ui/DocumentTreeActions.h"
 
@@ -28,13 +29,15 @@ constexpr int kPageIdRole = Qt::UserRole + 1;
 DocumentTreePanel::DocumentTreePanel(DocumentPageRepository& pages, DocumentPageMoves& moves,
                                      DocumentPageRemovals&  removals,
                                      DocumentRevisionStore& revisions,
-                                     DocumentPublisher& publisher, QWidget* parent)
+                                     DocumentPublisher& publisher, DocumentPageStatus& status,
+                                     QWidget* parent)
     : QWidget(parent)
     , m_pages(pages)
     , m_moves(moves)
     , m_removals(removals)
     , m_revisions(revisions)
     , m_publisher(publisher)
+    , m_status(status)
     , m_actions(std::make_unique<DocumentTreeActions>(
           pages, moves, removals, revisions, publisher, this,
           // The Publish revision… dialog's per-page Compare. Passed straight
@@ -199,7 +202,15 @@ void DocumentTreePanel::reload()
 
         // §5: a small marker for an unpublished change, so somebody scanning
         // the tree can see what is still in draft without opening pages.
-        if (page.hasDraft()) {
+        //
+        // Its text **or** its files: a page whose only change is an attached
+        // form carried no marker at all while this asked hasDraft()
+        // (documents-layout-spec.md §1.3).
+        bool changed = false;
+        if (!m_status.hasUnpublishedChanges(page, &changed)) {
+            QMessageBox::warning(this, tr("Could not read the page"), m_status.errorString());
+        }
+        if (changed) {
             item->setText(0, title + QStringLiteral(" •"));
             item->setToolTip(0, tr("Has unpublished changes"));
         }

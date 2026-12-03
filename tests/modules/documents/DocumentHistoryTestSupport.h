@@ -9,12 +9,14 @@
 #include "modules/documents/data/DocumentAttachmentVersions.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentImageStore.h"
+#include "modules/documents/data/DocumentPageMoves.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSearchIndex.h"
 #include "modules/documents/data/DocumentSearchQuery.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/service/DocumentRevisionWriter.h"
@@ -45,6 +47,7 @@ struct Stack {
     DocumentPageRepository  pages;
     DocumentRevisionStore   revisions;
     DocumentPageRemovals    pageRemovals;
+    DocumentPageMoves       moves;
     DocumentImageStore      images;
 
     DocumentAttachmentVersions   versions;
@@ -54,6 +57,7 @@ struct Stack {
     DocumentSearchIndex          searchIndex;
     DocumentSearchQuery          search;
 
+    DocumentPageStatus     status;
     DocumentRevisionWriter writer;
     DocumentPublisher      publisher;
     DocumentHistoryReader  history;
@@ -66,6 +70,7 @@ struct Stack {
         , pages(db, spaces)
         , revisions(db, installation.nodeId())
         , pageRemovals(db, pages)
+        , moves(db, pages)
         , images(db, installation.nodeId())
         , versions(db, installation.nodeId())
         , sets(db, installation.nodeId())
@@ -73,8 +78,9 @@ struct Stack {
         , attachmentRemovals(db, attachments, sets)
         , searchIndex(db)
         , search(db, spaces)
+        , status(revisions, attachments)
         , writer(pages, revisions, searchIndex, sets)
-        , publisher(db, spaces, pages, pageRemovals, revisions, writer, attachments)
+        , publisher(db, spaces, pages, pageRemovals, revisions, writer, status)
         , history(db, spaces, pages)
         , restorer(db, pages, history, attachments, attachmentRemovals, sets, versions)
     {

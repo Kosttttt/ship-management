@@ -55,7 +55,8 @@ public:
     static DocumentRevisionDialog* compareWithDraft(
         const DocumentPageRevision& published, const QString& draftTitle,
         const QString& draftContent, DocumentImageStore& images, QWidget* parent,
-        const QList<DocumentAttachmentSets::Change>& attachmentChanges = {});
+        const QList<DocumentAttachmentSets::Change>& attachmentChanges = {},
+        bool                                         textUnchanged     = false);
 
     // "Fire_drill_form.docx v2 → v3 · Muster_list.pdf added · Old_form.doc
     // removed" — §1.2's own wording, written once here so the history list,

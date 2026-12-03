@@ -10,7 +10,9 @@ class DocumentAttachmentSets;
 class DocumentHistoryReader;
 class DocumentImageStore;
 class DocumentPageRepository;
+class DocumentPageStatus;
 class DocumentRestorer;
+class DocumentRevisionDialog;
 class DocumentRevisionStore;
 class QWidget;
 
@@ -30,7 +32,8 @@ public:
                            DocumentHistoryReader& history, DocumentRestorer& restorer,
                            DocumentImageStore&           images,
                            DocumentAttachmentRepository& attachments,
-                           DocumentAttachmentSets& sets, QWidget* dialogParent);
+                           DocumentAttachmentSets& sets, DocumentPageStatus& status,
+                           QWidget* dialogParent);
 
     // §2. True when a revision was restored into the draft, so the caller
     // re-reads the page and the tree.
@@ -46,6 +49,16 @@ public:
     // here either way.
     void compareDraftWithPublished(const QString& pageId);
 
+    // The dialog Compare with published would open, or nullptr with the
+    // reason there is nothing to compare.
+    //
+    // Built separately from being shown so that a test can read the legend
+    // without a modal dialog in the way: "Compare did nothing" was half of
+    // what the developer saw, and a test that cannot look at the dialog
+    // cannot tell the difference between opening it and not
+    // (documents-layout-spec.md §1.4).
+    DocumentRevisionDialog* draftComparisonFor(const QString& pageId, QString* whyNot);
+
 private:
     DocumentPageRepository& m_pages;
     DocumentRevisionStore&  m_revisions;
@@ -57,6 +70,10 @@ private:
     // document-attachments-search-spec.md).
     DocumentAttachmentRepository& m_attachments;
     DocumentAttachmentSets&       m_sets;
+
+    // "Does this page have unpublished changes?", asked in the one place
+    // that answers it (documents-layout-spec.md §1.3).
+    DocumentPageStatus&           m_status;
 
     // Where the dialogs appear: the screen, so they are centred on the
     // window the user is looking at.

@@ -24,8 +24,9 @@ DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationConte
     , m_attachmentRemovals(database, m_attachments, m_attachmentSets)
     , m_searchIndex(database)
     , m_search(database, m_spaces)
+    , m_status(m_revisions, m_attachments)
     , m_writer(m_pages, m_revisions, m_searchIndex, m_attachmentSets)
-    , m_publisher(database, m_spaces, m_pages, m_removals, m_revisions, m_writer, m_attachments)
+    , m_publisher(database, m_spaces, m_pages, m_removals, m_revisions, m_writer, m_status)
     , m_history(database, m_spaces, m_pages)
     , m_restorer(database, m_pages, m_history, m_attachments, m_attachmentRemovals,
                  m_attachmentSets, m_attachmentVersions)
@@ -96,7 +97,7 @@ QWidget* DocumentsModule::createMainWidget(QWidget* parent)
     return new DocumentsWidget(m_spaces, m_pages, m_moves, m_removals, m_revisions, m_publisher,
                                m_history, m_restorer, m_images, m_attachments,
                                m_attachmentVersions, m_attachmentRemovals, m_attachmentSets,
-                               m_files, m_search, parent);
+                               m_files, m_search, m_status, parent);
 }
 
 QList<Migration> DocumentsModule::migrations() const

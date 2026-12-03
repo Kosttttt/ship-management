@@ -12,6 +12,7 @@
 class DocumentPageMoves;
 class DocumentPageRemovals;
 class DocumentPageRepository;
+class DocumentPageStatus;
 class DocumentPublisher;
 class DocumentRevisionStore;
 class DocumentTreeActions;
@@ -33,7 +34,8 @@ class DocumentTreePanel : public QWidget
 public:
     DocumentTreePanel(DocumentPageRepository& pages, DocumentPageMoves& moves,
                       DocumentPageRemovals& removals, DocumentRevisionStore& revisions,
-                      DocumentPublisher& publisher, QWidget* parent = nullptr);
+                      DocumentPublisher& publisher, DocumentPageStatus& status,
+                      QWidget* parent = nullptr);
 
     // Out of line because m_actions holds a type this header only names.
     ~DocumentTreePanel() override;
@@ -83,6 +85,11 @@ private:
     DocumentPageRemovals&   m_removals;
     DocumentRevisionStore&  m_revisions;
     DocumentPublisher&      m_publisher;
+
+    // "Does this page have unpublished changes?" for the marker — its text
+    // or its files, asked in the one place that answers it
+    // (documents-layout-spec.md §1.3).
+    DocumentPageStatus&     m_status;
 
     // What each button asks the user before it writes (§5, §6.3).
     std::unique_ptr<DocumentTreeActions> m_actions;

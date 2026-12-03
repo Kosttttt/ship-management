@@ -3,9 +3,9 @@
 #include "core/TransactionScope.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
-#include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentRevisionWriter.h"
 
 #include <QSqlDatabase>
@@ -19,14 +19,14 @@ DocumentPublisher::DocumentPublisher(QSqlDatabase& database, DocumentSpaceReposi
                                      DocumentPageRemovals&         removals,
                                      DocumentRevisionStore&        revisions,
                                      DocumentRevisionWriter&       writer,
-                                     DocumentAttachmentRepository& attachments)
+                                     DocumentPageStatus&           status)
     : m_database(database)
     , m_spaces(spaces)
     , m_pages(pages)
     , m_removals(removals)
     , m_revisions(revisions)
     , m_writer(writer)
-    , m_attachments(attachments)
+    , m_status(status)
 {
 }
 
@@ -58,15 +58,16 @@ bool DocumentPublisher::publishPage(const QString& pageId, const QString& note)
         return false;
     }
 
-    // Since step 3 a page can have changed without a word of it changing: a
-    // file attached, a new version uploaded, one marked to go
-    // (document-attachments-search-spec.md §1.2).
-    bool attachmentsChanged = false;
-    if (!m_attachments.pageHasUnpublishedChanges(pageId, &attachmentsChanged)) {
-        m_errorString = m_attachments.errorString();
+    // A page can have changed without a word of it changing: a file
+    // attached, a new version uploaded, one marked to go. Asked of
+    // DocumentPageStatus, which is the one place that question is answered
+    // (documents-layout-spec.md §1.3).
+    bool changed = false;
+    if (!m_status.hasUnpublishedChanges(*page, &changed)) {
+        m_errorString = m_status.errorString();
         return false;
     }
-    if (!page->hasDraft() && !attachmentsChanged) {
+    if (!changed) {
         m_errorString = QStringLiteral("This page has no unpublished changes.");
         return false;
     }
@@ -122,24 +123,23 @@ bool DocumentPublisher::pendingChanges(const QString& spaceId, QList<PendingChan
             // because publishing the manual is what brings it into force.
             change.kind  = PendingChange::Kind::New;
             change.title = page.draftTitle;
-        } else if (page.hasDraft()) {
-            change.kind  = PendingChange::Kind::Changed;
-            change.title = page.draftTitle;
         } else {
-            // Its words are untouched, but one of its files may not be: a
-            // form attached, a new version uploaded, one marked to go. That
-            // is a change to the manual and belongs in its next revision
-            // (document-attachments-search-spec.md §1.2).
-            bool attachmentsChanged = false;
-            if (!m_attachments.pageHasUnpublishedChanges(page.id, &attachmentsChanged)) {
-                m_errorString = m_attachments.errorString();
+            // Published already: changed if its text has been edited **or**
+            // one of its files has — a form attached, a new version
+            // uploaded, one marked to go. The same one answer every screen
+            // asks (documents-layout-spec.md §1.3).
+            bool changed = false;
+            if (!m_status.hasUnpublishedChanges(page, &changed)) {
+                m_errorString = m_status.errorString();
                 return false;
             }
-            if (!attachmentsChanged) {
+            if (!changed) {
                 continue; // published and unchanged: keeps its old revision
             }
-            change.kind  = PendingChange::Kind::Changed;
-            change.title = published->title; // the title it is published under
+            change.kind = PendingChange::Kind::Changed;
+            // The draft's title when the text was edited, and the title it
+            // is published under when only its files changed.
+            change.title = page.hasDraft() ? page.draftTitle : published->title;
         }
 
         changes->append(change);

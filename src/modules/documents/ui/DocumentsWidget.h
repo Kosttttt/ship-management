@@ -19,6 +19,7 @@ class DocumentHistoryReader;
 class DocumentImageStore;
 class DocumentPageActions;
 class DocumentPageMoves;
+class DocumentPageStatus;
 class DocumentPageRemovals;
 class DocumentPageRepository;
 class DocumentPageView;
@@ -50,7 +51,8 @@ public:
                     DocumentAttachmentVersions& attachmentVersions,
                     DocumentAttachmentRemovals& attachmentRemovals,
                     DocumentAttachmentSets& attachmentSets, DocumentAttachmentFiles& files,
-                    DocumentSearchQuery& search, QWidget* parent = nullptr);
+                    DocumentSearchQuery& search, DocumentPageStatus& status,
+                    QWidget* parent = nullptr);
 
     // Out of line because m_historyActions holds a type this header only
     // names.
@@ -100,6 +102,10 @@ private:
     std::unique_ptr<DocumentAttachmentActions> m_attachmentActions;
 
     DocumentAttachmentRepository& m_attachments;
+
+    // "Does this page have unpublished changes?" and the page state built
+    // from it (documents-layout-spec.md §1.3).
+    DocumentPageStatus&           m_status;
 
     DocumentSearchPanel* m_searchPanel = nullptr;
     DocumentSpacePanel* m_spacePanel = nullptr;
