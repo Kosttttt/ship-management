@@ -3,6 +3,8 @@
 #include "modules/documents/data/DocumentAttachmentVersions.h"
 #include "modules/documents/ui/DocumentAttachmentActions.h"
 
+#include "modules/documents/ui/DocumentWidgetState.h"
+
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -33,7 +35,7 @@ DocumentVersionsDialog::DocumentVersionsDialog(DocumentAttachmentVersions& versi
 {
     setObjectName(QStringLiteral("documentVersionsDialog"));
     setModal(true);
-    resize(640, 360);
+    DocumentWidgetState::rememberSize(this, QStringLiteral("versions")); // §2.4
 
     m_table = new QTableWidget(this);
     m_table->setObjectName(QStringLiteral("attachmentVersionTable"));

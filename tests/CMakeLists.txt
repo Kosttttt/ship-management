@@ -39,6 +39,7 @@ add_ship_test(tst_AutomaticBackup       core/tst_AutomaticBackup.cpp)
 add_ship_test(tst_AttachmentFolderSettings app/tst_AttachmentFolderSettings.cpp ShipApp)
 
 add_ship_test(tst_ModuleRegistry        app/tst_ModuleRegistry.cpp ShipApp)
+add_ship_test(tst_ShellLayout           app/tst_ShellLayout.cpp ShipApp)
 add_ship_test(tst_Alerts                app/tst_Alerts.cpp ShipApp ShipCertificates)
 add_ship_test(tst_VesselSelectorRefresh app/tst_VesselSelectorRefresh.cpp ShipApp)
 
@@ -106,6 +107,7 @@ ship_add_migrations(tst_RestoreSwap)
 ship_add_migrations(tst_AutomaticBackup)
 ship_add_migrations(tst_SettingsPage)
 ship_add_migrations(tst_ModuleRegistry)
+ship_add_migrations(tst_ShellLayout)
 ship_add_migrations(tst_Alerts)
 ship_add_migrations(tst_VesselSelectorRefresh)
 ship_add_migrations(tst_CertificateRepositoryScope)
@@ -210,6 +212,9 @@ ship_add_migrations(tst_DocumentSearchIndex)
 add_ship_test(tst_DocumentUnpublishedChanges
     modules/documents/tst_DocumentUnpublishedChanges.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentUnpublishedChanges)
+add_ship_test(tst_DocumentLayout
+    modules/documents/tst_DocumentLayout.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentLayout)
 add_ship_test(tst_CertificateImportPlaceholder
     modules/certificates/tst_CertificateImportPlaceholder.cpp ShipCertificates)
 ship_add_migrations(tst_CertificateImportPlaceholder)

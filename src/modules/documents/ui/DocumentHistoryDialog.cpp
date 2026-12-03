@@ -4,6 +4,8 @@
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
 
+#include "modules/documents/ui/DocumentWidgetState.h"
+
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -36,7 +38,10 @@ DocumentHistoryDialog::DocumentHistoryDialog(DocumentHistoryReader& history,
 {
     setObjectName(QStringLiteral("documentHistoryDialog"));
     setModal(true);
-    resize(720, 420);
+    // §2.4: about 70% of the window the first time, then whatever size it
+    // was last left at. A history list that opens small and has to be
+    // dragged bigger every time is a list nobody reads.
+    DocumentWidgetState::rememberSize(this, QStringLiteral("history"));
 
     m_table = new QTableWidget(this);
     m_table->setObjectName(QStringLiteral("pageHistoryTable"));

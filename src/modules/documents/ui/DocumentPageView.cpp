@@ -1,8 +1,9 @@
 #include "modules/documents/ui/DocumentPageView.h"
 
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
-#include "modules/documents/ui/DocumentEditorToolbar.h"
+#include "modules/documents/ui/DocumentPageEditor.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
+#include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QFont>
 #include <QFrame>
@@ -64,12 +65,25 @@ DocumentPageView::DocumentPageView(DocumentImageStore&           images,
     m_publishButton = new QPushButton(tr("&Publish…"), this);
     m_publishButton->setObjectName(QStringLiteral("publishPageButton"));
 
+    // documents-layout-spec.md §2.3: Publish revision… and Revisions… move
+    // here, above the page, from under the tree. They are about the manual
+    // the page belongs to, and this is where somebody reading that page is
+    // looking.
+    m_publishRevisionButton = new QPushButton(tr("Publish re&vision…"), this);
+    m_publishRevisionButton->setObjectName(QStringLiteral("publishRevisionButton"));
+    m_revisionsButton = new QPushButton(tr("Re&visions…"), this);
+    m_revisionsButton->setObjectName(QStringLiteral("recordOfRevisionsButton"));
+
+    // §2.3: a toolbar row above the page, with the revision line on the left
+    // and the actions on the right.
     auto* headerRow = new QHBoxLayout;
     headerRow->setContentsMargins(0, 0, 0, 0);
     headerRow->addWidget(m_revision, 1);
     headerRow->addWidget(m_historyButton);
     headerRow->addWidget(m_editButton);
     headerRow->addWidget(m_publishButton);
+    headerRow->addWidget(m_publishRevisionButton);
+    headerRow->addWidget(m_revisionsButton);
 
     // The unpublished-changes bar (§5). A frame so it reads as a strip across
     // the page rather than as more text.
@@ -99,35 +113,12 @@ DocumentPageView::DocumentPageView(DocumentImageStore&           images,
     m_reader->setObjectName(QStringLiteral("documentReader"));
     m_reader->setReadOnly(true);
 
-    auto* editPage   = new QWidget(this);
-    m_titleEdit      = new QLineEdit(editPage);
-    m_titleEdit->setObjectName(QStringLiteral("pageTitleEdit"));
-    m_editor = new DocumentRichEdit(m_images, editPage);
-    m_editor->setObjectName(QStringLiteral("documentEditor"));
-    m_toolbar = new DocumentEditorToolbar(m_editor, editPage);
-
-    auto* saveButton = new QPushButton(tr("&Save"), editPage);
-    saveButton->setObjectName(QStringLiteral("savePageButton"));
-    auto* cancelButton = new QPushButton(tr("Cancel"), editPage);
-    cancelButton->setObjectName(QStringLiteral("cancelEditButton"));
-
-    auto* editButtons = new QHBoxLayout;
-    editButtons->setContentsMargins(0, 0, 0, 0);
-    editButtons->addStretch();
-    editButtons->addWidget(saveButton);
-    editButtons->addWidget(cancelButton);
-
-    auto* editLayout = new QVBoxLayout(editPage);
-    editLayout->setContentsMargins(0, 0, 0, 0);
-    editLayout->addWidget(m_titleEdit);
-    editLayout->addWidget(m_toolbar->bar());
-    editLayout->addWidget(m_editor, 1);
-    editLayout->addLayout(editButtons);
+    m_editorPage = new DocumentPageEditor(m_images, this);
 
     m_stack = new QStackedWidget(this);
     m_stack->setObjectName(QStringLiteral("documentPageStack"));
     m_stack->insertWidget(kReadingPage, m_reader);
-    m_stack->insertWidget(kEditingPage, editPage);
+    m_stack->insertWidget(kEditingPage, m_editorPage);
 
     // The page above, its files below, in a splitter: a manual page can have
     // four forms on it or none, and how much room they get is the reader's
@@ -137,6 +128,9 @@ DocumentPageView::DocumentPageView(DocumentImageStore&           images,
     belowThePage->addWidget(m_stack);
     belowThePage->addWidget(m_attachments);
     belowThePage->setStretchFactor(0, 1); // the page grows, the list does not
+
+    // §2.3: remembered, like every other divider on this screen.
+    DocumentWidgetState::remember(belowThePage, QStringLiteral("page"));
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(m_breadcrumb);
@@ -152,8 +146,14 @@ DocumentPageView::DocumentPageView(DocumentImageStore&           images,
     connect(m_discardButton, &QPushButton::clicked, this,
             &DocumentPageView::draftDiscardRequested);
     connect(m_publishButton, &QPushButton::clicked, this, &DocumentPageView::publishRequested);
-    connect(saveButton, &QPushButton::clicked, this, &DocumentPageView::draftSaveRequested);
-    connect(cancelButton, &QPushButton::clicked, this, &DocumentPageView::cancelEditing);
+    connect(m_publishRevisionButton, &QPushButton::clicked, this,
+            &DocumentPageView::publishRevisionRequested);
+    connect(m_revisionsButton, &QPushButton::clicked, this,
+            &DocumentPageView::revisionsRequested);
+    connect(m_editorPage, &DocumentPageEditor::saveRequested, this,
+            &DocumentPageView::draftSaveRequested);
+    connect(m_editorPage, &DocumentPageEditor::cancelled, this,
+            &DocumentPageView::cancelEditing);
 
     showNothing(tr("Choose a space and a page on the left."));
 }
@@ -168,6 +168,8 @@ void DocumentPageView::showNothing(const QString& message)
     m_editButton->setEnabled(false);
     m_historyButton->setEnabled(false);
     m_publishButton->setVisible(false);
+    m_publishRevisionButton->setVisible(false);
+    m_revisionsButton->setVisible(false);
     m_draftBar->setVisible(false);
     m_reader->clear();
     m_stack->setCurrentIndex(kReadingPage);
@@ -195,8 +197,11 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
     m_historyButton->setEnabled(state.hasPublished);
 
     // §6.2: a page of a manual has no Publish of its own — it is published
-    // with the manual's next revision.
+    // with the manual's next revision. The manual's own two buttons take
+    // its place (§2.3).
     m_publishButton->setVisible(editable && !space.isManual());
+    m_publishRevisionButton->setVisible(editable && space.isManual());
+    m_revisionsButton->setVisible(space.isManual());
     // Its text **or** its files: a Collection page whose only change is an
     // attached form is as publishable as one whose words changed
     // (documents-layout-spec.md §1.3). Asking hasDraft() here is what made
@@ -251,19 +256,15 @@ void DocumentPageView::startEditing()
     // change is an attached form has no draft text, and its editor should
     // open on the published words (documents-layout-spec.md §1.3).
     if (m_state.page.hasDraft()) {
-        m_titleEdit->setText(m_state.page.draftTitle);
-        m_editor->setHtml(m_state.page.draftContent);
+        m_editorPage->startFrom(m_state.page.draftTitle, m_state.page.draftContent);
     } else if (m_state.hasPublished) {
-        m_titleEdit->setText(m_state.published.title);
-        m_editor->setHtml(m_state.published.content);
+        m_editorPage->startFrom(m_state.published.title, m_state.published.content);
     } else {
-        m_titleEdit->clear();
-        m_editor->clear();
+        m_editorPage->startFrom(QString(), QString());
     }
 
     m_stack->setCurrentIndex(kEditingPage);
     updateBar();
-    m_editor->setFocus();
 }
 
 void DocumentPageView::cancelEditing()
@@ -281,10 +282,10 @@ bool DocumentPageView::isEditing() const
 
 QString DocumentPageView::draftTitle() const
 {
-    return m_titleEdit->text().trimmed();
+    return m_editorPage->title();
 }
 
 QString DocumentPageView::draftContent() const
 {
-    return m_editor->toHtml();
+    return m_editorPage->content();
 }

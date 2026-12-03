@@ -27,7 +27,7 @@ private slots:
     void registryExposesEveryModuleInSidebarOrder();
     void theModuleIdentifiesItself();
     void theModuleContributesNoMigrationsOrAlertsYet();
-    void sidebarShowsVesselsPlusEveryModule();
+    void sectionDropDownShowsVesselsPlusEveryModule();
     void officeModeHasAVesselSelectorStartingUnselected();
     void vesselModeHasNoVesselSelector();
     void settingsEntryIsPresentInVesselModeToo();
@@ -160,7 +160,7 @@ void TestModuleRegistry::theModuleContributesNoMigrationsOrAlertsYet()
     QCOMPARE(module->alertProviders().first(), module->alertProviders().first());
 }
 
-void TestModuleRegistry::sidebarShowsVesselsPlusEveryModule()
+void TestModuleRegistry::sectionDropDownShowsVesselsPlusEveryModule()
 {
     QSqlDatabase              db      = database();
     const InstallationContext context = officeContext();
@@ -170,8 +170,11 @@ void TestModuleRegistry::sidebarShowsVesselsPlusEveryModule()
     AppSettingRepository appSettings(db);
     MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
 
-    auto* sidebar = window.findChild<QListWidget*>(QStringLiteral("navigationSidebar"));
-    QVERIFY(sidebar != nullptr);
+    // documents-layout-spec.md §2.2: the sidebar list is a drop-down now.
+    // The same sections in the same order, which is what this test was
+    // always about.
+    auto* sections = window.findChild<QComboBox*>(QStringLiteral("sectionSelector"));
+    QVERIFY(sections != nullptr);
 
     // Vessels first, then one row per module, then Settings — both of the
     // fixed entries are core rather than modules (settings-app-setting-spec §6).
@@ -180,15 +183,15 @@ void TestModuleRegistry::sidebarShowsVesselsPlusEveryModule()
     // needs no change here: that is what "adding a module requires zero
     // changes to existing modules" has to mean for the shell's own tests too.
     const QList<IModule*> modules = registry.modules();
-    QCOMPARE(sidebar->count(), modules.size() + 2);
-    QCOMPARE(sidebar->item(0)->text(), QStringLiteral("Vessels"));
+    QCOMPARE(sections->count(), modules.size() + 2);
+    QCOMPARE(sections->itemText(0), QStringLiteral("Vessels"));
     for (int index = 0; index < modules.size(); ++index) {
-        QCOMPARE(sidebar->item(index + 1)->text(), modules.at(index)->displayName());
+        QCOMPARE(sections->itemText(index + 1), modules.at(index)->displayName());
     }
-    QCOMPARE(sidebar->item(sidebar->count() - 1)->text(), QStringLiteral("Settings"));
+    QCOMPARE(sections->itemText(sections->count() - 1), QStringLiteral("Settings"));
 
     // Vessels is core, not a module, so it is always first and always present.
-    QCOMPARE(sidebar->currentRow(), 0);
+    QCOMPARE(sections->currentIndex(), 0);
 }
 
 void TestModuleRegistry::officeModeHasAVesselSelectorStartingUnselected()
@@ -240,14 +243,17 @@ void TestModuleRegistry::settingsEntryIsPresentInVesselModeToo()
     AppSettingRepository appSettings(db);
     MainWindow           window(context, vessels, appSettings, registry, db, m_dataFolder.path());
 
-    auto* sidebar = window.findChild<QListWidget*>(QStringLiteral("navigationSidebar"));
-    QVERIFY(sidebar != nullptr);
+    // documents-layout-spec.md §2.2: the sidebar list is a drop-down now.
+    // The same sections in the same order, which is what this test was
+    // always about.
+    auto* sections = window.findChild<QComboBox*>(QStringLiteral("sectionSelector"));
+    QVERIFY(sections != nullptr);
 
     // Settings is always last, whatever the modules are. Found by position
     // from the end rather than by a fixed index, so this stays about Settings
     // and not about how many modules there happen to be.
-    QCOMPARE(sidebar->count(), registry.modules().size() + 2);
-    QCOMPARE(sidebar->item(sidebar->count() - 1)->text(), QStringLiteral("Settings"));
+    QCOMPARE(sections->count(), registry.modules().size() + 2);
+    QCOMPARE(sections->itemText(sections->count() - 1), QStringLiteral("Settings"));
 }
 
 QTEST_MAIN(TestModuleRegistry)

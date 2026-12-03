@@ -4,6 +4,8 @@
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
 
+#include "modules/documents/ui/DocumentWidgetState.h"
+
 #include <QDialogButtonBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -50,7 +52,7 @@ DocumentRevisionsDialog::DocumentRevisionsDialog(DocumentHistoryReader&  history
 {
     setObjectName(QStringLiteral("documentRevisionsDialog"));
     setModal(true);
-    resize(700, 480);
+    DocumentWidgetState::rememberSize(this, QStringLiteral("revisions")); // §2.4
 
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("recordOfRevisionsTree"));

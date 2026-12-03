@@ -292,12 +292,22 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentVersionsDialog.cpp
     src/modules/documents/ui/DocumentSearchPanel.h
     src/modules/documents/ui/DocumentSearchPanel.cpp
+    src/modules/documents/ui/DocumentSearchNavigation.h
+    src/modules/documents/ui/DocumentSearchNavigation.cpp
+    src/modules/documents/ui/DocumentPageEditor.h
+    src/modules/documents/ui/DocumentPageEditor.cpp
     src/modules/documents/ui/DocumentPageView.h
     src/modules/documents/ui/DocumentPageView.cpp
     src/modules/documents/ui/DocumentSpacePanel.h
     src/modules/documents/ui/DocumentSpacePanel.cpp
     src/modules/documents/ui/DocumentTreeActions.h
     src/modules/documents/ui/DocumentTreeActions.cpp
+    src/modules/documents/ui/DocumentTreeMenu.h
+    src/modules/documents/ui/DocumentTreeMenu.cpp
+    src/modules/documents/ui/DocumentTreeRow.h
+    src/modules/documents/ui/DocumentTreeRow.cpp
+    src/modules/documents/ui/DocumentWidgetState.h
+    src/modules/documents/ui/DocumentWidgetState.cpp
     src/modules/documents/ui/DocumentTreePanel.h
     src/modules/documents/ui/DocumentTreePanel.cpp
     src/modules/documents/ui/DocumentsWidget.h
@@ -317,6 +327,9 @@ qt_add_library(ShipApp STATIC
     src/app/Migration.h
     src/app/AlertProvider.h
     src/app/AlertBanner.h            src/app/AlertBanner.cpp
+    src/app/AttentionCounts.h        src/app/AttentionCounts.cpp
+    src/app/AttentionLine.h          src/app/AttentionLine.cpp
+    src/app/VesselSelectorBar.h      src/app/VesselSelectorBar.cpp
     src/app/ModuleRegistry.h        src/app/ModuleRegistry.cpp
     src/app/MainWindow.h           src/app/MainWindow.cpp
     src/app/FirstRunWizard.h       src/app/FirstRunWizard.cpp

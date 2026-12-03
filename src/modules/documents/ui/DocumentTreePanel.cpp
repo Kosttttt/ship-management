@@ -7,10 +7,14 @@
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/ui/DocumentTreeActions.h"
+#include "modules/documents/ui/DocumentTreeMenu.h"
+#include "modules/documents/ui/DocumentTreeRow.h"
 
 #include <QFont>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QAction>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -45,101 +49,66 @@ DocumentTreePanel::DocumentTreePanel(DocumentPageRepository& pages, DocumentPage
           // screen's job and not the tree's (§4.1).
           [this](const QString& pageId) { emit compareWithPublishedRequested(pageId); }))
 {
-    auto* heading     = new QLabel(tr("PAGES"), this);
-    QFont headingFont = heading->font();
-    headingFont.setBold(true);
-    heading->setFont(headingFont);
-
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("documentPageTree"));
     m_tree->setHeaderHidden(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
+    // documents-layout-spec.md §2.3: the tree uses the whole height of the
+    // left column, and everything that was a button under it is on the
+    // right-click menu. Seven buttons stacked under a tree took the height a
+    // manual's chapters needed, to offer things that are only ever done to
+    // the page already under the pointer.
+    m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
 
-    m_newButton      = new QPushButton(tr("New &Page"), this);
-    m_upButton       = new QPushButton(tr("▲"), this);
-    m_downButton     = new QPushButton(tr("▼"), this);
-    m_moveToButton   = new QPushButton(tr("Move &to…"), this);
-    m_deleteButton   = new QPushButton(tr("&Delete…"), this);
-    m_withdrawButton = new QPushButton(tr("Undo &withdraw"), this);
-    m_publishButton  = new QPushButton(tr("Publish re&vision…"), this);
-    // Next to Publish revision… (document-history-spec.md §3).
-    m_revisionsButton = new QPushButton(tr("Re&visions…"), this);
-
-    m_newButton->setObjectName(QStringLiteral("newPageButton"));
-    m_upButton->setObjectName(QStringLiteral("movePageUpButton"));
-    m_downButton->setObjectName(QStringLiteral("movePageDownButton"));
-    m_moveToButton->setObjectName(QStringLiteral("movePageToButton"));
-    m_deleteButton->setObjectName(QStringLiteral("deletePageButton"));
-    m_withdrawButton->setObjectName(QStringLiteral("undoWithdrawButton"));
-    m_publishButton->setObjectName(QStringLiteral("publishRevisionButton"));
-    m_revisionsButton->setObjectName(QStringLiteral("recordOfRevisionsButton"));
-
-    m_upButton->setToolTip(tr("Move up"));
-    m_downButton->setToolTip(tr("Move down"));
-
-    auto* row = new QHBoxLayout;
-    row->setContentsMargins(0, 0, 0, 0);
-    row->addWidget(m_newButton);
-    row->addWidget(m_upButton);
-    row->addWidget(m_downButton);
-    row->addWidget(m_moveToButton);
-    row->addWidget(m_deleteButton);
+    m_menu = new DocumentTreeMenu(this);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(heading);
     layout->addWidget(m_tree, 1);
-    layout->addLayout(row);
-    layout->addWidget(m_withdrawButton);
-    layout->addWidget(m_publishButton);
-    layout->addWidget(m_revisionsButton);
 
-    connect(m_tree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem*, QTreeWidgetItem*) {
-        updateButtons();
-        emit pageSelected(selectedPageId());
-    });
-    // Each button asks the user something, which DocumentTreeActions owns.
-    // It returns true when something changed, so the reload is here and in
-    // one place.
-    connect(m_newButton, &QPushButton::clicked, this, [this] {
-        if (m_actions->createPage(m_space, selectedPageId())) {
-            reload();
-        }
-    });
-    connect(m_deleteButton, &QPushButton::clicked, this, [this] {
+    connect(m_tree, &QTreeWidget::currentItemChanged, this,
+            [this](QTreeWidgetItem*, QTreeWidgetItem*) {
+                updateButtons();
+                emit pageSelected(selectedPageId());
+            });
+    connect(m_tree, &QTreeWidget::customContextMenuRequested, this,
+            &DocumentTreePanel::showContextMenu);
+
+    // Each action asks the user something, which DocumentTreeActions owns,
+    // and returns true when something changed — so the reload is here, in one
+    // place, rather than in each action.
+    //
+    // A new page beside the one clicked, or under it: the two the spec asks
+    // for, and the difference between a chapter and a section of one.
+    connect(m_menu, &DocumentTreeMenu::newPageHere, this,
+            [this] { createPage(/*asChild=*/false); });
+    connect(m_menu, &DocumentTreeMenu::newChildPage, this,
+            [this] { createPage(/*asChild=*/true); });
+
+    connect(m_menu, &DocumentTreeMenu::deleteRequested, this, [this] {
         const QString pageId = selectedPageId();
         if (m_actions->deleteOrWithdraw(m_space, pageId, m_titles.value(pageId))) {
             reload();
         }
     });
-    connect(m_withdrawButton, &QPushButton::clicked, this, [this] {
+    connect(m_menu, &DocumentTreeMenu::undoWithdrawRequested, this, [this] {
         if (m_actions->undoWithdraw(selectedPageId())) {
             reload();
         }
     });
-    connect(m_moveToButton, &QPushButton::clicked, this, [this] {
+    connect(m_menu, &DocumentTreeMenu::moveToRequested, this, [this] {
         if (m_actions->moveTo(selectedPageId(), m_loaded, m_titles)) {
             reload();
         }
     });
-    connect(m_publishButton, &QPushButton::clicked, this, [this] {
-        if (m_actions->publishManual(m_space)) {
-            reload();
-            emit published();
-        }
-    });
-
-    connect(m_revisionsButton, &QPushButton::clicked, this,
-            [this] { emit revisionsRequested(m_space); });
-
-    connect(m_upButton, &QPushButton::clicked, this, [this] {
+    connect(m_menu, &DocumentTreeMenu::moveUpRequested, this, [this] {
         if (m_moves.moveUp(selectedPageId())) {
             reload();
         } else {
             QMessageBox::warning(this, tr("Could not move the page"), m_moves.errorString());
         }
     });
-    connect(m_downButton, &QPushButton::clicked, this, [this] {
+    connect(m_menu, &DocumentTreeMenu::moveDownRequested, this, [this] {
         if (m_moves.moveDown(selectedPageId())) {
             reload();
         } else {
@@ -148,27 +117,64 @@ DocumentTreePanel::DocumentTreePanel(DocumentPageRepository& pages, DocumentPage
     });
 }
 
+void DocumentTreePanel::createPage(bool asChild)
+{
+    // A page beside the selected one shares its parent; a child page goes
+    // under it. With nothing selected, both make a page at the top.
+    const QString selected = selectedPageId();
+    QString       parentId;
+    if (asChild) {
+        parentId = selected;
+    } else {
+        for (const DocumentPage& page : m_loaded) {
+            if (page.id == selected) {
+                parentId = page.parentId;
+                break;
+            }
+        }
+    }
+
+    if (m_actions->createPage(m_space, parentId)) {
+        reload();
+    }
+}
+
+// Out of line because m_actions holds a type the header only names.
 DocumentTreePanel::~DocumentTreePanel() = default;
+
+void DocumentTreePanel::newPage()
+{
+    createPage(/*asChild=*/false);
+}
+
+void DocumentTreePanel::publishRevision()
+{
+    // §2.3 moved Publish revision… to the toolbar above the page, but what
+    // it does is still the tree's: it covers every page of the space.
+    if (m_actions->publishManual(m_space)) {
+        reload();
+        emit published();
+    }
+}
+
+void DocumentTreePanel::showContextMenu(const QPoint& where)
+{
+    // Right-clicking a page selects it first, so every action acts on what
+    // was clicked rather than on whatever was selected before.
+    QTreeWidgetItem* item = m_tree->itemAt(where);
+    if (item != nullptr) {
+        m_tree->setCurrentItem(item);
+    }
+    updateButtons();
+
+    m_menu->popupAt(this, m_tree->viewport()->mapToGlobal(where), item != nullptr);
+}
 
 void DocumentTreePanel::setSpace(const DocumentSpace& space, bool editable)
 {
     m_space    = space;
     m_editable = editable;
     reload();
-}
-
-QString DocumentTreePanel::titleFor(const DocumentPage& page) const
-{
-    if (page.hasDraft()) {
-        return page.draftTitle;
-    }
-
-    // Published: its title is its latest revision's. Asked here rather than
-    // stored on the page row, because the page row holds only the draft
-    // (§4.2).
-    std::optional<DocumentPageRevision> published;
-    const_cast<DocumentRevisionStore&>(m_revisions).latestPageRevision(page.id, &published);
-    return published.has_value() ? published->title : page.draftTitle;
 }
 
 void DocumentTreePanel::reload()
@@ -191,18 +197,15 @@ void DocumentTreePanel::reload()
     QTreeWidgetItem*                 restore = nullptr;
 
     for (const DocumentPage& page : m_loaded) {
-        const QString title = titleFor(page);
+        const QString title = DocumentTreeRow::titleOf(
+            page, const_cast<DocumentRevisionStore&>(m_revisions));
         m_titles.insert(page.id, title);
 
         QTreeWidgetItem* parent = items.value(page.parentId, nullptr);
         auto* item = parent == nullptr ? new QTreeWidgetItem(m_tree) : new QTreeWidgetItem(parent);
 
-        item->setText(0, title);
         item->setData(0, kPageIdRole, page.id);
 
-        // §5: a small marker for an unpublished change, so somebody scanning
-        // the tree can see what is still in draft without opening pages.
-        //
         // Its text **or** its files: a page whose only change is an attached
         // form carried no marker at all while this asked hasDraft()
         // (documents-layout-spec.md §1.3).
@@ -210,17 +213,7 @@ void DocumentTreePanel::reload()
         if (!m_status.hasUnpublishedChanges(page, &changed)) {
             QMessageBox::warning(this, tr("Could not read the page"), m_status.errorString());
         }
-        if (changed) {
-            item->setText(0, title + QStringLiteral(" •"));
-            item->setToolTip(0, tr("Has unpublished changes"));
-        }
-        // §6.3: struck through until the manual's next revision removes it.
-        if (page.withdrawPending) {
-            QFont font = item->font(0);
-            font.setStrikeOut(true);
-            item->setFont(0, font);
-            item->setToolTip(0, tr("To be withdrawn in the next revision"));
-        }
+        DocumentTreeRow::decorate(item, page, title, changed);
 
         items.insert(page.id, item);
         if (page.id == previous) {
@@ -291,12 +284,6 @@ void DocumentTreePanel::updateButtons()
     const bool hasSpace = !m_space.id.isEmpty();
     const bool hasPage  = !selectedPageId().isEmpty();
 
-    m_newButton->setEnabled(hasSpace && m_editable);
-    m_upButton->setEnabled(hasPage && m_editable);
-    m_downButton->setEnabled(hasPage && m_editable);
-    m_moveToButton->setEnabled(hasPage && m_editable);
-    m_deleteButton->setEnabled(hasPage && m_editable);
-
     // Undo withdraw only exists while something is waiting to be withdrawn.
     bool withdrawing = false;
     for (const DocumentPage& page : m_loaded) {
@@ -304,15 +291,11 @@ void DocumentTreePanel::updateButtons()
             withdrawing = page.withdrawPending;
         }
     }
-    m_withdrawButton->setVisible(withdrawing);
-    m_withdrawButton->setEnabled(m_editable);
 
-    // §6.2: only a Manual space publishes as a whole.
-    m_publishButton->setVisible(hasSpace && m_space.isManual());
-    m_publishButton->setEnabled(m_editable);
+    m_menu->update(hasSpace, hasPage, m_editable, withdrawing);
 
-    // A Record of Revisions is a manual thing, and reading it needs no
-    // write permission (§3).
-    m_revisionsButton->setVisible(hasSpace && m_space.isManual());
+    // Publish revision… and Revisions… are in the toolbar above the page
+    // now (§2.3), so the tree no longer decides whether to show them — the
+    // page view does, from the same space.
 }
 

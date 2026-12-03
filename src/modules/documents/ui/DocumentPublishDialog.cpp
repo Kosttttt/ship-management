@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentPublishDialog.h"
 
+#include "modules/documents/ui/DocumentWidgetState.h"
+
 #include <QDialogButtonBox>
 #include <QFont>
 #include <QHBoxLayout>
@@ -67,7 +69,13 @@ DocumentPublishDialog::DocumentPublishDialog(const QString& heading, const QStri
             &DocumentPublishDialog::updateOkState);
 
     updateOkState();
-    resize(520, noteRequired ? 420 : 260);
+    // §2.4. A Collection page's dialog asks one question and stays small;
+    // a manual's lists every page the revision covers, so it gets the room.
+    if (noteRequired) {
+        DocumentWidgetState::rememberSize(this, QStringLiteral("publishRevision"));
+    } else {
+        resize(520, 260);
+    }
 }
 
 void DocumentPublishDialog::updateOkState()

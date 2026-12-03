@@ -1,5 +1,6 @@
 #include "modules/documents/DocumentsModule.h"
 
+#include "modules/documents/ui/DocumentSearchPanel.h"
 #include "modules/documents/ui/DocumentsWidget.h"
 
 #include <QCoreApplication>
@@ -94,10 +95,12 @@ QWidget* DocumentsModule::createMainWidget(QWidget* parent)
         qWarning() << "Could not create the vessel spaces:" << m_vesselSpaces.errorString();
     }
 
-    return new DocumentsWidget(m_spaces, m_pages, m_moves, m_removals, m_revisions, m_publisher,
-                               m_history, m_restorer, m_images, m_attachments,
-                               m_attachmentVersions, m_attachmentRemovals, m_attachmentSets,
-                               m_files, m_search, m_status, parent);
+    m_screen = new DocumentsWidget(m_spaces, m_pages, m_moves, m_removals, m_revisions,
+                                   m_publisher, m_history, m_restorer, m_images, m_attachments,
+                                   m_attachmentVersions, m_attachmentRemovals,
+                                   m_attachmentSets, m_files, m_search, m_status, parent);
+    joinSearchToScreen();
+    return m_screen;
 }
 
 QList<Migration> DocumentsModule::migrations() const
@@ -114,4 +117,26 @@ QList<AlertProvider*> DocumentsModule::alertProviders()
     // its spec — no expiry or review tracking). A later step may add
     // something; step 1 does not.
     return {};
+}
+
+QWidget* DocumentsModule::createHeaderWidget(QWidget* parent)
+{
+    // §2.2: the search box, at the top right of the window. Made here so the
+    // shell does not have to know what kind of widget it is.
+    m_searchPanel = new DocumentSearchPanel(m_search, parent);
+    joinSearchToScreen();
+    return m_searchPanel;
+}
+
+bool DocumentsModule::usesVesselSelector() const
+{
+    return false;
+}
+
+void DocumentsModule::joinSearchToScreen()
+{
+    // Either order: whichever the shell asks for second is what joins them.
+    if (m_screen != nullptr && m_searchPanel != nullptr) {
+        m_screen->useSearchPanel(m_searchPanel);
+    }
 }

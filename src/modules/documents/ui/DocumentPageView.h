@@ -9,8 +9,8 @@
 
 class DocumentAttachmentPanel;
 class DocumentAttachmentRepository;
-class DocumentEditorToolbar;
 class DocumentImageStore;
+class DocumentPageEditor;
 class DocumentRichEdit;
 class QFrame;
 class QLabel;
@@ -72,6 +72,13 @@ signals:
     // (document-history-spec.md §4.1).
     void compareWithPublishedRequested();
 
+    // Publish revision… and Revisions… for a Manual space, which
+    // documents-layout-spec.md §2.3 moves into this toolbar. The screen
+    // routes them: publishing a manual covers every page of the space, so
+    // it stays the tree's to carry out.
+    void publishRevisionRequested();
+    void revisionsRequested();
+
 private:
     void startEditing();
     void cancelEditing();
@@ -84,6 +91,8 @@ private:
     QPushButton*    m_editButton  = nullptr;
     QPushButton*    m_historyButton = nullptr;
     QPushButton*    m_publishButton = nullptr;
+    QPushButton*    m_publishRevisionButton = nullptr;
+    QPushButton*    m_revisionsButton       = nullptr;
 
     // The "This page has unpublished changes" bar, with Continue editing and
     // Discard draft (§5).
@@ -96,10 +105,8 @@ private:
     // Page 0 reads, page 1 edits. A stack rather than hiding widgets, so
     // there is never a moment when both are visible.
     QStackedWidget*        m_stack   = nullptr;
-    DocumentRichEdit*      m_reader  = nullptr;
-    DocumentRichEdit*      m_editor  = nullptr;
-    DocumentEditorToolbar* m_toolbar = nullptr;
-    QLineEdit*             m_titleEdit = nullptr;
+    DocumentRichEdit*   m_reader     = nullptr;
+    DocumentPageEditor* m_editorPage = nullptr;
 
     // Under the page, in a splitter: a manual page can have four forms on
     // it or none, and how much room they get is the reader's business.

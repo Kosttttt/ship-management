@@ -3,6 +3,7 @@
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
 
+#include <QAction>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -12,15 +13,15 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QToolButton>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
 namespace {
 
-constexpr int kSpaceIdRole = Qt::UserRole + 1;
 
 // Name and kind in one small dialog, because a space's kind cannot be
 // changed afterwards — a manual that became a collection would have
@@ -77,40 +78,49 @@ DocumentSpacePanel::DocumentSpacePanel(DocumentSpaceRepository& spaces,
     , m_spaces(spaces)
     , m_removals(removals)
 {
-    auto* heading = new QLabel(tr("SPACES"), this);
-    QFont headingFont = heading->font();
-    headingFont.setBold(true);
-    heading->setFont(headingFont);
+    // documents-layout-spec.md §2.3: one row at the top of the left column —
+    // the space as a drop-down, a [+] for a new page, and a [...] menu for
+    // the space itself. The list of spaces took a third of the column's
+    // height to say something that is one line long.
+    m_list = new QComboBox(this);
+    m_list->setObjectName(QStringLiteral("documentSpaceSelector"));
+    m_list->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
-    m_list = new QListWidget(this);
-    m_list->setObjectName(QStringLiteral("documentSpaceList"));
+    m_newPageButton = new QToolButton(this);
+    m_newPageButton->setObjectName(QStringLiteral("newPageQuickButton"));
+    m_newPageButton->setText(QStringLiteral("+"));
+    m_newPageButton->setToolTip(tr("New page"));
 
-    m_newButton = new QPushButton(tr("&New Space…"), this);
+    m_spaceMenuButton = new QToolButton(this);
+    m_spaceMenuButton->setObjectName(QStringLiteral("spaceMenuButton"));
+    m_spaceMenuButton->setText(QStringLiteral("⋯"));
+    m_spaceMenuButton->setToolTip(tr("This space"));
+    m_spaceMenuButton->setPopupMode(QToolButton::InstantPopup);
+
+    auto* menu = new QMenu(m_spaceMenuButton);
+    m_newButton    = menu->addAction(tr("New space…"));
+    m_renameButton = menu->addAction(tr("Rename…"));
+    m_deleteButton = menu->addAction(tr("Delete…"));
     m_newButton->setObjectName(QStringLiteral("newSpaceButton"));
-    m_renameButton = new QPushButton(tr("&Rename…"), this);
     m_renameButton->setObjectName(QStringLiteral("renameSpaceButton"));
-    m_deleteButton = new QPushButton(tr("De&lete…"), this);
     m_deleteButton->setObjectName(QStringLiteral("deleteSpaceButton"));
+    m_spaceMenuButton->setMenu(menu);
 
-    auto* buttonRow = new QHBoxLayout;
-    buttonRow->setContentsMargins(0, 0, 0, 0);
-    buttonRow->addWidget(m_newButton);
-    buttonRow->addWidget(m_renameButton);
-    buttonRow->addWidget(m_deleteButton);
+    auto* row = new QHBoxLayout(this);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->addWidget(m_list, 1);
+    row->addWidget(m_newPageButton);
+    row->addWidget(m_spaceMenuButton);
 
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(heading);
-    layout->addWidget(m_list, 1);
-    layout->addLayout(buttonRow);
-
-    connect(m_list, &QListWidget::currentRowChanged, this, [this](int) {
+    connect(m_list, &QComboBox::currentIndexChanged, this, [this](int) {
         updateButtons();
         emit spaceSelected(selectedSpace().id);
     });
-    connect(m_newButton, &QPushButton::clicked, this, &DocumentSpacePanel::createSpace);
-    connect(m_renameButton, &QPushButton::clicked, this, &DocumentSpacePanel::renameSpace);
-    connect(m_deleteButton, &QPushButton::clicked, this, &DocumentSpacePanel::deleteSpace);
+    connect(m_newPageButton, &QToolButton::clicked, this,
+            &DocumentSpacePanel::newPageRequested);
+    connect(m_newButton, &QAction::triggered, this, &DocumentSpacePanel::createSpace);
+    connect(m_renameButton, &QAction::triggered, this, &DocumentSpacePanel::renameSpace);
+    connect(m_deleteButton, &QAction::triggered, this, &DocumentSpacePanel::deleteSpace);
 }
 
 void DocumentSpacePanel::reload()
@@ -132,12 +142,14 @@ void DocumentSpacePanel::reload()
     for (int index = 0; index < m_loaded.size(); ++index) {
         const DocumentSpace& space = m_loaded.at(index);
 
-        auto* item = new QListWidgetItem(space.name, m_list);
-        item->setData(kSpaceIdRole, space.id);
+        m_list->addItem(space.name, space.id);
         // A manual and a collection behave differently when published, so the
-        // list says which is which rather than leaving it to be discovered.
-        item->setToolTip(space.isManual() ? tr("Manual — published as a whole revision")
-                                          : tr("Collection — pages published one at a time"));
+        // entry says which is which rather than leaving it to be discovered.
+        m_list->setItemData(index,
+                            space.isManual()
+                                ? tr("Manual — published as a whole revision")
+                                : tr("Collection — pages published one at a time"),
+                            Qt::ToolTipRole);
         if (space.id == previous) {
             restored = index;
         }
@@ -145,7 +157,7 @@ void DocumentSpacePanel::reload()
 
     // By id, so adding or removing a space does not move the selection onto
     // a different one.
-    m_list->setCurrentRow(restored >= 0 ? restored : (m_loaded.isEmpty() ? -1 : 0));
+    m_list->setCurrentIndex(restored >= 0 ? restored : (m_loaded.isEmpty() ? -1 : 0));
 
     updateButtons();
     emit spaceSelected(selectedSpace().id);
@@ -154,8 +166,8 @@ void DocumentSpacePanel::reload()
 void DocumentSpacePanel::select(const QString& spaceId)
 {
     for (int row = 0; row < m_list->count(); ++row) {
-        if (m_list->item(row)->data(kSpaceIdRole).toString() == spaceId) {
-            m_list->setCurrentRow(row);
+        if (m_list->itemData(row).toString() == spaceId) {
+            m_list->setCurrentIndex(row);
             return;
         }
     }
@@ -163,11 +175,10 @@ void DocumentSpacePanel::select(const QString& spaceId)
 
 DocumentSpace DocumentSpacePanel::selectedSpace() const
 {
-    const QListWidgetItem* item = m_list->currentItem();
-    if (item == nullptr) {
+    if (m_list->currentIndex() < 0) {
         return DocumentSpace();
     }
-    const QString id = item->data(kSpaceIdRole).toString();
+    const QString id = m_list->currentData().toString();
     for (const DocumentSpace& space : m_loaded) {
         if (space.id == id) {
             return space;
@@ -190,6 +201,10 @@ void DocumentSpacePanel::updateButtons()
     // A vessel's own space cannot be deleted: it belongs to the vessel, and
     // an archived vessel's space is hidden rather than removed (§4.3).
     m_deleteButton->setEnabled(mayEdit && !space.isVesselSpace());
+
+    // §2.3: the [+] makes a page, which needs a space to put it in and a
+    // space this installation may write to.
+    m_newPageButton->setEnabled(mayEdit);
 }
 
 void DocumentSpacePanel::createSpace()

@@ -4,6 +4,8 @@
 #include "modules/documents/ui/DocumentDiffRenderer.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 
+#include "modules/documents/ui/DocumentWidgetState.h"
+
 #include <QDialogButtonBox>
 #include <QFont>
 #include <QLabel>
@@ -15,7 +17,7 @@ DocumentRevisionDialog::DocumentRevisionDialog(const QString&      heading,
 {
     setObjectName(QStringLiteral("documentRevisionDialog"));
     setModal(true);
-    resize(760, 620);
+    DocumentWidgetState::rememberSize(this, QStringLiteral("revision")); // §2.4
 
     m_heading = new QLabel(heading, this);
     m_heading->setObjectName(QStringLiteral("revisionHeading"));

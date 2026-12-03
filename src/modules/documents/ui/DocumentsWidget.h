@@ -26,8 +26,9 @@ class DocumentPageView;
 class DocumentPublisher;
 class DocumentRestorer;
 class DocumentRevisionStore;
-class DocumentSearchQuery;
+class DocumentSearchNavigation;
 class DocumentSearchPanel;
+class DocumentSearchQuery;
 class DocumentSpacePanel;
 class DocumentSpaceRepository;
 class DocumentTreePanel;
@@ -58,6 +59,11 @@ public:
     // names.
     ~DocumentsWidget() override;
 
+    // The search box the module contributed to the window header
+    // (documents-layout-spec.md §2.2). Given rather than owned, because the
+    // box is not on this screen any more — but what a result means still is.
+    void useSearchPanel(DocumentSearchPanel* panel);
+
 private:
     void spaceChanged(const QString& spaceId);
     void pageChanged(const QString& pageId);
@@ -79,12 +85,6 @@ private:
     // same question of the same page the screen is showing.
     bool currentState(DocumentPageState* state);
 
-    // A result was clicked: show that page, wherever it is (§2.1).
-    void openSearchResult(const QString& spaceId, const QString& pageId);
-
-    // "SMS Manual › Chapter 5" for a search result, which only this screen
-    // can work out — it owns the spaces and the tree.
-    QString trailForHit(const QString& spaceId, const QString& pageId);
 
     DocumentSpaceRepository& m_spaces;
     DocumentPageRepository&  m_pages;
@@ -107,7 +107,9 @@ private:
     // from it (documents-layout-spec.md §1.3).
     DocumentPageStatus&           m_status;
 
-    DocumentSearchPanel* m_searchPanel = nullptr;
+    // §2.2: the search box lives in the window header; getting from one of
+    // its results to a page is this screen's half of the job.
+    DocumentSearchNavigation* m_searchNavigation = nullptr;
     DocumentSpacePanel* m_spacePanel = nullptr;
     DocumentTreePanel*  m_treePanel  = nullptr;
     DocumentPageView*   m_pageView   = nullptr;

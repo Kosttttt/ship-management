@@ -7,8 +7,9 @@
 
 class DocumentPageRemovals;
 class DocumentSpaceRepository;
-class QListWidget;
-class QPushButton;
+class QAction;
+class QComboBox;
+class QToolButton;
 
 // The spaces list, top left (document-management-spec.md §5): company spaces
 // first, then vessel spaces, with New Space…, Rename and Delete.
@@ -42,6 +43,10 @@ signals:
     // The selection changed, or the list was rebuilt under it.
     void spaceSelected(const QString& spaceId);
 
+    // The [+] beside the drop-down (§2.3). A page belongs to the tree, not
+    // to this panel, so the screen routes this to the tree's own New page.
+    void newPageRequested();
+
 private:
     void createSpace();
     void renameSpace();
@@ -52,10 +57,14 @@ private:
     // Deleting a space takes its pages with it, which is a removal.
     DocumentPageRemovals&    m_removals;
 
-    QListWidget* m_list          = nullptr;
-    QPushButton* m_newButton     = nullptr;
-    QPushButton* m_renameButton  = nullptr;
-    QPushButton* m_deleteButton  = nullptr;
+    // §2.3: a drop-down, not a list, with the space's own actions behind a
+    // [...] menu beside it.
+    QComboBox*   m_list            = nullptr;
+    QToolButton* m_newPageButton   = nullptr;
+    QToolButton* m_spaceMenuButton = nullptr;
+    QAction*     m_newButton       = nullptr;
+    QAction*     m_renameButton    = nullptr;
+    QAction*     m_deleteButton    = nullptr;
 
     QList<DocumentSpace> m_loaded;
 };

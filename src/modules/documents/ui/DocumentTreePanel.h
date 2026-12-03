@@ -4,6 +4,7 @@
 #include "modules/documents/domain/DocumentSpace.h"
 
 #include <QHash>
+#include <QPoint>
 #include <QString>
 #include <QWidget>
 
@@ -16,7 +17,8 @@ class DocumentPageStatus;
 class DocumentPublisher;
 class DocumentRevisionStore;
 class DocumentTreeActions;
-class QPushButton;
+class DocumentTreeMenu;
+class QAction;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -57,6 +59,15 @@ public:
     // ancestor's title, then the page's own.
     QStringList trailFor(const QString& pageId) const;
 
+    // Publish revision… — in the toolbar above the page since §2.3, but
+    // still the tree's to carry out, because it covers every page of the
+    // space.
+    void publishRevision();
+
+    // New page, from the [+] beside the space drop-down (§2.3). The same
+    // action the right-click menu offers.
+    void newPage();
+
 signals:
     void pageSelected(const QString& pageId);
 
@@ -75,10 +86,9 @@ signals:
 private:
     void updateButtons();
 
-    // The title to show: the draft's when there is an unpublished change,
-    // and the published one otherwise — so the tree reads like what the
-    // author is working on.
-    QString titleFor(const DocumentPage& page) const;
+    // §2.3: the right-click menu, and the two ways a page is created from it.
+    void showContextMenu(const QPoint& where);
+    void createPage(bool asChild);
 
     DocumentPageRepository& m_pages;
     DocumentPageMoves&      m_moves;
@@ -95,14 +105,11 @@ private:
     std::unique_ptr<DocumentTreeActions> m_actions;
 
     QTreeWidget* m_tree            = nullptr;
-    QPushButton* m_newButton       = nullptr;
-    QPushButton* m_upButton        = nullptr;
-    QPushButton* m_downButton      = nullptr;
-    QPushButton* m_moveToButton    = nullptr;
-    QPushButton* m_deleteButton    = nullptr;
-    QPushButton* m_withdrawButton  = nullptr;
-    QPushButton* m_publishButton   = nullptr;
-    QPushButton* m_revisionsButton = nullptr;
+    // §2.3: everything that was a button under the tree is an action on its
+    // right-click menu.
+    // §2.3: everything that was a button under the tree is on its
+    // right-click menu, which is its own small class.
+    DocumentTreeMenu* m_menu = nullptr;
 
     DocumentSpace             m_space;
     bool                      m_editable = false;

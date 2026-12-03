@@ -15,9 +15,11 @@
 #include "modules/documents/ui/DocumentPageActions.h"
 #include "modules/documents/ui/DocumentPageView.h"
 #include "modules/documents/ui/DocumentPublishDialog.h"
+#include "modules/documents/ui/DocumentSearchNavigation.h"
 #include "modules/documents/ui/DocumentSearchPanel.h"
 #include "modules/documents/ui/DocumentSpacePanel.h"
 #include "modules/documents/ui/DocumentTreePanel.h"
+#include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QMessageBox>
 #include <QSplitter>
@@ -50,7 +52,6 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
     , m_attachments(attachments)
     , m_status(status)
 {
-    m_searchPanel = new DocumentSearchPanel(search, this);
     m_spacePanel  = new DocumentSpacePanel(spaces, removals, this);
     m_treePanel   =
         new DocumentTreePanel(pages, moves, removals, revisions, publisher, status, this);
@@ -59,20 +60,23 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
     // Spaces above the tree, both on the left, the page on the right (§5).
     // Splitters rather than fixed widths, because a manual's page titles are
     // long and how much room they need is the reader's business.
-    auto* leftSplitter = new QSplitter(Qt::Vertical, this);
-    leftSplitter->setObjectName(QStringLiteral("documentsLeftSplitter"));
-    leftSplitter->addWidget(m_spacePanel);
-    leftSplitter->addWidget(m_treePanel);
-    leftSplitter->setStretchFactor(1, 1); // the tree grows, the spaces list does not
+    // §2.3: the space drop-down is one row at the top of the left column and
+    // the tree takes all the rest, so there is no divider between them any
+    // more — the column is a layout, not a splitter.
+    auto* leftColumn       = new QWidget(this);
+    auto* leftColumnLayout = new QVBoxLayout(leftColumn);
+    leftColumnLayout->setContentsMargins(0, 0, 0, 0);
+    leftColumnLayout->addWidget(m_spacePanel);
+    leftColumnLayout->addWidget(m_treePanel, 1);
 
-    // The search box above all of it (§2.1), and its results in place of the
-    // spaces and the tree while there are any — a result is a way of getting
-    // to a page, and the tree is the other one.
+    // The results of a search replace the spaces and the tree while there
+    // are any — a result is a way of getting to a page, and the tree is the
+    // other one. The box itself now lives in the window's header, which the
+    // module contributes it to (documents-layout-spec.md §2.2, §2.3).
     auto* left       = new QWidget(this);
     auto* leftLayout = new QVBoxLayout(left);
     leftLayout->setContentsMargins(0, 0, 0, 0);
-    leftLayout->addWidget(m_searchPanel);
-    leftLayout->addWidget(leftSplitter, 1);
+    leftLayout->addWidget(leftColumn, 1);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setObjectName(QStringLiteral("documentsSplitter"));
@@ -81,11 +85,34 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
     splitter->setStretchFactor(1, 1); // the page takes the surplus width
     splitter->setSizes({280, 820});
 
+    // §2.3: every divider is a QSplitter and its position is remembered, so
+    // a narrow tree stays narrow tomorrow.
+    DocumentWidgetState::remember(splitter, QStringLiteral("main"));
+
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(splitter);
 
     connect(m_spacePanel, &DocumentSpacePanel::spaceSelected, this,
             &DocumentsWidget::spaceChanged);
+
+    // §2.2: the search box is in the window header, and what a result means
+    // is this screen's — the two are joined by DocumentSearchNavigation.
+    m_searchNavigation =
+        new DocumentSearchNavigation(spaces, m_spacePanel, m_treePanel, this);
+    connect(m_searchNavigation, &DocumentSearchNavigation::pageChosen, this,
+            &DocumentsWidget::pageChanged);
+
+    // §2.3: the [+] beside the space drop-down makes a page, which is the
+    // tree's own action.
+    connect(m_spacePanel, &DocumentSpacePanel::newPageRequested, m_treePanel,
+            [this] { m_treePanel->newPage(); });
+
+    // §2.3: Publish revision… and Revisions… are in the toolbar above the
+    // page now; what they do is unchanged.
+    connect(m_pageView, &DocumentPageView::publishRevisionRequested, m_treePanel,
+            &DocumentTreePanel::publishRevision);
+    connect(m_pageView, &DocumentPageView::revisionsRequested, this,
+            [this] { m_historyActions->showRevisions(m_space); });
     connect(m_treePanel, &DocumentTreePanel::pageSelected, this, &DocumentsWidget::pageChanged);
     connect(m_treePanel, &DocumentTreePanel::published, this, &DocumentsWidget::refreshPage);
 
@@ -139,16 +166,6 @@ DocumentsWidget::DocumentsWidget(DocumentSpaceRepository& spaces, DocumentPageRe
             [this](const QString& id) { m_attachmentActions->saveAs(id); });
     connect(panel, &DocumentAttachmentPanel::versionsRequested, this,
             [this](const QString& id) { m_attachmentActions->showVersions(id); });
-
-    // Search (§2.1). The trail is this screen's to work out, because it owns
-    // the spaces and the tree.
-    m_searchPanel->setTrailResolver([this](const DocumentSearchQuery::Hit& hit) {
-        return trailForHit(hit.spaceId, hit.pageId);
-    });
-    connect(m_searchPanel, &DocumentSearchPanel::resultChosen, this,
-            [this](const QString& spaceId, const QString& pageId, const QString&) {
-                openSearchResult(spaceId, pageId);
-            });
 
     // The vessel spaces are already there: the module makes them just before
     // it builds this widget (§4.3).
@@ -214,43 +231,6 @@ void DocumentsWidget::refreshPage()
                          m_spaces.mayEdit(m_space));
 }
 
-QString DocumentsWidget::trailForHit(const QString& spaceId, const QString& pageId)
-{
-    // The space's name, then the page's ancestors — but only when the tree
-    // on the left is already showing that space. Reading another space's
-    // whole tree to label one search result would be work nobody asked for;
-    // the space's name on its own is enough to say where a result is.
-    std::optional<DocumentSpace> space;
-    if (!m_spaces.findById(spaceId, &space) || !space.has_value()) {
-        return QString();
-    }
-    if (spaceId == m_space.id) {
-        const QStringList trail = m_treePanel->trailFor(pageId);
-        if (trail.size() > 1) {
-            // Without the page's own title, which the result already shows.
-            return QStringList(trail.mid(0, trail.size() - 1)).join(QStringLiteral(" › "));
-        }
-    }
-    return space->name;
-}
-
-void DocumentsWidget::openSearchResult(const QString& spaceId, const QString& pageId)
-{
-    if (pageId.isEmpty()) {
-        return;
-    }
-
-    // Through the spaces panel, so choosing a space does everything it
-    // normally does — the tree, the §4.3 editable check, all of it.
-    if (spaceId != m_space.id) {
-        m_spacePanel->select(spaceId);
-    }
-
-    m_pageId = pageId;
-    m_treePanel->select(pageId);
-    refreshPage();
-}
-
 void DocumentsWidget::showHistory()
 {
     if (m_pageId.isEmpty()) {
@@ -299,4 +279,10 @@ void DocumentsWidget::publishPage()
         m_treePanel->reload();
         refreshPage();
     }
+}
+
+
+void DocumentsWidget::useSearchPanel(DocumentSearchPanel* panel)
+{
+    m_searchNavigation->use(panel);
 }

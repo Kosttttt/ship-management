@@ -25,6 +25,8 @@
 
 #include <QString>
 
+class DocumentSearchPanel;
+class DocumentsWidget;
 class QSqlDatabase;
 
 // The Document Management module — a simple Confluence
@@ -52,6 +54,16 @@ public:
     QIcon   icon() const override;
 
     QWidget* createMainWidget(QWidget* parent) override;
+
+    // documents-layout-spec.md §2.2: the search box belongs at the top right
+    // of the window, not inside the screen, so this module contributes it as
+    // its header widget.
+    QWidget* createHeaderWidget(QWidget* parent) override;
+
+    // §2.2: false, because a space already says which vessel a page belongs
+    // to — a second selector above them would be a question nobody asked,
+    // and answering it differently from the space list would be worse.
+    bool usesVesselSelector() const override;
 
     QList<Migration>      migrations() const override;
     QList<AlertProvider*> alertProviders() override;
@@ -113,4 +125,14 @@ private:
     // Getting a file out of the database and onto the computer (§1.4). The
     // folder is passed in from here and never worked out further down.
     DocumentAttachmentFiles m_files;
+
+    // The screen and the search box in the window header
+    // (documents-layout-spec.md §2.2). The shell may ask for them in either
+    // order, so each is remembered and they are joined as soon as both
+    // exist — a search box wired to nothing would simply do nothing, which
+    // is the failure this module has just spent a round removing.
+    DocumentsWidget*     m_screen      = nullptr;
+    DocumentSearchPanel* m_searchPanel = nullptr;
+
+    void joinSearchToScreen();
 };

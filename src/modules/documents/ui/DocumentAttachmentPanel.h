@@ -7,9 +7,11 @@
 #include <QWidget>
 
 class DocumentAttachmentRepository;
-class QLabel;
+class QAction;
+class QMenu;
 class QPushButton;
 class QTableWidget;
+class QToolButton;
 
 // The Attachments list under a page's content
 // (document-attachments-search-spec.md §1.1).
@@ -48,18 +50,35 @@ private:
     void fillTable();
     void updateButtons();
 
+    // §2.3: folded when the page has no files, and whenever the heading is
+    // clicked. The heading always says how many there are.
+    void setFolded(bool folded);
+
     DocumentAttachmentRepository& m_attachments;
 
-    QLabel*       m_heading  = nullptr;
-    QTableWidget* m_table    = nullptr;
-    QPushButton*  m_addButton      = nullptr;
-    QPushButton*  m_uploadButton   = nullptr;
-    QPushButton*  m_openButton     = nullptr;
-    QPushButton*  m_saveAsButton   = nullptr;
-    QPushButton*  m_removeButton   = nullptr;
-    QPushButton*  m_versionsButton = nullptr;
+    // §2.3: a foldable section. The heading is the toggle; the table and the
+    // buttons are the body that folds.
+    QToolButton*  m_heading    = nullptr;
+    QWidget*      m_body       = nullptr;
+    QTableWidget* m_table      = nullptr;
+    QPushButton*  m_addButton  = nullptr;
+    QToolButton*  m_menuButton = nullptr;
+    QMenu*        m_fileMenu   = nullptr;
+
+    // Everything that acts on the selected file, shared by the [...] menu
+    // and a row's right-click menu.
+    QAction* m_uploadButton   = nullptr;
+    QAction* m_openButton     = nullptr;
+    QAction* m_saveAsButton   = nullptr;
+    QAction* m_removeButton   = nullptr;
+    QAction* m_versionsButton = nullptr;
 
     QList<DocumentAttachment> m_loaded;
     QString                   m_pageId;
     bool                      m_editable = false;
+
+    // Whether the section is folded. Kept here rather than read back from
+    // the body widget, which reports itself invisible until the window is
+    // shown.
+    bool m_folded = true;
 };

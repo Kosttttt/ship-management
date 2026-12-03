@@ -61,7 +61,15 @@ void AlertBanner::clearRows()
 {
     while (QLayoutItem* item = m_rowsLayout->takeAt(0)) {
         if (QWidget* widget = item->widget()) {
-            widget->deleteLater();
+            // Deleted now, not at the next turn of the event loop.
+            //
+            // This mattered the moment the list stopped being a start-up
+            // snapshot: documents-layout-spec.md §2.2 has it rebuilt whenever
+            // the counts are, and a deleteLater() here left the old rows
+            // alive as children until the loop ran — so two vessels became
+            // four and then six, and the only reason the old code got away
+            // with it is that populate() was called exactly once per window.
+            delete widget;
         }
         delete item;
     }

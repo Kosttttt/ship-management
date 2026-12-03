@@ -2,10 +2,13 @@
 
 #include <QHash>
 #include <QMainWindow>
+
+class QHBoxLayout;
 #include <QString>
 
-class AlertBanner;
 class AppSettingRepository;
+class AttentionLine;
+class VesselSelectorBar;
 class CertificateListWidget;
 class IModule;
 class InstallationContext;
@@ -14,12 +17,18 @@ class VesselListWidget;
 class VesselRepository;
 class QSqlDatabase;
 class QComboBox;
-class QListWidget;
+class QLabel;
 class QStackedWidget;
 
-// The application shell: a sidebar on the left, the selected screen on the
-// right, and — in OFFICE mode only — a vessel selector in the toolbar
-// (certificate-crud-spec §3).
+// The application shell: one header row, and the selected screen filling
+// everything under it (documents-layout-spec.md §2.2).
+//
+// The header holds, left to right: the **section drop-down** that replaced
+// the sidebar list, the vessel selector (OFFICE mode, and only for a section
+// that uses it), the **attention line**, and whatever widget the current
+// module contributes. The sidebar was a column of four words taking width
+// from every screen for the whole session; a drop-down says the same thing
+// and gives the width back (§2.1).
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -41,25 +50,24 @@ public:
     void showStartupNotice(const QString& text);
 
 private:
-    void buildSidebar(const InstallationContext& installation,
-                      VesselRepository&          vessels,
-                      AppSettingRepository&      appSettings,
-                      ModuleRegistry&            modules,
-                      QSqlDatabase&              connection,
-                      const QString&             dataFolder);
-    void buildVesselSelector();
+    void buildHeaderAndPages(const InstallationContext& installation,
+                             VesselRepository&          vessels,
+                             AppSettingRepository&      appSettings,
+                             ModuleRegistry&            modules,
+                             QSqlDatabase&              connection,
+                             const QString&             dataFolder);
+    void buildVesselSelector(QWidget* header, QHBoxLayout* headerLayout);
 
-    // Re-reads the fleet into the selector, keeping the current selection by
-    // id. By id rather than by position, because inserting a vessel shifts
-    // where the others sit alphabetically (certificate-crud-spec §8.1).
-    void refreshVesselSelector();
+    // §2.2: the vessel selector is shown only for a section that uses it,
+    // and the current module's own header widget only while that module is
+    // the section on display.
+    void sectionChanged(int index);
 
-    // alerts-spec.md §8. Shows the banner only if something is outstanding
-    // and it has not already been shown today.
-    void showDailyAlertBanner(AppSettingRepository& appSettings);
 
-    // alerts-spec.md §6. Rewrites each module's sidebar row with its current
-    // count, or plain displayName() when nothing is outstanding.
+    // alerts-spec.md §6, and §2.2 of the layout spec. Rewrites each module's
+    // entry in the section drop-down with its current count, and rebuilds the
+    // attention line from the same sweep — so the line and the counts can
+    // never disagree, and neither can go stale while the window is open.
     void refreshAlertBadges();
 
     // The banner's View button: switch to that module's screen, scoped and
@@ -81,9 +89,18 @@ private:
     // instead of replacing it.
     QString m_statusBase;
 
-    QListWidget*    m_sidebar        = nullptr;
+    // The sidebar list, as a drop-down (§2.2).
+    QComboBox*      m_sections       = nullptr;
     QStackedWidget* m_pages          = nullptr;
-    QComboBox*      m_vesselSelector = nullptr;
+    // "Vessel: V TRE" — its own widget, which knows the fleet; this window
+    // decides only which sections show it (§2.2).
+    VesselSelectorBar* m_vesselBar = nullptr;
+
+    // Where the current module's own header widget goes, and the ones each
+    // module made. Created once and shown one at a time, so switching
+    // sections does not rebuild a search box and lose what was typed in it.
+    QWidget*                 m_moduleHeaderArea = nullptr;
+    QHash<IModule*, QWidget*> m_moduleHeaders;
 
     // OFFICE only, and only so the selector can be told when the fleet
     // changes underneath it.
@@ -100,9 +117,11 @@ private:
     // registry owns them and outlives this window.
     QList<IModule*> m_modules;
 
-    AlertBanner* m_alertBanner = nullptr;
+    AttentionLine* m_attention = nullptr;
 
-    // Which sidebar row belongs to which module, so a badge can be rewritten
-    // and a drill-down can find the right page later (alerts-spec.md §6).
-    QHash<IModule*, int> m_moduleSidebarRows;
+    // Which entry of the section drop-down belongs to which module, so a
+    // badge can be rewritten and a drill-down can find the right page
+    // (alerts-spec.md §6). The index is the same for the drop-down and the
+    // stack, because they are filled together.
+    QHash<IModule*, int> m_moduleSections;
 };

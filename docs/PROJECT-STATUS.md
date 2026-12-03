@@ -4391,6 +4391,164 @@ redeployed with the exe copied first and `windeployqt` after it. The app was
 not launched.
 
 
+### The window and the Documents screen, rearranged ✅
+
+`docs/documents-layout-spec.md` §2, shipped on its own after §1. No schema
+change, and **no behaviour change that was not asked for**: this is placement.
+
+**The window** (§2.2). One header row, and the chosen screen filling
+everything under it:
+
+```
+[Documents ▾]  [Vessel: V TRE ▾]   ⚠ 90 certificates need attention · 4 vessels   🔍 Search…
+```
+
+- **The section drop-down replaces the sidebar.** The same sections, in the
+  same order — Vessels (the vessel's own page on a VESSEL installation), each
+  module by `displayName()`, Settings — and the certificates count still rides
+  on its entry: "Certificates (90)". The sidebar was a column of four words
+  taking width from every screen for the whole session.
+- **The vessel selector is shown only for a section that uses it.** New
+  `IModule` virtual, non-pure, `true` by default: `usesVesselSelector()`.
+  Documents returns false, because a space already says which vessel a page
+  belongs to and a second selector above it would be a question nobody asked.
+  **`CertificatesModule` is not changed** — it overrides neither new virtual
+  and gets the defaults, which `tst_ShellLayout` asserts, because that is the
+  only way a test can say at run time that a module was left alone.
+- **A one-line attention line replaces the start-up banner.** Always current:
+  rebuilt from the same sweep that writes the counts, so the line and the
+  sections cannot disagree and neither can go stale while the window is open.
+  Hidden entirely when nothing needs attention. Clicking it opens the same
+  per-vessel rows with the same View buttons as a drop-down panel — the list
+  behind it is still `AlertBanner`, which is why View does exactly what it did.
+- **Each module may contribute a header widget**: new `IModule` virtual,
+  non-pure, `nullptr` by default. Documents returns its **search box**;
+  Certificates returns nothing. Made once at start-up and shown one at a time,
+  so switching sections does not rebuild a search box and lose what was typed
+  in it — which `tst_ShellLayout` checks by typing, leaving and coming back.
+
+**A behaviour change the developer should confirm.** The banner was shown once
+a day: `last_alert_toast_date` was recorded the moment it appeared, and a
+second window that day stayed silent. A line that is permanently on screen has
+nothing to suppress, so **the shell no longer reads or writes that date**, and
+§2.2's "it stays one line at start-up" is how alerts-spec.md §8's "show it at
+start-up" is met now. The column and
+`AppSettingRepository::recordAlertToastShown()` are left alone — removing a
+stored setting is a decision of its own, and its own repository test still
+covers it.
+
+**The Documents screen** (§2.3).
+
+- **Left:** the **Space drop-down** at the top with a `[+]` for a new page and
+  a `[⋯]` menu for the space (New space…, Rename…, Delete…, office only), and
+  under it the page tree using all the remaining height.
+- **Right-click the tree:** New page, New child page, Move up, Move down,
+  Move to…, Delete / Withdraw, Undo withdraw — all seven of the buttons that
+  were stacked under it, which took the height a manual's chapters needed to
+  offer things only ever done to the page under the pointer. Right-clicking
+  empty tree area offers New page and nothing else, because nothing else makes
+  sense there. Right-clicking a page selects it first, so every action acts on
+  what was clicked.
+- **Right:** a toolbar row above the page — Edit, History, and then **Publish**
+  (a Collection page) or **Publish revision…** and **Revisions…** (a Manual
+  space), which moved up from under the tree. Publishing a manual is still the
+  tree's to carry out, because it covers every page of the space; the toolbar
+  only asks.
+- **Attachments** fold: "▸ Attachments (2)", folded when the page has none, and
+  Add file plus a `[⋯]` menu (Upload new version, Open, Save as, Versions,
+  Remove) that is also the right-click menu of a row.
+- **Every divider is a `QSplitter` and its position is remembered**, as are the
+  five dialogs' sizes (§2.4), which now open at about 70% of the window the
+  first time instead of Qt's own small guess.
+
+**Two bugs this found.** Neither was visible before the controls moved:
+
+1. **`AlertBanner::clearRows()` deferred its deletions.** It had always called
+   `deleteLater()`, which was harmless while `populate()` ran exactly once per
+   window — but the attention line is rebuilt whenever a count changes, and the
+   old rows stayed alive as children until the event loop ran. Two vessels
+   became four and then six. Caught by the existing drill-down test once the
+   line started refreshing.
+2. **The attachments panel asked a never-shown widget whether it was visible**
+   to decide whether it was folded. `QWidget::isVisible()` is false for every
+   child of a window that has not been shown yet, so the section stayed folded
+   on a page that had files. It keeps the answer itself now. The same trap the
+   §1 tests had to work around with `isVisibleTo()`.
+
+**Every existing assertion that changed, and why.** The spec asked for this
+list, and the alert suite is most of it.
+
+| Test | What changed | Why |
+|---|---|---|
+| `tst_ModuleRegistry::sidebarShowsVesselsPlusEveryModule` → `sectionDropDownShowsVesselsPlusEveryModule` | `QListWidget` "navigationSidebar" → `QComboBox` "sectionSelector"; `item(i)->text()` → `itemText(i)`; `currentRow()` → `currentIndex()` | The widget changed, the claim did not: same sections, same order, Vessels first and Settings last |
+| `tst_ModuleRegistry::settingsEntryIsPresentInVesselModeToo` | same two lookups | ditto |
+| `tst_Alerts::nothingOutstandingMeansNoBannerAndNoBadge` → `…NoAttentionLineAndNoBadge` | asserts the attention line is hidden rather than the banner | the banner is not the thing that shows at start-up any more |
+| `tst_Alerts::oneVesselOutstandingInOfficeMode` | adds assertions on the line's wording; keeps the View-button count and the badge | the line is new; the list behind it is not |
+| `tst_Alerts::viewOnOneVesselLeavesTheOtherRowsAlone` | "the banner stays up after a drill-down" → "the panel gets out of the way", plus the other row and the line's text | a strip across the window could stay; a drop-down panel over the screen somebody just asked to be taken to cannot. What the test is *about* — acting on one row disturbs no other — is asserted unchanged |
+| `tst_Alerts::bannerStaysHiddenWhenAlreadyShownToday` → `theAttentionLineShowsWhateverTheOldToastDateSays` | **inverted** | the once-a-day suppression has no meaning for a permanent line; the old assertion would now be asserting a bug |
+| `tst_Alerts::badgeStillCountsOnADayTheBannerStaysSilent` | asserts the line is visible as well as the count | the count never depended on the toast date, and now neither does the line |
+| `tst_Alerts::nothingOutstandingLeavesTheToastDateUntouched` | unchanged assertions, stronger reason | still true, and now true because the shell never writes that date at all |
+| `tst_Alerts::showingTheBannerRecordsTheDateImmediately` → `theShellNoLongerRecordsAToastDate` | **replaced**: asserts no date is written, and that a second window still shows the line | the behaviour it protected is deliberately gone; asserting the opposite is what stops the old suppression lying in wait |
+| all of `tst_Alerts`'s sidebar lookups | `sidebarOf()` → `sectionsOf()`, `currentRow()` → `currentIndex()` | the widget changed |
+
+Nothing else in the suite needed a line changed. No documents test touched the
+tree's or the space panel's buttons — they were never covered — which is why
+`tst_DocumentLayout` now asserts, by name, that all seven tree actions and all
+five attachment actions survived the move to menus.
+
+**Tests**: 73 suites and 947 cases, up from 71/932 — two new suites and 14
+cases. `tst_ShellLayout` (5): the vessel selector shown for Certificates and
+hidden for Documents and on Vessels and Settings, the search box in the header
+only on Documents and keeping what was typed, `CertificatesModule` getting both
+defaults, and the drop-down switching the screen. `tst_DocumentLayout` (6): the
+space drop-down and its two menus, all seven tree actions present and greyed on
+a read-only space, Move down from the menu reordering the tree as the button
+did, the attachments section folded when empty and open when not, the manual's
+two buttons in the page toolbar reporting outwards, and a splitter position and
+a dialog size surviving a restart through a throwaway settings file.
+
+**File sizes** (CLAUDE.md §9). Six files were split, all along seams the round
+itself created:
+
+- `MainWindow.cpp` **365 → 321**: `VesselSelectorBar` (the fleet and which
+  vessel is chosen) and `AttentionCounts` (one sweep of every provider, which
+  both the counts and the line need). Over the guideline and **left there**:
+  what remains is one builder whose two halves are the sections-and-pages stack
+  and the header row, and separating those into a class would need five
+  back-references to the window to say nothing new. Reported rather than
+  contorted — it is smaller than it was.
+- `DocumentsWidget.cpp` 330 → **288**: `DocumentSearchNavigation`, because the
+  search box moved into the window header while what a result *means* stayed
+  here.
+- `DocumentTreePanel.cpp` 355 → **301**: `DocumentTreeMenu` (which actions
+  exist and when they are offered) and `DocumentTreeRow` (what a page looks
+  like in the tree — the same cut the certificates module made for its row
+  rendering).
+- `DocumentPageView.cpp` 312 → **287**: `DocumentPageEditor`, which is page 1
+  of the stack it already had inside it.
+- `DocumentAttachmentPanel.cpp` and `DocumentSpacePanel.cpp` both came back
+  **under** 300 once their button rows became menus.
+
+The others at the boundary are unchanged by this round or one line over it:
+`DocumentHistoryDialog.cpp` 311, `DocumentAttachmentRepository.cpp` 310,
+`DocumentPageRepository.cpp` 305, `DocumentAttachmentActions.cpp` 303.
+
+**One thing to decide.** `DocumentWidgetState` — splitter positions and dialog
+sizes in `QSettings` — is the same idea as `TableHeaderSettings`, and that
+file's own comment says that when a second module wants it, it should move
+somewhere shared rather than be copied. There is nowhere shared: `core/` must
+stay usable without a window and links no widgets, and `app/` already links the
+modules, so a module cannot link back. Making that shared home means a new
+library and a line in CLAUDE.md §8's folder layout, which is the developer's
+call — so for now it sits in the documents module, holds nothing
+document-specific, and is ready to move.
+
+**Verification.** Clean Debug and Release rebuilds from empty build
+directories, 0 warnings, **73/73 suites and 947/947 cases** in each. `dist\`
+redeployed with the exe copied first and `windeployqt` after it. The app was
+not launched — the developer does the on-screen checks.
+
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -5128,8 +5286,10 @@ were all updated to match.
 
 **Document Management, step 4 — links between pages, and templates.** Steps
 1, 2 and 3 are in: spaces, the page tree, the editor, draft → publish,
-history, comparison, restore, attachments and search. Steps 2 and 3 are
-waiting on the developer's on-screen checks.
+history, comparison, restore, attachments and search. The window and the
+Documents screen have been rearranged since, and the file-only-change bug the
+developer found on screen is fixed. Steps 2 and 3, and both halves of the
+layout round, are waiting on the developer's on-screen checks.
 
 Per `docs/document-management-spec.md` §3 the step is a link from one page to
 another, and a template to start a page from. No spec for it yet — bring it

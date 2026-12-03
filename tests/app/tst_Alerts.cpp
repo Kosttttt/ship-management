@@ -1,4 +1,5 @@
 #include "app/AlertBanner.h"
+#include "app/AttentionLine.h"
 #include "app/AlertProvider.h"
 #include "app/IModule.h"
 #include "app/MainWindow.h"
@@ -16,7 +17,6 @@
 
 #include <QCheckBox>
 #include <QComboBox>
-#include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSqlDatabase>
@@ -36,17 +36,17 @@ private slots:
     void init();
     void cleanup();
 
-    void nothingOutstandingMeansNoBannerAndNoBadge();              // 1
+    void nothingOutstandingMeansNoAttentionLineAndNoBadge();       // 1
     void oneVesselOutstandingInOfficeMode();                       // 2
     void viewSwitchesTheSelectorAndAppliesTheFilter();             // 2
     void multipleVesselsEachGetTheirOwnRow();                      // 3
     void viewOnOneVesselLeavesTheOtherRowsAlone();                 // 3
     void vesselModeShowsOnlyItsOwnVessel();                        // 4
     void vesselModeViewAppliesTheFilterWithNoSelector();           // 4
-    void bannerStaysHiddenWhenAlreadyShownToday();                 // 5
+    void theAttentionLineShowsWhateverTheOldToastDateSays();       // 5, inverted by §2.2
     void badgeStillCountsOnADayTheBannerStaysSilent();             // 5
     void nothingOutstandingLeavesTheToastDateUntouched();          // 6
-    void showingTheBannerRecordsTheDateImmediately();              // 7
+    void theShellNoLongerRecordsAToastDate();                      // 7, replaced by §2.2
     void unreadableThresholdsStillProduceCounts();                 // 8
     void badgeFollowsCertificatesChangedWithoutARestart();         // 9
 
@@ -85,8 +85,9 @@ private:
     // A healthy one, five years to run and no survey required.
     void seedHealthyCertificate(const QString& id, const QString& vesselId);
 
-    static AlertBanner*  bannerOf(MainWindow& window);
-    static QListWidget*  sidebarOf(MainWindow& window);
+    static AttentionLine* attentionOf(MainWindow& window);
+    static AlertBanner*   bannerOf(MainWindow& window);
+    static QComboBox*     sectionsOf(MainWindow& window);
     static QList<QPushButton*> viewButtonsOf(AlertBanner& banner);
     static QString       certificatesRowText(MainWindow& window);
 
@@ -177,14 +178,24 @@ void TestAlerts::seedHealthyCertificate(const QString& id, const QString& vessel
     QVERIFY(query.exec());
 }
 
+// documents-layout-spec.md §2.2: the start-up banner is now a one-line
+// attention line in the header, with the same per-vessel list behind it as a
+// drop-down panel. The list is still an AlertBanner, which is why these
+// helpers still find one — what changed is where it lives and when it is
+// filled in, not what it contains.
+AttentionLine* TestAlerts::attentionOf(MainWindow& window)
+{
+    return window.findChild<AttentionLine*>(QStringLiteral("attentionLine"));
+}
+
 AlertBanner* TestAlerts::bannerOf(MainWindow& window)
 {
     return window.findChild<AlertBanner*>(QStringLiteral("alertBanner"));
 }
 
-QListWidget* TestAlerts::sidebarOf(MainWindow& window)
+QComboBox* TestAlerts::sectionsOf(MainWindow& window)
 {
-    return window.findChild<QListWidget*>(QStringLiteral("navigationSidebar"));
+    return window.findChild<QComboBox*>(QStringLiteral("sectionSelector"));
 }
 
 QList<QPushButton*> TestAlerts::viewButtonsOf(AlertBanner& banner)
@@ -200,12 +211,14 @@ QList<QPushButton*> TestAlerts::viewButtonsOf(AlertBanner& banner)
 
 QString TestAlerts::certificatesRowText(MainWindow& window)
 {
-    QListWidget* sidebar = sidebarOf(window);
-    // Row 0 is Vessels, the last row is Settings; the module sits between.
-    return sidebar == nullptr ? QString() : sidebar->item(1)->text();
+    QComboBox* sections = sectionsOf(window);
+    // Entry 0 is Vessels, the last entry is Settings; the module sits
+    // between. The count now rides on a drop-down entry rather than a
+    // sidebar row, and says exactly the same thing (§2.2).
+    return sections == nullptr ? QString() : sections->itemText(1);
 }
 
-void TestAlerts::nothingOutstandingMeansNoBannerAndNoBadge()
+void TestAlerts::nothingOutstandingMeansNoAttentionLineAndNoBadge()
 {
     // §9 item 1.
     seedVessel(QStringLiteral("v1"), QStringLiteral("MV Alpha"), QStringLiteral("9074729"));
@@ -219,7 +232,10 @@ void TestAlerts::nothingOutstandingMeansNoBannerAndNoBadge()
 
     MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
 
-    QVERIFY2(!bannerOf(window)->isVisibleTo(&window), "nothing outstanding, so no banner");
+    // §2.2: no line at all when nothing needs attention — a line saying
+    // nothing is wrong is a line in the way.
+    QVERIFY2(!attentionOf(window)->isVisibleTo(&window),
+             "nothing outstanding, so no attention line");
     QCOMPARE(certificatesRowText(window), QStringLiteral("Certificates"));
 }
 
@@ -237,7 +253,14 @@ void TestAlerts::oneVesselOutstandingInOfficeMode()
 
     MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
 
-    QVERIFY(bannerOf(window)->isVisibleTo(&window));
+    // The line is there, says what is outstanding, and has the same
+    // per-vessel list behind it as the banner did (§2.2).
+    AttentionLine* line = attentionOf(window);
+    QVERIFY(line->isVisibleTo(&window));
+    QVERIFY2(line->summary().contains(QStringLiteral("1 certificate")),
+             qPrintable(line->summary()));
+    QVERIFY2(line->summary().contains(QStringLiteral("1 vessel")),
+             qPrintable(line->summary()));
     QCOMPARE(viewButtonsOf(*bannerOf(window)).size(), 1);
     QCOMPARE(certificatesRowText(window), QStringLiteral("Certificates (1)"));
 }
@@ -270,7 +293,7 @@ void TestAlerts::viewSwitchesTheSelectorAndAppliesTheFilter()
     auto* filter = window.findChild<QCheckBox*>(QStringLiteral("needsAttentionCheck"));
     QVERIFY(filter != nullptr);
     QVERIFY(filter->isChecked());
-    QCOMPARE(sidebarOf(window)->currentRow(), 1);
+    QCOMPARE(sectionsOf(window)->currentIndex(), 1);
 }
 
 void TestAlerts::multipleVesselsEachGetTheirOwnRow()
@@ -315,8 +338,18 @@ void TestAlerts::viewOnOneVesselLeavesTheOtherRowsAlone()
     QCOMPARE(viewButtonsOf(*banner).size(), 2);
     viewButtonsOf(*banner).first()->click();
 
-    QVERIFY2(banner->isVisibleTo(&window), "the banner stays up after a drill-down");
+    // **Changed by documents-layout-spec.md §2.2.** The banner stayed up
+    // after a drill-down because it was a strip across the window; the list
+    // is now a drop-down panel, and a panel that stays open over the screen
+    // somebody just asked to be taken to would be in the way. So the panel
+    // closes — and the thing this test is actually about is unchanged: the
+    // other vessel's row is still there, untouched, and the line still
+    // reports both.
+    QVERIFY2(!attentionOf(window)->isPanelVisible(), "the panel gets out of the way");
     QCOMPARE(viewButtonsOf(*banner).size(), 2);
+    QVERIFY(attentionOf(window)->isVisibleTo(&window));
+    QVERIFY2(attentionOf(window)->summary().contains(QStringLiteral("2 vessels")),
+             qPrintable(attentionOf(window)->summary()));
 }
 
 void TestAlerts::vesselModeShowsOnlyItsOwnVessel()
@@ -361,10 +394,10 @@ void TestAlerts::vesselModeViewAppliesTheFilterWithNoSelector()
     auto* filter = window.findChild<QCheckBox*>(QStringLiteral("needsAttentionCheck"));
     QVERIFY(filter != nullptr);
     QVERIFY(filter->isChecked());
-    QCOMPARE(sidebarOf(window)->currentRow(), 1);
+    QCOMPARE(sectionsOf(window)->currentIndex(), 1);
 }
 
-void TestAlerts::bannerStaysHiddenWhenAlreadyShownToday()
+void TestAlerts::theAttentionLineShowsWhateverTheOldToastDateSays()
 {
     // §9 item 5.
     seedVessel(QStringLiteral("v1"), QStringLiteral("MV Alpha"), QStringLiteral("9074729"));
@@ -383,7 +416,14 @@ void TestAlerts::bannerStaysHiddenWhenAlreadyShownToday()
 
     MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
 
-    QVERIFY2(!bannerOf(window)->isVisibleTo(&window), "already shown today");
+    // **Changed by documents-layout-spec.md §2.2.** The banner was a
+    // once-a-day toast and stayed hidden if it had already been shown; the
+    // attention line is permanent, so an old toast date no longer suppresses
+    // anything. The behaviour the old assertion protected — "do not nag the
+    // same toast twice in a day" — has no meaning for a line that is simply
+    // always there, which is how §2.2 meets alerts-spec.md §8 instead.
+    QVERIFY2(attentionOf(window)->isVisibleTo(&window),
+             "the line is always there when something is outstanding");
 }
 
 void TestAlerts::badgeStillCountsOnADayTheBannerStaysSilent()
@@ -405,7 +445,9 @@ void TestAlerts::badgeStillCountsOnADayTheBannerStaysSilent()
 
     MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
 
-    QVERIFY(!bannerOf(window)->isVisibleTo(&window));
+    // The count never depended on the toast date, and now neither does the
+    // line (§2.2).
+    QVERIFY(attentionOf(window)->isVisibleTo(&window));
     QCOMPARE(certificatesRowText(window), QStringLiteral("Certificates (1)"));
 }
 
@@ -427,17 +469,31 @@ void TestAlerts::nothingOutstandingLeavesTheToastDateUntouched()
     ModuleRegistry            registry(db, context);
 
     MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
-    QVERIFY(!bannerOf(window)->isVisibleTo(&window));
+    QVERIFY(!attentionOf(window)->isVisibleTo(&window));
 
+    // Still true, and now true for a stronger reason: the shell does not
+    // write this date at all any more (§2.2).
     AppSetting stored;
     QVERIFY(appSettings.read(&stored));
     QCOMPARE(stored.lastAlertToastDate, QDate::currentDate().addDays(-1));
 }
 
-void TestAlerts::showingTheBannerRecordsTheDateImmediately()
+void TestAlerts::theShellNoLongerRecordsAToastDate()
 {
-    // §9 item 7: recorded when populated, not on dismiss, so dismissing
-    // without reading it still counts as shown for the day.
+    // **Replaces showingTheBannerRecordsTheDateImmediately** (§9 item 7 of
+    // alerts-spec.md), which asserted the opposite.
+    //
+    // That test protected a once-a-day toast: the date was recorded the
+    // moment the banner was populated, so dismissing it without reading it
+    // still counted as shown. documents-layout-spec.md §2.2 replaces the
+    // toast with a line that is always on screen, so there is no "shown once"
+    // to record and nothing a recorded date could suppress. The shell
+    // therefore writes nothing — which this asserts, because a date still
+    // being written would mean the old suppression was lying in wait.
+    //
+    // The column and AppSettingRepository::recordAlertToastShown() are left
+    // alone: removing a stored setting is a decision of its own, and its own
+    // repository test still covers it.
     seedVessel(QStringLiteral("v1"), QStringLiteral("MV Alpha"), QStringLiteral("9074729"));
     seedOutstandingCertificate(QStringLiteral("c1"), QStringLiteral("v1"));
 
@@ -448,15 +504,16 @@ void TestAlerts::showingTheBannerRecordsTheDateImmediately()
     ModuleRegistry            registry(db, context);
 
     MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
-    QVERIFY(bannerOf(window)->isVisibleTo(&window));
+    QVERIFY(attentionOf(window)->isVisibleTo(&window));
 
     AppSetting stored;
     QVERIFY(appSettings.read(&stored));
-    QCOMPARE(stored.lastAlertToastDate, QDate::currentDate());
+    QVERIFY2(!stored.lastAlertToastDate.isValid(), "the shell recorded a toast date");
 
-    // A second window in the same session no longer shows it.
+    // And a second window shows the line just the same: nothing suppresses
+    // it, which is the whole of what "always current" buys.
     MainWindow second(context, vessels, appSettings, registry, db, m_dataFolder.path());
-    QVERIFY2(!bannerOf(second)->isVisibleTo(&second), "already recorded as shown today");
+    QVERIFY(attentionOf(second)->isVisibleTo(&second));
 }
 
 void TestAlerts::unreadableThresholdsStillProduceCounts()

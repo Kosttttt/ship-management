@@ -6,8 +6,11 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QAction>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QToolButton>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -45,7 +48,14 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
     : QWidget(parent)
     , m_attachments(attachments)
 {
-    m_heading = new QLabel(tr("ATTACHMENTS"), this);
+    // documents-layout-spec.md §2.3: a foldable section, folded when the
+    // page has no files — so a page without attachments costs nothing but a
+    // line, and the page above it gets the height.
+    m_heading = new QToolButton(this);
+    m_heading->setObjectName(QStringLiteral("attachmentsFoldButton"));
+    m_heading->setAutoRaise(true);
+    m_heading->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_heading->setCheckable(true);
     QFont headingFont = m_heading->font();
     headingFont.setBold(true);
     m_heading->setFont(headingFont);
@@ -63,35 +73,63 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
     // splitter above it is where somebody who wants more drags.
     m_table->setMaximumHeight(160);
 
-    m_addButton      = new QPushButton(tr("&Add file…"), this);
-    m_uploadButton   = new QPushButton(tr("&Upload new version…"), this);
-    m_openButton     = new QPushButton(tr("&Open"), this);
-    m_saveAsButton   = new QPushButton(tr("Sa&ve as…"), this);
-    m_removeButton   = new QPushButton(tr("&Remove"), this);
-    m_versionsButton = new QPushButton(tr("Versio&ns…"), this);
-
+    // §2.3: Add file stays a button; everything that acts on the selected
+    // file moves behind a [...] menu, and onto the right-click menu of a row.
+    m_addButton = new QPushButton(tr("&Add file…"), this);
     m_addButton->setObjectName(QStringLiteral("addAttachmentButton"));
+
+    m_menuButton = new QToolButton(this);
+    m_menuButton->setObjectName(QStringLiteral("attachmentMenuButton"));
+    m_menuButton->setText(QStringLiteral("⋯"));
+    m_menuButton->setToolTip(tr("The selected file"));
+    m_menuButton->setPopupMode(QToolButton::InstantPopup);
+
+    m_fileMenu       = new QMenu(this);
+    m_uploadButton   = m_fileMenu->addAction(tr("Upload new version…"));
+    m_openButton     = m_fileMenu->addAction(tr("Open"));
+    m_saveAsButton   = m_fileMenu->addAction(tr("Save as…"));
+    m_versionsButton = m_fileMenu->addAction(tr("Versions…"));
+    m_fileMenu->addSeparator();
+    m_removeButton = m_fileMenu->addAction(tr("Remove"));
+
     m_uploadButton->setObjectName(QStringLiteral("uploadAttachmentVersionButton"));
     m_openButton->setObjectName(QStringLiteral("openAttachmentButton"));
     m_saveAsButton->setObjectName(QStringLiteral("saveAttachmentAsButton"));
     m_removeButton->setObjectName(QStringLiteral("removeAttachmentButton"));
     m_versionsButton->setObjectName(QStringLiteral("attachmentVersionsButton"));
+    m_menuButton->setMenu(m_fileMenu);
 
     auto* buttons = new QHBoxLayout;
     buttons->setContentsMargins(0, 0, 0, 0);
     buttons->addWidget(m_addButton);
-    buttons->addWidget(m_uploadButton);
-    buttons->addWidget(m_openButton);
-    buttons->addWidget(m_saveAsButton);
-    buttons->addWidget(m_versionsButton);
-    buttons->addWidget(m_removeButton);
+    buttons->addWidget(m_menuButton);
     buttons->addStretch();
+
+    // The table and the buttons fold away together, which is what the
+    // heading toggles.
+    m_body             = new QWidget(this);
+    auto* bodyLayout   = new QVBoxLayout(m_body);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->addWidget(m_table);
+    bodyLayout->addLayout(buttons);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_heading);
-    layout->addWidget(m_table);
-    layout->addLayout(buttons);
+    layout->addWidget(m_body);
+
+    m_table->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_table, &QTableWidget::customContextMenuRequested, this,
+            [this](const QPoint& where) {
+                // Right-clicking a row selects it first, so the menu acts on
+                // what was clicked.
+                if (QTableWidgetItem* item = m_table->itemAt(where)) {
+                    m_table->selectRow(item->row());
+                }
+                updateButtons();
+                m_fileMenu->exec(m_table->viewport()->mapToGlobal(where));
+            });
+    connect(m_heading, &QToolButton::toggled, this, &DocumentAttachmentPanel::setFolded);
 
     connect(m_table, &QTableWidget::itemSelectionChanged, this,
             &DocumentAttachmentPanel::updateButtons);
@@ -99,15 +137,15 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
 
     // Each of these acts on the selected file, so the id is read here and
     // the action never has to ask the table about it.
-    connect(m_uploadButton, &QPushButton::clicked, this,
+    connect(m_uploadButton, &QAction::triggered, this,
             [this] { emit uploadRequested(selectedAttachmentId()); });
-    connect(m_openButton, &QPushButton::clicked, this,
+    connect(m_openButton, &QAction::triggered, this,
             [this] { emit openRequested(selectedAttachmentId()); });
-    connect(m_saveAsButton, &QPushButton::clicked, this,
+    connect(m_saveAsButton, &QAction::triggered, this,
             [this] { emit saveAsRequested(selectedAttachmentId()); });
-    connect(m_removeButton, &QPushButton::clicked, this,
+    connect(m_removeButton, &QAction::triggered, this,
             [this] { emit removeRequested(selectedAttachmentId()); });
-    connect(m_versionsButton, &QPushButton::clicked, this,
+    connect(m_versionsButton, &QAction::triggered, this,
             [this] { emit versionsRequested(selectedAttachmentId()); });
     connect(m_table, &QTableWidget::doubleClicked, this,
             [this] { emit openRequested(selectedAttachmentId()); });
@@ -128,6 +166,19 @@ void DocumentAttachmentPanel::reload()
                              m_attachments.errorString());
     }
     fillTable();
+    // Folded when there is nothing in it (§2.3), and otherwise left as the
+    // reader had it — folding is theirs to decide once there is something
+    // to look at.
+    //
+    // Folded when empty and open when there is something, every time the
+    // page is re-read. A fold the reader chose lasts until they move to
+    // another page, which is where the count they folded away stops being
+    // the count in front of them.
+    //
+    // Not read back from the widget: QWidget::isVisible() is false for every
+    // child of a window that has not been shown yet, so asking it would have
+    // left the section folded on a page that has files.
+    setFolded(m_loaded.isEmpty());
     updateButtons();
 }
 
@@ -217,4 +268,17 @@ void DocumentAttachmentPanel::updateButtons()
             break;
         }
     }
+}
+
+void DocumentAttachmentPanel::setFolded(bool folded)
+{
+    m_folded = folded;
+    // §2.3: "▸ Attachments (2)" when folded, "▾" when open — and the count
+    // is on the heading either way, so a folded section still says whether
+    // there is anything in it.
+    m_body->setVisible(!folded);
+    m_heading->setChecked(folded);
+    m_heading->setText(tr("%1 Attachments (%2)")
+                           .arg(folded ? QStringLiteral("▸") : QStringLiteral("▾"))
+                           .arg(m_loaded.size()));
 }

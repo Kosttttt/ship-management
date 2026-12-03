@@ -47,4 +47,29 @@ public:
     // A module whose screen does not care about the vessel — and there will be
     // such modules — overrides nothing and notices no difference.
     virtual void setSelectedVessel(const QString& vesselId) { Q_UNUSED(vesselId) }
+
+    // Whether the shell shows the vessel selector while this module's screen
+    // is the one on display (documents-layout-spec.md §2.2).
+    //
+    // **Non-pure, and true by default**, for the same reason as
+    // setSelectedVessel() above: the two modules that exist must not have to
+    // be edited because a third one arrived. Certificates is per-vessel and
+    // says nothing; Documents returns false, because its spaces already say
+    // which vessel a page belongs to and a second, contradicting selector
+    // above them would be a question nobody asked.
+    virtual bool usesVesselSelector() const { return true; }
+
+    // A widget this module contributes to the top-right of the window's
+    // header, shown only while its screen is the current one
+    // (documents-layout-spec.md §2.2). Owned by `parent`, like
+    // createMainWidget()'s.
+    //
+    // **Non-pure, and nullptr by default.** Documents returns its search box,
+    // which belongs at the top of the window rather than inside the screen;
+    // Certificates returns nothing and is not changed (CLAUDE.md §7).
+    virtual QWidget* createHeaderWidget(QWidget* parent)
+    {
+        Q_UNUSED(parent)
+        return nullptr;
+    }
 };
