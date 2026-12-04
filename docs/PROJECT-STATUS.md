@@ -4759,6 +4759,198 @@ directories, 0 warnings, **78/78 suites and 990/990 cases** in each. `dist\`
 redeployed with the exe copied first and `windeployqt` after it. The app was
 not launched — the developer does the on-screen checks.
 
+### Documents — making the library usable without knowing where to click ✅
+
+`docs/documents-discoverability-spec.md`, in full. From the developer's first
+real use of step 3b's library: everything worked, and almost nothing could be
+**found**. Three documents were created in the wrong place, one menu item
+could not be found a second time, the attachments column had vanished, and a
+manual with sections said it had none.
+
+**The rule the round was built on (§2): every action is reachable from a
+visible button. Right-click stays, as a shortcut to the same actions — never
+the only way.** That is why almost nothing here is a new capability. The
+actions existed; what was missing was a way to see them.
+
+**The two bugs §1 records were proved before they were fixed**, which §8 asked
+for explicitly. Run against the code as it stood:
+
+```
+FAIL!  : aManualWithSectionsDoesNotSayItHasNone()
+         (a manual with a section said: This document has no pages yet.)
+FAIL!  : aFoldedAttachmentsPanelCanBeReopened()
+         'fold->isVisibleTo(&screen)' returned FALSE
+```
+
+**What caused "This document has no pages yet" on a manual that had pages.**
+Not the message, which was correct for what the screen thought it was
+showing. `DocumentDetailPresenter` had one path for a page and no path for a
+*document*, so selecting the manual itself fell into the page path with no
+page — and that path says the document is empty.
+
+Underneath it was something worse, and it is the reason the fix is in
+`DocumentLibraryTree::reload()` rather than only in the presenter.
+**Which document is open was being decided by a signal that the rebuild
+blocks.** Opening a document loads its pages, which rebuilds the tree; the
+rebuild selects a row itself with the tree's signals blocked, so
+`currentItemChanged` never fires for it; and on a first load there was no
+earlier selection to follow. The tree could therefore be *showing* a manual
+while `m_documentId` was still empty, and `currentDocument()` — which the
+presenter, the menus and the toolbar all ask — answered with nothing. Now
+`reload()` reads the restored selection and follows it, taking one extra pass
+at most: the second loads that document's pages, the same row comes back, and
+the two agree.
+
+**What caused the vanished attachments.**
+`m_attachments->setVisible(node.isPage())` — the whole column was hidden
+whenever anything but a page was selected, and a folded column has nothing
+left to click. §6's answer is that folding is a
+**state**: the column always leaves a labelled strip, and when attachments do
+not apply the strip says why rather than disappearing ("A File document is
+the file itself").
+
+**§3, the toolbar.** `[ New ▾ ] [ ⋯ ]` under the Library drop-down, always
+visible, in `DocumentLibraryToolbar` (196). Every New item names its target:
+"New folder in 'Office'", "New Manual in 'Office'…", "New section in 'Deck
+Manual'", "New subsection under '2.1 Mooring'". The target rules are a pure
+function in `DocumentLibraryTargets` (59) with no widgets in it, so the
+right-click menu follows exactly the same rules as the toolbar — one answer
+to "where will this land", not two. Where the library is read-only (the
+company library on a vessel) the write items are greyed with a tooltip
+saying so; Reset layout never is.
+
+Every button, every middle-column action and every right-click item goes
+through the same `DocumentLibraryTree` → `DocumentLibraryTreeMenus` →
+`DocumentLibraryActions` path. **Three ways in, one implementation** — a
+second copy of "create a folder" is how two routes drift apart.
+
+**§4, words and icons.** `DocumentWords` (86, in `domain/`) is the single
+source for what a child is called: a Manual's children are **sections** and a
+Collection's are **pages**, everywhere — menus, buttons, confirmations, error
+messages. It holds the plurals and the counts too ("1 section", "3 sections",
+spelled out, because `%n` renders "(s)" without a translation file). The text
+markers `[M]` `[C]` `[F]` are gone: `DocumentKindIcons` (125) gives a folder
+`SP_DirIcon`, a File document `SP_FileIcon`, and draws the manual and the
+collection with `QPainter` — no new image dependency — with a tooltip saying
+the kind and the revision ("Manual · Rev 4").
+
+**§5, the middle column.** `DocumentOverviewView` (260) replaces a one-line
+label. A folder shows its path, what is in it with kind and revision, and
+**New folder here** / **New document here ▾**. A document shows its kind,
+revision and date and its **table of contents**, clickable, with **New
+section** / **New page** and, for a Manual, **Publish revision…** and
+**Revisions…**. An empty document says so in its own words ("This manual has
+no sections yet.") with the next step beside the message. An empty library
+says "This library is empty." with the two buttons that fix it.
+
+**§6, the side panels.** `DocumentColumnLayout` (89) owns the three columns.
+`setCollapsible(false)` on each, so a drag cannot delete a column, plus an
+explicit fold when one is dragged shut. Worth recording **why that test
+failed on the first attempt**: a column cannot be dragged to zero, because
+the handle stops at the column's own minimum — a drop-down and a toolbar
+wide, far more than the 24 pixels the first version looked for. So "dragged
+shut" is read as "sitting on its own floor", which is safe because the only
+thing that calls it is a handle being dragged; a window being resized never
+reaches it. Both strips carry their label and the attachments strip always
+carries the count. An **Attachments (2)** toggle sits above the page as well,
+and the two controls move together. **⋯ → Reset layout** restores the default
+widths, unfolds both and forgets the remembered fold.
+
+**§7, the status bar.** `BackupStatusLine` (59) replaces four lines in
+`main()` that could not be tested. The line now gives the reason — "no backup
+folder has been chosen", "the backup folder D:\… is not available", or the
+first line of whatever went wrong — and carries a link; `StartupNoticeBar`
+(39) renders it as rich text and `MainWindow::showDatabaseBackupSettings()`
+switches to Settings and scrolls the Database backup section into view. A
+successful backup still says where, with no link; today's backup still says
+nothing at all, because a line every morning about something that worked is a
+line people stop reading.
+
+**§7's other half: the backup before a database update**, promised after
+3b's table rebuild. `PreMigrationBackup` (131) writes
+`ship-management.before-migration-<NNN>-<yyyy-MM-dd_HHmmss>.db` through the
+existing `DatabaseBackup` — `VACUUM INTO` plus `PRAGMA integrity_check`, the
+same checked write the daily backup uses, never a file copy — and keeps the
+newest five, deleting only names it recognises as its own.
+`MigrationRunner::setBackupFolder()` makes it run before the first pending
+migration, and **if the copy cannot be made the migration does not start**:
+the runner fails with a message saying the data has not been changed. A
+brand-new database gets no copy, and neither does a start with nothing to
+apply.
+
+That last rule is the one worth defending. A migration that fails halfway
+through a table rebuild is the single failure this program cannot talk its
+way out of, so a copy that fails is not a warning to log past.
+
+**Files and the §9 limit.** Eleven new files, all small; the ones that grew
+were cut rather than allowed to run on:
+
+- `DocumentPageView.cpp` 277 → **278**, having given the draft bar to
+  `DocumentDraftBar` (55) and gained the attachments toggle.
+- `DocumentDetailView.cpp` **84**, now a three-way stack (page, file,
+  overview) with the folder label gone to `DocumentOverviewView`.
+- `DocumentDetailPresenter.cpp` 134 → **234** — the document path, the
+  contents lists and the attachment reasons are all new work.
+- `DocumentLibraryTree.cpp` reached **320** with §3's actions in it, which is
+  twenty lines over the guideline, so it was split along the seam §9 itself
+  names: `DocumentLibraryTreeActions` (81) now holds the ten actions and the
+  `carryOut()` they all end with, and the tree is back to **266** — it keeps
+  the selection, the reload and what is on screen, and hands its two signals
+  on so nothing outside has to know where the actions live. The toolbar, the
+  middle column and the right-click menu all connect to that one class.
+- `DocumentLibraryPanel.cpp` **136**, `DocumentLibraryTreeMenus.cpp`
+  **229**, `DocumentLibraryTreeBuilder.cpp` **260**,
+  `DocumentAttachmentPanel.cpp` **278**, `DocumentsWidget.cpp` **287**,
+  `MigrationRunner.cpp` **299** — all inside it.
+- `MainWindow.cpp` 321 → **332** is the one file this round left over the
+  guideline, and it is reported rather than hidden. It grew by eleven lines;
+  extracting `StartupNoticeBar` is what kept the growth to eleven, and
+  splitting the shell window is a round of its own. For context it is well
+  inside the spread of what was already there — `VesselRepository.cpp` is
+  430, `CertificateListWidget.cpp` 416 — but that is a reason to say so, not
+  a reason to ignore it.
+
+**Tests.** Three new suites, 31 cases: `tst_DocumentDiscoverability` (13,
+§3–§6 at the widget level), `tst_PreMigrationBackup` (9) and
+`tst_StartupNotice` (9). Everything they touch is a `QTemporaryDir` — their
+own database file, their own migrations folder, their own backup folder and
+`DocumentWidgetState`/`BackupSettings` settings overrides — so no test can
+reach the real data folder or the real settings (CLAUDE.md §10.1).
+
+Two of those cases are the §1 bugs quoted above. **Three more production
+faults were found by tests that failed first**, which is the argument for
+writing them that way:
+
+1. **`DocumentLibraryTree::select()` used freed memory.** It selected the row
+   and then scrolled to it — but selecting a document opens it, which rebuilds
+   the tree and deletes that very item, so the scroll read the item after it
+   was gone. It crashed the suite in a backtrace through
+   `QTreeWidget::scrollToItem`. §5's clickable table of contents is a caller,
+   so this would have crashed the app the first time the developer clicked a
+   section there. Scrolling now happens first, and `setCurrentItem` scrolls
+   to what it selects anyway.
+2. **The splitter floor**, described under §6 above: a column cannot be
+   dragged to zero, so looking for 24 pixels meant the fold never fired.
+3. **The first version of the `reload()` fix went too far** and followed the
+   restored selection even when a caller had just said which document to
+   open, which broke `selectPage()` — a search result in another document.
+   `tst_DocumentLibraryScreen`, an existing suite, caught it. The follow now
+   applies only when nothing is open yet, which is the case it was written
+   for.
+
+Two more were test-only faults worth remembering, because both have bitten
+this project before. **A widget added to another widget's layout becomes its
+child and is deleted by it**, so a stack-allocated view in a layout is
+deleted twice — and `DocumentColumnLayout` parents itself to its splitter,
+which is the same trap one level up. And **every `QTreeWidgetItem*` taken
+before a reload is dangling afterwards**: opening a document rebuilds the
+tree, so the test reads the row again instead of reusing the pointer.
+
+**Verification.** Clean Debug and Release rebuilds from empty build
+directories, 0 warnings, **81/81 suites and 1021/1021 cases** in each.
+`dist\` redeployed with the exe copied first and `windeployqt` after it. The
+app was not launched — the developer does the on-screen checks.
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -5498,12 +5690,17 @@ were all updated to match.
 1, 2, 3 and 3b are in: the library of folders and documents, the page tree,
 the editor, draft → publish, history, comparison, restore, attachments,
 search, File documents and the standard vessel folder structure. The window
-and the Documents screen have been rearranged since step 1, and the
-file-only-change bug the developer found on screen is fixed. Steps 2, 3 and 3b,
-and both halves of the layout round, are waiting on the developer's on-screen
-checks — and step 3b has two storage decisions in its entry above for the
-developer to confirm or overrule, the standard folder structure's table and
-its seeded default being the one most likely to want changing.
+and the Documents screen have been rearranged since step 1, the
+file-only-change bug is fixed, and the discoverability round above has turned
+the library's actions into visible buttons, replaced `[M]`/`[C]`/`[F]` with
+icons, given a Manual's children their own word, filled the middle column,
+made the side panels impossible to lose, and put a checked copy of the
+database in front of every migration. Steps 2, 3 and 3b, both halves of the
+layout round and all of the discoverability round are waiting on the
+developer's on-screen checks — and step 3b has two storage decisions in its
+entry above for the developer to confirm or overrule, the standard folder
+structure's table and its seeded default being the one most likely to want
+changing.
 
 Per `docs/document-management-spec.md` §3 the step is a link from one page to
 another, and a template to start a page from. No spec for it yet — bring it
@@ -5542,9 +5739,13 @@ on.
 Carried over, unchanged by this round and listed with reasons in
 `docs/roadmap-and-pending.md`: the audit trail viewer; ship-to-shore sync
 and role-based access control (deliberately last); and making the sidebar
-badge share `CertificateListRows`. The module's largest production file is
-still `DocumentAttachmentRepository.cpp` at 310; everything step 3b added is
-split and inside the guideline.
+badge share `CertificateListRows`. One file is over the ~300-line guideline
+and says so in the entry above: `MainWindow.cpp` at 332 — splitting the shell
+window is a round of its own. The other candidate was
+`DocumentLibraryTree.cpp`, which this round took to 320 and then split back
+to 266. The module's largest production files are still
+`DocumentHistoryDialog.cpp` (311) and `DocumentAttachmentRepository.cpp`
+(310), neither touched this round.
 
 Two of step 3's decisions are the developer's to confirm or overrule, written
 out in its entry above: the FTS5 index table has no audit or sync columns

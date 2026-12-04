@@ -42,6 +42,13 @@ public:
     // Re-reads the stored row into the form, and the fleet's folders with it.
     void reload();
 
+    // Brings the **Database backup** section to the reader's attention
+    // (documents-discoverability-spec.md §7): the startup line about a backup
+    // that did not run is a link, and this is where it lands. Scrolls the
+    // section into view and gives it the focus, so there is no hunting down
+    // a long page for the thing the message was about.
+    void showDatabaseBackup();
+
 private:
     void save();
 

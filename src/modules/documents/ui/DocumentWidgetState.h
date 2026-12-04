@@ -39,6 +39,12 @@ void remember(QSplitter* splitter, const QString& key);
 // only decides where it starts.
 void rememberSize(QWidget* dialog, const QString& key, double fallbackShare = 0.7);
 
+// Forgets a remembered splitter position, so the next screen starts from
+// whatever the code sets (documents-discoverability-spec.md §6: "Reset
+// layout restores the default widths"). The caller then applies those
+// defaults, because what they are is the screen's business, not this file's.
+void forgetSplitter(const QString& key);
+
 // Whether a foldable panel was left folded (document-library-spec.md §5:
 // "the fold state and widths are remembered").
 //

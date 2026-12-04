@@ -1,6 +1,8 @@
 #pragma once
 
+#include "modules/documents/ui/DocumentLibraryTargets.h"
 #include "modules/documents/ui/DocumentLibraryTreeBuilder.h"
+#include "modules/documents/ui/DocumentLibraryTreeMenus.h"
 
 #include <QHash>
 #include <QString>
@@ -13,7 +15,7 @@ class DocumentFilePublisher;
 class DocumentFolderMoves;
 class DocumentFolderRemovals;
 class DocumentFolderRepository;
-class DocumentLibraryTreeMenus;
+class DocumentLibraryTreeActions;
 class DocumentPageMoves;
 class DocumentPageRemovals;
 class DocumentPageRepository;
@@ -82,10 +84,15 @@ public:
     // be, so a result in another document is reachable (§5).
     void selectPage(const QString& documentId, const QString& pageId);
 
-    // How many folders and documents are directly inside one folder, for
-    // the middle column.s "what.s in it" (§5). Counted from what is already
-    // loaded, so it costs no query.
-    void countInside(const QString& folderId, int* folders, int* documents) const;
+    // Selects a folder, a document or a section by id, which is what
+    // double-clicking a row of the middle column's contents list means
+    // (documents-discoverability-spec.md §5). Does nothing when the id is
+    // not in the tree, which is the honest answer after a delete.
+    //
+    // `isFolder` is what the row said it was; it is not needed to find the
+    // row, because every id here is a UUID, and it is kept so the caller
+    // reads as saying what it double-clicked.
+    void select(const QString& id, bool isFolder);
 
     // The breadcrumb for what is selected (§5).
     QStringList trail() const;
@@ -95,11 +102,39 @@ public:
     // there.
     QStringList trailFor(const DocumentLibraryNode& node) const;
 
-    // Publish revision… and New page, which the toolbar above the page offers
-    // (documents-layout-spec.md §2.3) but which are still the tree's to carry
-    // out — they cover the whole document.
-    void publishRevision();
-    void newPage();
+    // **Everything §3's New ▾ and ⋯ buttons do, and what the right-click
+    // menu does** — in a class of its own
+    // (documents-discoverability-spec.md §2, CLAUDE.md §9). The buttons and
+    // the middle column connect straight to it, so there is one
+    // implementation of each action and three ways to reach it.
+    DocumentLibraryTreeActions* actions() const;
+
+    // Everything the menus and the actions need to know about what is
+    // selected, gathered in one place so none of them can be given a
+    // different answer.
+    DocumentLibraryTreeMenus::Context contextForSelection() const;
+
+    // Where each New item would create, and what it should therefore say
+    // (§3). Read by the toolbar after every selection change.
+    DocumentLibraryTargets targets() const
+    {
+        return DocumentLibraryTargets::forSelection(selectedNode(), m_contents, m_pageTitles);
+    }
+
+    // Answered once per reload and kept, because the toolbar asks on every
+    // selection change and these are database questions.
+    bool libraryEditable() const { return m_editable; }
+    bool isOfficeInstallation() const { return m_isOffice; }
+    bool isCompanyLibrary() const { return m_vesselId.isEmpty(); }
+
+    // What the middle column shows for a folder and for a document (§5).
+    // Both read from what is already loaded, so neither costs a query.
+    const DocumentLibraryTreeBuilder::Contents& contents() const { return m_contents; }
+    int documentRevision(const QString& documentId) const
+    {
+        return m_documentRevisions.value(documentId, 0);
+    }
+    QString pageTitle(const QString& pageId) const { return m_pageTitles.value(pageId); }
 
 signals:
     void nodeSelected(const DocumentLibraryNode& node);
@@ -116,11 +151,13 @@ signals:
 private:
     void showContextMenu(const QPoint& where);
 
-    // Everything the menus need to know about what is selected, gathered in
-    // one place so the two menus cannot be given different answers.
+    // Which menu applies to what was clicked.
     DocumentLibraryTreeMenus* menus() const;
-    bool                      libraryIsEditable();
-    bool                      isOffice();
+
+    // Asked of the repository, once per reload, and kept in m_editable /
+    // m_isOffice.
+    bool libraryIsEditable();
+    bool isOffice();
 
     DocumentFolderRepository& m_folders;
     DocumentSpaceRepository&  m_documents;
@@ -131,6 +168,9 @@ private:
 
     // Which menu applies and what its items do.
     std::unique_ptr<DocumentLibraryTreeMenus> m_menus;
+
+    // What those items, §3's buttons and the middle column all do.
+    std::unique_ptr<DocumentLibraryTreeActions> m_actions;
 
     QTreeWidget* m_tree = nullptr;
 
@@ -145,5 +185,11 @@ private:
     // it, so this follows the selection rather than a second click.
     QString m_documentId;
 
-    QHash<QString, QString> m_pageTitles; // page id → the title shown
+    QHash<QString, QString> m_pageTitles;       // page id → the title shown
+    QHash<QString, int>     m_documentRevisions; // document id → Rev N, 0 = none
+
+    // The two permission answers, refreshed with the tree rather than asked
+    // again for every repaint of the toolbar (§4 of the library spec).
+    bool m_editable = false;
+    bool m_isOffice = false;
 };

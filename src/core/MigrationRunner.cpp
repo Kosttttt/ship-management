@@ -1,8 +1,10 @@
 #include "core/MigrationRunner.h"
 
 #include "core/MigrationApplier.h"
+#include "core/PreMigrationBackup.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
@@ -39,6 +41,7 @@ bool MigrationRunner::run()
 {
     m_errorString.clear();
     m_applied.clear();
+    m_backupWritten.clear();
 
     if (!m_database.isOpen()) {
         m_errorString = QStringLiteral("The database is not open, so migrations cannot run.");
@@ -59,6 +62,13 @@ bool MigrationRunner::run()
         return false;
     }
 
+    // §7: one copy for the whole run, before the first migration touches
+    // anything — not one per migration. The number on it is the first
+    // outstanding one, so the file says what the database was like before
+    // that number ran.
+    const int alreadyApplied = recorded.size();
+    bool      backedUp       = false;
+
     for (const MigrationFile& file : files) {
         QString sql;
         if (!readMigrationFile(file, &sql)) {
@@ -67,6 +77,13 @@ bool MigrationRunner::run()
 
         const QString checksum = checksumOf(sql);
         const auto    existing = recorded.constFind(file.version);
+
+        if (existing == recorded.constEnd() && !backedUp) {
+            if (!backUpBeforeMigrating(file.version, alreadyApplied)) {
+                return false; // nothing has been applied, and nothing will be
+            }
+            backedUp = true;
+        }
 
         if (existing != recorded.constEnd()) {
             if (*existing != checksum) {
@@ -91,6 +108,51 @@ bool MigrationRunner::run()
         m_applied.append(file.fileName);
     }
 
+    return true;
+}
+
+void MigrationRunner::setBackupFolder(const QString& folder)
+{
+    m_backupFolder = folder;
+}
+
+QString MigrationRunner::backupWrittenInLastRun() const
+{
+    return m_backupWritten;
+}
+
+bool MigrationRunner::backUpBeforeMigrating(int firstPendingVersion, int alreadyApplied)
+{
+    if (m_backupFolder.isEmpty()) {
+        return true; // no folder configured, so §7 does not apply
+    }
+
+    // §7: "A brand-new empty database needs no copy." Nothing recorded in
+    // schema_version means this database has never had a migration applied,
+    // so there is nothing in it anybody could want back.
+    if (alreadyApplied == 0) {
+        return true;
+    }
+
+    QString error;
+    if (!PreMigrationBackup::write(m_database, m_backupFolder, firstPendingVersion,
+                                   QDateTime::currentDateTimeUtc(), &m_backupWritten, &error)) {
+        // §7: "If that copy fails, **don't migrate** — stop with a clear
+        // message (the program can't safely continue)." A schema change that
+        // fails halfway through a table rebuild is the one failure this
+        // program cannot talk its way out of.
+        m_errorString =
+            QStringLiteral(
+                "The database could not be backed up before updating it, so the update was "
+                "not started.\n\n%1\n\nYour data has not been changed. Make the backup folder "
+                "available and start the program again.")
+                .arg(error);
+        qCritical() << "Pre-migration backup failed, so migrations were not applied:" << error;
+        return false;
+    }
+
+    qInfo() << "Database copied before migration" << firstPendingVersion << "to"
+            << m_backupWritten;
     return true;
 }
 

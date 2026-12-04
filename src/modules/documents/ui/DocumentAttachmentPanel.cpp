@@ -108,12 +108,11 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
     // clicked, not toggled: setFolded() sets the check state itself whenever
     // the list is re-read, and toggled would make that look like a choice the
     // reader had made and write it down.
-    connect(m_heading, &QToolButton::clicked, this, [this](bool folded) {
-        setFolded(folded);
-        // document-library-spec.md §5: the fold state is remembered. Written
-        // only when the reader decides it, never when the list redraws.
-        DocumentWidgetState::setFoldedState(foldKey(), folded);
-    });
+    //
+    // document-library-spec.md §5: the fold state is remembered. Written only
+    // when the reader decides it, never when the list redraws.
+    connect(m_heading, &QToolButton::clicked, this,
+            [this](bool folded) { setFoldedByUser(folded); });
 
     connect(m_table, &QTableWidget::itemSelectionChanged, this,
             &DocumentAttachmentPanel::updateButtons);
@@ -137,9 +136,34 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
 
 void DocumentAttachmentPanel::showFor(const QString& pageId, bool editable)
 {
-    m_pageId   = pageId;
-    m_editable = editable;
+    m_pageId            = pageId;
+    m_editable          = editable;
+    m_unavailableReason.clear();
     reload();
+}
+
+void DocumentAttachmentPanel::showUnavailable(const QString& reason)
+{
+    // §6: the column becomes a strip that says why, instead of disappearing.
+    // A reader who folded it on a File document used to be left with nothing
+    // on screen to fold back (§1).
+    m_pageId.clear();
+    m_editable          = false;
+    m_unavailableReason = reason;
+    m_loaded.clear();
+    fillTable();
+    setFolded(true);
+    updateButtons();
+}
+
+void DocumentAttachmentPanel::setFoldedByUser(bool folded)
+{
+    // The toggle above the page and the strip's own button both come here,
+    // so a fold made from either is written down the same way (§6).
+    if (m_unavailableReason.isEmpty()) {
+        DocumentWidgetState::setFoldedState(foldKey(), folded);
+    }
+    setFolded(folded);
 }
 
 void DocumentAttachmentPanel::reload()
@@ -225,17 +249,30 @@ QString DocumentAttachmentPanel::foldKey()
 void DocumentAttachmentPanel::setFolded(bool folded)
 {
     m_folded = folded;
-    // §2.3: "▸ Attachments (2)" when folded, "▾" when open — and the count
-    // is on the heading either way, so a folded section still says whether
-    // there is anything in it.
     m_body->setVisible(!folded);
     m_heading->setChecked(folded);
-    m_heading->setText(tr("%1 Attachments (%2)")
-                           .arg(folded ? QStringLiteral("▸") : QStringLiteral("▾"))
-                           .arg(m_loaded.size()));
+
+    if (m_unavailableReason.isEmpty()) {
+        // §2.3 and §6: "◂ Attachments (2)" when folded, "▾ Attachments (2)"
+        // when open — the count is on the heading either way, so files are
+        // never invisible even when the list is.
+        m_heading->setText(tr("%1 Attachments (%2)")
+                               .arg(folded ? QStringLiteral("◂") : QStringLiteral("▾"))
+                               .arg(m_loaded.size()));
+        m_heading->setEnabled(true);
+        m_heading->setToolTip(folded ? tr("Show the attachments") : tr("Hide the attachments"));
+    } else {
+        // §6: a File document or a folder. The strip stays on screen and
+        // says why there is nothing in it, rather than the column vanishing.
+        m_heading->setText(tr("◂ Attachments"));
+        m_heading->setEnabled(false);
+        m_heading->setToolTip(m_unavailableReason);
+    }
 
     // document-library-spec.md §5: this is a column of its own now, so a
     // folded list is a narrow column rather than a wide empty one, and the
     // splitter hands the room to the page.
     setMaximumWidth(folded ? m_heading->sizeHint().width() + 8 : QWIDGETSIZE_MAX);
+
+    emit foldChanged(folded);
 }

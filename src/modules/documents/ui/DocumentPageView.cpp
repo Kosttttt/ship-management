@@ -1,10 +1,10 @@
 #include "modules/documents/ui/DocumentPageView.h"
 
+#include "modules/documents/ui/DocumentDraftBar.h"
 #include "modules/documents/ui/DocumentPageEditor.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 
 #include <QFont>
-#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -69,6 +69,14 @@ DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
     m_revisionsButton = new QPushButton(tr("Re&visions…"), this);
     m_revisionsButton->setObjectName(QStringLiteral("recordOfRevisionsButton"));
 
+    // documents-discoverability-spec.md §6: "Above the page, an
+    // Attachments (2) toggle button as well." A second way to the right-hand
+    // column, beside the strip on its own edge — §1 is a reader who folded
+    // that column away and found no way back to it.
+    m_attachmentsButton = new QPushButton(tr("Attachments"), this);
+    m_attachmentsButton->setObjectName(QStringLiteral("toggleAttachmentsButton"));
+    m_attachmentsButton->setCheckable(true);
+
     // §2.3: a toolbar row above the page, with the revision line on the left
     // and the actions on the right.
     auto* headerRow = new QHBoxLayout;
@@ -79,28 +87,10 @@ DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
     headerRow->addWidget(m_publishButton);
     headerRow->addWidget(m_publishRevisionButton);
     headerRow->addWidget(m_revisionsButton);
+    headerRow->addWidget(m_attachmentsButton);
 
-    // The unpublished-changes bar (§5). A frame so it reads as a strip across
-    // the page rather than as more text.
-    m_draftBar = new QFrame(this);
-    m_draftBar->setObjectName(QStringLiteral("unpublishedChangesBar"));
-    m_draftBar->setFrameShape(QFrame::StyledPanel);
-
-    m_draftBarLabel  = new QLabel(tr("This page has unpublished changes."), m_draftBar);
-    m_continueButton = new QPushButton(tr("&Continue editing"), m_draftBar);
-    m_continueButton->setObjectName(QStringLiteral("continueEditingButton"));
-    // §4.1: "what have I changed?", in the bar that says there is something
-    // to change — which is the moment the question gets asked.
-    m_compareButton = new QPushButton(tr("Compare with p&ublished"), m_draftBar);
-    m_compareButton->setObjectName(QStringLiteral("compareWithPublishedButton"));
-    m_discardButton = new QPushButton(tr("&Discard draft"), m_draftBar);
-    m_discardButton->setObjectName(QStringLiteral("discardDraftButton"));
-
-    auto* barLayout = new QHBoxLayout(m_draftBar);
-    barLayout->addWidget(m_draftBarLabel, 1);
-    barLayout->addWidget(m_compareButton);
-    barLayout->addWidget(m_continueButton);
-    barLayout->addWidget(m_discardButton);
+    // The unpublished-changes bar (§5), a strip of its own.
+    m_draftBar = new DocumentDraftBar(this);
 
     // Reading: a read-only editor rather than a label, so pictures, tables
     // and lists render exactly as they will when editing.
@@ -128,10 +118,11 @@ DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
 
     connect(m_editButton, &QPushButton::clicked, this, &DocumentPageView::startEditing);
     connect(m_historyButton, &QPushButton::clicked, this, &DocumentPageView::historyRequested);
-    connect(m_compareButton, &QPushButton::clicked, this,
+    connect(m_draftBar, &DocumentDraftBar::compareWithPublishedRequested, this,
             &DocumentPageView::compareWithPublishedRequested);
-    connect(m_continueButton, &QPushButton::clicked, this, &DocumentPageView::startEditing);
-    connect(m_discardButton, &QPushButton::clicked, this,
+    connect(m_draftBar, &DocumentDraftBar::continueEditingRequested, this,
+            &DocumentPageView::startEditing);
+    connect(m_draftBar, &DocumentDraftBar::discardDraftRequested, this,
             &DocumentPageView::draftDiscardRequested);
     connect(m_publishButton, &QPushButton::clicked, this, &DocumentPageView::publishRequested);
     connect(m_publishRevisionButton, &QPushButton::clicked, this,
@@ -143,7 +134,13 @@ DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
     connect(m_editorPage, &DocumentPageEditor::cancelled, this,
             &DocumentPageView::cancelEditing);
 
-    showNothing(tr("Choose a space and a page on the left."));
+    // clicked, not toggled: setAttachmentsState() sets the check mark itself
+    // whenever the column reports its own fold, and toggled would read that
+    // back as a press.
+    connect(m_attachmentsButton, &QPushButton::clicked, this,
+            [this](bool shown) { emit attachmentsToggleRequested(shown); });
+
+    showNothing(tr("Choose a document on the left."));
 }
 
 void DocumentPageView::showNothing(const QString& message)
@@ -159,6 +156,7 @@ void DocumentPageView::showNothing(const QString& message)
     m_publishRevisionButton->setVisible(false);
     m_revisionsButton->setVisible(false);
     m_draftBar->setVisible(false);
+    m_attachmentsButton->setVisible(false);
     m_reader->clear();
     m_stack->setCurrentIndex(kReadingPage);
 }
@@ -177,7 +175,10 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
     m_editButton->setEnabled(editable);
     m_editButton->setToolTip(
         editable ? QString()
-                 : tr("This space is managed at the office and is read-only here."));
+                 : tr("This library is managed at the office and is read-only here."));
+
+    // §6: the toggle shows for a page, with the count the column reports.
+    m_attachmentsButton->setVisible(true);
 
     // History needs something published to show, and nothing else: reading it
     // is allowed wherever the page is (§2).
@@ -205,24 +206,13 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
 
     m_stack->setCurrentIndex(kReadingPage);
 
-    // The files on the page, with Add/Upload/Remove greyed where the space
-    // is read-only (§1.5).
-
     updateBar();
 }
 
 void DocumentPageView::updateBar()
 {
-    // The bar is about an unpublished change to something already published.
-    // On a page that has never been published there is nothing to compare it
-    // against — the revision line already says "Draft — not published".
-    const bool show = m_state.hasPublished && m_state.unpublishedChanges
-                      && m_stack->currentIndex() == kReadingPage;
-    m_draftBar->setVisible(show);
-    m_continueButton->setEnabled(m_editable);
-    m_discardButton->setEnabled(m_editable);
-    // Comparing is reading, so it is offered even where editing is not.
-    m_compareButton->setEnabled(true);
+    m_draftBar->showFor(m_state, m_space, m_editable,
+                        m_stack->currentIndex() == kReadingPage);
 }
 
 void DocumentPageView::startEditing()
@@ -274,4 +264,15 @@ QString DocumentPageView::draftTitle() const
 QString DocumentPageView::draftContent() const
 {
     return m_editorPage->content();
+}
+
+void DocumentPageView::setAttachmentsState(bool shown, int count)
+{
+    // §6: "an Attachments (2) toggle button" — the count on the button as
+    // well as on the strip, so a reader with the column folded still knows
+    // there are files.
+    m_attachmentsButton->setChecked(shown);
+    m_attachmentsButton->setText(tr("Attachments (%1)").arg(count));
+    m_attachmentsButton->setToolTip(shown ? tr("Hide the attachments")
+                                          : tr("Show the attachments"));
 }

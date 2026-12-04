@@ -56,9 +56,12 @@ public:
     };
 
     // Clears the tree and fills it. `pageTitles` is filled in as the pages
-    // are drawn, so the panel can name a page without reading it again.
+    // are drawn, so the panel can name a page without reading it again, and
+    // `documentRevisions` the same way for "Rev 4" — asked once here and
+    // read by the icon tooltips and by the middle column
+    // (documents-discoverability-spec.md §4, §5).
     void fill(QTreeWidget* tree, const Contents& contents,
-              QHash<QString, QString>* pageTitles);
+              QHash<QString, QString>* pageTitles, QHash<QString, int>* documentRevisions);
 
     // What is in one item, and how to put it there.
     static DocumentLibraryNode nodeOf(const QTreeWidgetItem* item);
@@ -68,6 +71,15 @@ public:
     // Every item of the tree, for finding one by id.
     static QList<QTreeWidgetItem*> allItems(QTreeWidget* tree);
 
+    // Selects whatever was selected before the rebuild, if it is still
+    // there, and the first row otherwise.
+    //
+    // Searched rather than remembered during the build, because what was
+    // selected may have been a page of a document that is no longer the open
+    // one. Here rather than in the panel because finding an item by node is
+    // this class's own encoding (CLAUDE.md §9).
+    static void restoreSelection(QTreeWidget* tree, const DocumentLibraryNode& previous);
+
     QString errorString() const;
 
 private:
@@ -75,7 +87,8 @@ private:
                     QHash<QString, QTreeWidgetItem*>* items);
     void addDocuments(QTreeWidget* tree, const Contents& contents,
                       const QHash<QString, QTreeWidgetItem*>& folderItems,
-                      QHash<QString, QString>*                pageTitles);
+                      QHash<QString, QString>*                pageTitles,
+                      QHash<QString, int>*                    documentRevisions);
     void addPages(QTreeWidgetItem* documentItem, const Contents& contents,
                   QHash<QString, QString>* pageTitles);
 

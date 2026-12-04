@@ -6,6 +6,7 @@
 #include "app/IModule.h"
 #include "app/ModuleRegistry.h"
 #include "app/SettingsPage.h"
+#include "app/StartupNoticeBar.h"
 #include "core/AppSettingRepository.h"
 #include "app/VesselDetailPage.h"
 #include "app/VesselListWidget.h"
@@ -77,15 +78,23 @@ MainWindow::MainWindow(const InstallationContext& installation,
     statusBar()->showMessage(m_statusBase);
 }
 
-void MainWindow::showStartupNotice(const QString& text)
+void MainWindow::showStartupNotice(const QString& text, const QString& linkText)
 {
-    if (text.isEmpty()) {
+    if (m_startupNotice == nullptr) {
+        m_startupNotice = new StartupNoticeBar(statusBar(), m_statusBase);
+        connect(m_startupNotice, &StartupNoticeBar::linkPressed, this,
+                &MainWindow::showDatabaseBackupSettings);
+    }
+    m_startupNotice->show(text, linkText);
+}
+
+void MainWindow::showDatabaseBackupSettings()
+{
+    if (m_settingsIndex < 0 || m_settingsPage == nullptr) {
         return;
     }
-    // Added to the node line rather than replacing it: a timed message would
-    // leave the status bar blank afterwards, and the node id is worth keeping
-    // on screen (first-run-wizard-spec §9).
-    statusBar()->showMessage(m_statusBase + QStringLiteral("   |   ") + text);
+    m_sections->setCurrentIndex(m_settingsIndex);
+    m_settingsPage->showDatabaseBackup();
 }
 
 void MainWindow::buildHeaderAndPages(const InstallationContext& installation,
@@ -146,8 +155,10 @@ void MainWindow::buildHeaderAndPages(const InstallationContext& installation,
     // both installation modes — role-based access is layered on at the end of
     // the project, not designed around now (CLAUDE.md §11).
     m_sections->addItem(tr("Settings"));
-    m_pages->addWidget(
-        new SettingsPage(appSettings, vessels, connection, installation, dataFolder, this));
+    m_settingsIndex = m_sections->count() - 1;
+    m_settingsPage =
+        new SettingsPage(appSettings, vessels, connection, installation, dataFolder, this);
+    m_pages->addWidget(m_settingsPage);
 
     connect(m_sections, &QComboBox::currentIndexChanged, this, &MainWindow::sectionChanged);
     m_sections->setCurrentIndex(0);

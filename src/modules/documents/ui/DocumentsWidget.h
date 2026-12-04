@@ -16,6 +16,7 @@ class DocumentAttachmentRemovals;
 class DocumentAttachmentRepository;
 class DocumentAttachmentSets;
 class DocumentAttachmentVersions;
+class DocumentColumnLayout;
 class DocumentDetailPresenter;
 class DocumentDetailView;
 class DocumentFileActions;
@@ -31,6 +32,7 @@ class DocumentLibraryPanel;
 class DocumentLibraryScope;
 class DocumentLibrarySelector;
 class DocumentLibraryTree;
+class DocumentOverviewView;
 class DocumentPageActions;
 class DocumentPageMoves;
 class DocumentPageStatus;
@@ -140,4 +142,8 @@ private:
     DocumentLibraryPanel*    m_libraryPanel = nullptr;
     DocumentDetailView*      m_detail       = nullptr;
     DocumentAttachmentPanel* m_attachmentPanel = nullptr;
+
+    // §6: where the three columns are, and how a folded one comes back.
+    // Owned by the splitter, like every other widget here.
+    DocumentColumnLayout* m_columns = nullptr;
 };

@@ -3,7 +3,9 @@
 #include "modules/documents/domain/DocumentPage.h"
 #include "modules/documents/domain/DocumentSpace.h"
 #include "modules/documents/ui/DocumentLibraryNode.h"
+#include "modules/documents/ui/DocumentOverviewView.h"
 
+#include <QList>
 #include <QString>
 
 class DocumentAttachmentPanel;
@@ -12,12 +14,14 @@ class DocumentFilePublisher;
 class DocumentLibraryTree;
 class DocumentPageRepository;
 class DocumentPageStatus;
+class DocumentRevisionStore;
 class DocumentSpaceRepository;
 class QWidget;
 
 // **What the middle and right columns show for whatever is selected in the
-// tree** (document-library-spec.md §5): a page with its attachments, a File
-// document, or a folder.
+// tree** (document-library-spec.md §5, documents-discoverability-spec.md §5,
+// §6): a page with its attachments, a File document, a folder's contents, a
+// document's table of contents, or an empty library.
 //
 // Split from DocumentsWidget for size (CLAUDE.md §9), along the seam §5
 // itself draws: the screen owns the columns and what each button *does*, and
@@ -33,7 +37,8 @@ class DocumentDetailPresenter
 public:
     DocumentDetailPresenter(DocumentSpaceRepository& spaces, DocumentPageRepository& pages,
                             DocumentPageStatus& status, DocumentFilePublisher& filePublisher,
-                            DocumentLibraryTree* tree, DocumentDetailView* detail,
+                            DocumentRevisionStore& revisions, DocumentLibraryTree* tree,
+                            DocumentDetailView*      detail,
                             DocumentAttachmentPanel* attachments, QWidget* dialogParent);
 
     // Something else is selected in the tree. Records what, then redraws.
@@ -54,15 +59,27 @@ public:
     bool currentState(DocumentPageState* state);
 
 private:
-    // The three things the middle column can be, one function each.
+    // What the middle column can be, one function each.
     void showFolder(const DocumentLibraryNode& node);
+    void showDocument();
     void showFile();
     void showPage();
+
+    // §6: the right column is a page's attachments. For anything else it
+    // becomes a strip saying why, rather than disappearing — which is what
+    // left the developer with no way to bring it back (§1).
+    void updateAttachments(const DocumentLibraryNode& node);
+
+    // The folder's contents and the document's table of contents, built from
+    // what the tree has already loaded, so neither costs a query (§5).
+    QList<DocumentOverviewEntry> entriesInFolder(const QString& folderId) const;
+    QList<DocumentOverviewEntry> sectionsOf(const QString& documentId) const;
 
     DocumentSpaceRepository& m_spaces;
     DocumentPageRepository&  m_pages;
     DocumentPageStatus&      m_status;
     DocumentFilePublisher&   m_filePublisher;
+    DocumentRevisionStore&   m_revisions;
 
     DocumentLibraryTree*     m_tree        = nullptr;
     DocumentDetailView*      m_detail      = nullptr;

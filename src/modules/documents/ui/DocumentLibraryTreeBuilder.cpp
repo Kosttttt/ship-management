@@ -1,36 +1,21 @@
 #include "modules/documents/ui/DocumentLibraryTreeBuilder.h"
 
+#include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
+#include "modules/documents/ui/DocumentKindIcons.h"
 #include "modules/documents/ui/DocumentTreeRow.h"
 
 #include <QFont>
 #include <QTreeWidget>
+
+#include <optional>
 
 namespace {
 
 constexpr int kKindRole       = Qt::UserRole + 1;
 constexpr int kIdRole         = Qt::UserRole + 2;
 constexpr int kDocumentIdRole = Qt::UserRole + 3;
-
-// §5 asks for "Icons for folder / Manual / Collection / File". There are no
-// icon assets in resources/ yet — the same gap DocumentsModule::icon()
-// records — so the kind is shown as a short prefix instead. Readable now, and
-// one place to change when the icons arrive.
-QString prefixFor(SpaceKind kind)
-{
-    switch (kind) {
-    case SpaceKind::Manual:
-        return QStringLiteral("[M] ");
-    case SpaceKind::Collection:
-        return QStringLiteral("[C] ");
-    case SpaceKind::File:
-        return QStringLiteral("[F] ");
-    case SpaceKind::Unset:
-        break;
-    }
-    return QString();
-}
 
 } // namespace
 
@@ -90,6 +75,8 @@ void DocumentLibraryTreeBuilder::addFolders(QTreeWidget* tree, const Contents& c
             auto* item =
                 parent == nullptr ? new QTreeWidgetItem(tree) : new QTreeWidgetItem(parent);
             item->setText(0, folder.name);
+            item->setIcon(0, DocumentKindIcons::folder());
+            item->setToolTip(0, DocumentKindIcons::folderTooltip());
             markAs(item, DocumentLibraryNode::Kind::Folder, folder.id);
             items->insert(folder.id, item);
         }
@@ -100,6 +87,8 @@ void DocumentLibraryTreeBuilder::addFolders(QTreeWidget* tree, const Contents& c
             for (const DocumentFolder& folder : stillWaiting) {
                 auto* item = new QTreeWidgetItem(tree);
                 item->setText(0, folder.name);
+                item->setIcon(0, DocumentKindIcons::folder());
+                item->setToolTip(0, DocumentKindIcons::folderTooltip());
                 markAs(item, DocumentLibraryNode::Kind::Folder, folder.id);
                 items->insert(folder.id, item);
             }
@@ -138,7 +127,8 @@ void DocumentLibraryTreeBuilder::addPages(QTreeWidgetItem* documentItem,
 
 void DocumentLibraryTreeBuilder::addDocuments(
     QTreeWidget* tree, const Contents& contents,
-    const QHash<QString, QTreeWidgetItem*>& folderItems, QHash<QString, QString>* pageTitles)
+    const QHash<QString, QTreeWidgetItem*>& folderItems, QHash<QString, QString>* pageTitles,
+    QHash<QString, int>* documentRevisions)
 {
     for (const DocumentSpace& document : contents.documents) {
         QTreeWidgetItem* parent = document.folderId.isEmpty()
@@ -147,8 +137,28 @@ void DocumentLibraryTreeBuilder::addDocuments(
 
         auto* item =
             parent == nullptr ? new QTreeWidgetItem(tree) : new QTreeWidgetItem(parent);
-        item->setText(0, prefixFor(document.kind) + document.name);
+        item->setText(0, document.name);
         markAs(item, DocumentLibraryNode::Kind::Document, document.id);
+
+        // Which revision it is at. One query per document on each reload,
+        // which a library of tens of documents can afford — and it is asked
+        // once here for three readers: the icon's tooltip, the middle
+        // column's contents list, and anything else that wants to say
+        // "Rev 4" without asking again.
+        int revision = 0;
+        std::optional<DocumentSpaceRevision> latest;
+        if (!m_revisions.latestSpaceRevision(document.id, &latest)) {
+            m_errorString = m_revisions.errorString();
+        } else if (latest.has_value()) {
+            revision = latest->number;
+        }
+        documentRevisions->insert(document.id, revision);
+
+        // documents-discoverability-spec.md §4: an icon and a tooltip
+        // instead of the `[M]` `[C]` `[F]` prefixes, which were read before
+        // the name and meant nothing until somebody explained them.
+        item->setIcon(0, DocumentKindIcons::forKind(document.kind));
+        item->setToolTip(0, DocumentKindIcons::tooltipFor(document.kind, revision));
 
         // A document is the thing that has revisions, so it reads as one.
         QFont font = item->font(0);
@@ -174,15 +184,17 @@ void DocumentLibraryTreeBuilder::addDocuments(
 }
 
 void DocumentLibraryTreeBuilder::fill(QTreeWidget* tree, const Contents& contents,
-                                      QHash<QString, QString>* pageTitles)
+                                      QHash<QString, QString>* pageTitles,
+                                      QHash<QString, int>*     documentRevisions)
 {
     m_errorString.clear();
     pageTitles->clear();
+    documentRevisions->clear();
     tree->clear();
 
     QHash<QString, QTreeWidgetItem*> folderItems;
     addFolders(tree, contents, &folderItems);
-    addDocuments(tree, contents, folderItems, pageTitles);
+    addDocuments(tree, contents, folderItems, pageTitles, documentRevisions);
     tree->expandAll();
 }
 
@@ -225,4 +237,24 @@ DocumentLibraryTreeBuilder::Contents::documentOf(const DocumentLibraryNode& node
         }
     }
     return DocumentSpace();
+}
+
+void DocumentLibraryTreeBuilder::restoreSelection(QTreeWidget*               tree,
+                                                  const DocumentLibraryNode& previous)
+{
+    const QList<QTreeWidgetItem*> all     = allItems(tree);
+    QTreeWidgetItem*              restore = nullptr;
+    for (QTreeWidgetItem* item : all) {
+        const DocumentLibraryNode node = nodeOf(item);
+        if (node.kind == previous.kind && node.id == previous.id) {
+            restore = item;
+            break;
+        }
+    }
+    if (restore == nullptr && !all.isEmpty()) {
+        restore = all.first();
+    }
+    if (restore != nullptr) {
+        tree->setCurrentItem(restore);
+    }
 }

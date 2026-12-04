@@ -1,5 +1,7 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentSpace.h"
+
 #include <QObject>
 #include <QPoint>
 
@@ -28,10 +30,17 @@ public:
 
     // The tree's current state, which decides what is enabled and what is
     // shown at all.
-    void update(bool hasSpace, bool hasPage, bool editable, bool withdrawing);
+    //
+    // `kind` is the document the selection is in, because that decides what
+    // its children are **called**: sections in a Manual, pages in a
+    // Collection (documents-discoverability-spec.md §4). §1 records what the
+    // single word "page" cost — three folders created as pages of a manual.
+    void update(bool hasSpace, bool hasPage, bool editable, bool withdrawing,
+                SpaceKind kind = SpaceKind::Collection);
 
-    // Opens the menu over the tree. With nothing under the pointer only
-    // New page is offered, because nothing else makes sense there (§2.3).
+    // Opens the menu over the tree. With nothing under the pointer only the
+    // "new one here" item is offered, because nothing else makes sense there
+    // (§2.3).
     void popupAt(QWidget* host, const QPoint& globalWhere, bool onAPage);
 
 signals:

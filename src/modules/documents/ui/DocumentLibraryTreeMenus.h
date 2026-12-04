@@ -84,6 +84,23 @@ public:
     bool createPage(const Context& context, bool asChild);
     bool publishRevision(const DocumentSpace& document);
 
+    // **Each action on its own**, so that §3's New ▾ and ⋯ buttons and the
+    // right-click menu reach one implementation rather than two
+    // (documents-discoverability-spec.md §2). The menu's own items are
+    // connected to exactly these.
+    //
+    // Where each one creates is DocumentLibraryTargets' answer, taken from
+    // the context's selection — which is what makes "New folder in 'Office'"
+    // on the button and a right-click on a section of a manual in Office put
+    // the folder in the same place.
+    bool createFolder(const Context& context);
+    bool createDocument(const Context& context, SpaceKind kind);
+    bool rename(const Context& context);
+    bool moveTo(const Context& context);
+    bool remove(const Context& context);
+    bool applyStandardFolders(const Context& context);
+    bool editStandardStructure();
+
 signals:
     // Compare with published, asked for one page of the Publish revision…
     // dialog. Carried out by the screen, which owns the history actions.

@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentTreeMenu.h"
 
+#include "modules/documents/domain/DocumentWords.h"
+
 #include <QAction>
 #include <QMenu>
 #include <QWidget>
@@ -9,6 +11,9 @@ DocumentTreeMenu::DocumentTreeMenu(QWidget* parent)
 {
     // QActions rather than buttons, so the menu and any later keyboard
     // shortcut share one object — and so a test can find them by name.
+    //
+    // Their texts are set by update(), which is the only thing that knows
+    // whether this document holds sections or pages (§4).
     m_newHere      = new QAction(tr("New page"), this);
     m_newChild     = new QAction(tr("New child page"), this);
     m_up           = new QAction(tr("Move up"), this);
@@ -35,8 +40,17 @@ DocumentTreeMenu::DocumentTreeMenu(QWidget* parent)
             &DocumentTreeMenu::undoWithdrawRequested);
 }
 
-void DocumentTreeMenu::update(bool hasSpace, bool hasPage, bool editable, bool withdrawing)
+void DocumentTreeMenu::update(bool hasSpace, bool hasPage, bool editable, bool withdrawing,
+                              SpaceKind kind)
 {
+    // §4: a manual's children are sections, and "page" is not to appear in
+    // its menus at all. The words come from one place so that twenty menu
+    // items cannot disagree about them.
+    m_newHere->setText(tr("New %1").arg(DocumentWords::child(kind)));
+    m_newChild->setText(tr("New %1").arg(DocumentWords::grandChild(kind)));
+    m_moveTo->setText(tr("Move %1 to…").arg(DocumentWords::child(kind)));
+    m_delete->setText(tr("Delete %1…").arg(DocumentWords::child(kind)));
+
     m_newHere->setEnabled(hasSpace && editable);
     m_newChild->setEnabled(hasPage && editable);
     m_up->setEnabled(hasPage && editable);

@@ -12,14 +12,18 @@
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/ui/DocumentAttachmentActions.h"
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
+#include "modules/documents/ui/DocumentColumnLayout.h"
 #include "modules/documents/ui/DocumentDetailPresenter.h"
 #include "modules/documents/ui/DocumentDetailView.h"
 #include "modules/documents/ui/DocumentFileActions.h"
 #include "modules/documents/ui/DocumentFileView.h"
 #include "modules/documents/ui/DocumentHistoryActions.h"
 #include "modules/documents/ui/DocumentLibraryPanel.h"
+#include "modules/documents/ui/DocumentLibraryToolbar.h"
 #include "modules/documents/ui/DocumentLibrarySelector.h"
 #include "modules/documents/ui/DocumentLibraryTree.h"
+#include "modules/documents/ui/DocumentLibraryTreeActions.h"
+#include "modules/documents/ui/DocumentOverviewView.h"
 #include "modules/documents/ui/DocumentPageActions.h"
 #include "modules/documents/ui/DocumentPageView.h"
 #include "modules/documents/ui/DocumentSearchNavigation.h"
@@ -31,6 +35,7 @@
 #include <QVBoxLayout>
 
 #include <optional>
+
 
 DocumentsWidget::DocumentsWidget(
     DocumentLibraryScope& scope, DocumentFolderRepository& folders,
@@ -73,19 +78,28 @@ DocumentsWidget::DocumentsWidget(
     splitter->addWidget(m_detail);
     splitter->addWidget(m_attachmentPanel);
     splitter->setStretchFactor(1, 1); // the middle takes the surplus width
-    splitter->setSizes({280, 700, 260});
+    splitter->setSizes(DocumentColumnLayout::defaultWidths());
     DocumentWidgetState::remember(splitter, QStringLiteral("main"));
+
+    // §6: where the columns are, and how a folded one comes back, all in one
+    // place beside this screen.
+    m_columns = new DocumentColumnLayout(splitter, m_libraryPanel, m_attachmentPanel,
+                                         m_detail->pageView());
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(splitter);
 
     m_presenter = std::make_unique<DocumentDetailPresenter>(
-        spaces, pages, status, filePublisher, m_tree, m_detail, m_attachmentPanel, this);
+        spaces, pages, status, filePublisher, revisions, m_tree, m_detail, m_attachmentPanel,
+        this);
 
     connectTree();
     connectPageView();
     connectFileView();
     connectAttachments();
+
+    connect(m_libraryPanel, &DocumentLibraryPanel::resetLayoutRequested, m_columns,
+            &DocumentColumnLayout::reset);
 
     // §2.2: the search box is in the window header, and what a result means
     // is this screen's — the two are joined by DocumentSearchNavigation.
@@ -115,6 +129,27 @@ void DocumentsWidget::connectTree()
             [this](const QString& pageId) {
                 m_historyActions->compareDraftWithPublished(pageId);
             });
+
+    // §5: the middle column's own buttons — "New folder here", "New document
+    // here ▾", "New section" — reach the same implementations §3's toolbar
+    // reaches, through the tree.
+    DocumentOverviewView* overview = m_detail->overview();
+    connect(overview, &DocumentOverviewView::newFolderRequested, m_tree->actions(),
+            &DocumentLibraryTreeActions::newFolder);
+    connect(overview, &DocumentOverviewView::newDocumentRequested, m_tree->actions(),
+            &DocumentLibraryTreeActions::newDocument);
+    connect(overview, &DocumentOverviewView::newChildRequested, m_tree->actions(),
+            &DocumentLibraryTreeActions::newChild);
+    connect(overview, &DocumentOverviewView::publishRevisionRequested, m_tree->actions(),
+            &DocumentLibraryTreeActions::publishRevision);
+    connect(overview, &DocumentOverviewView::revisionsRequested, this,
+            [this] { m_historyActions->showRevisions(m_presenter->document()); });
+
+    // §5: "its table of contents (sections or pages, clickable)" — which
+    // means selecting it in the tree, so that one thing is selected and the
+    // whole screen agrees about what.
+    connect(overview, &DocumentOverviewView::entryActivated, this,
+            [this](const QString& id, bool isFolder) { m_tree->select(id, isFolder); });
 }
 
 void DocumentsWidget::connectPageView()
@@ -129,8 +164,8 @@ void DocumentsWidget::connectPageView()
     // §2.3: Publish revision… and Revisions… are in the toolbar above the
     // page. Publishing a manual covers every page of it, so it stays the
     // tree's to carry out.
-    connect(page, &DocumentPageView::publishRevisionRequested, m_tree,
-            &DocumentLibraryTree::publishRevision);
+    connect(page, &DocumentPageView::publishRevisionRequested, m_tree->actions(),
+            &DocumentLibraryTreeActions::publishRevision);
     connect(page, &DocumentPageView::revisionsRequested, this,
             [this] { m_historyActions->showRevisions(m_presenter->document()); });
 

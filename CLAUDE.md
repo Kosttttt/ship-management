@@ -312,6 +312,11 @@ Rules going forward:
   3b. The library — Company and per-vessel libraries, nested folders,
       documents of three kinds (Manual / Collection / File), standard vessel
       folders, three-column screen (`docs/document-library-spec.md`)
+  3c. Discoverability — a toolbar above the library tree, icons and a
+      Manual's own words, a middle column that offers the next step,
+      side panels that cannot get lost, and a checked copy of the
+      database before any migration
+      (`docs/documents-discoverability-spec.md`)
   4. Links between pages + templates
   5. Printed output — PDF/`.odt`, change bars, Record of Revisions, List of
      Effective Pages, "Print changed pages"

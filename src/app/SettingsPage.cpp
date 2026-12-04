@@ -7,6 +7,7 @@
 
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QScrollArea>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMessageBox>
@@ -202,4 +203,28 @@ void SettingsPage::save()
     // Read back rather than trusting the form: the stored row is the truth.
     reload();
     m_statusLabel->setText(tr("Saved. The certificate list uses these the next time it loads."));
+}
+
+void SettingsPage::showDatabaseBackup()
+{
+    if (m_databaseBackup == nullptr) {
+        return;
+    }
+
+    // Re-read first: the message that brought the reader here says the
+    // backup did not run, and the section's own "last automatic backup" line
+    // must agree with it.
+    m_databaseBackup->reload();
+
+    // Scrolled into view when this page is inside a scroll area, and simply
+    // focused when it is not — which is the right answer either way, because
+    // a section already on screen needs no scrolling.
+    for (QWidget* ancestor = parentWidget(); ancestor != nullptr;
+         ancestor          = ancestor->parentWidget()) {
+        if (auto* scroller = qobject_cast<QScrollArea*>(ancestor)) {
+            scroller->ensureWidgetVisible(m_databaseBackup);
+            break;
+        }
+    }
+    m_databaseBackup->setFocus(Qt::OtherFocusReason);
 }

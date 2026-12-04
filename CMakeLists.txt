@@ -74,6 +74,8 @@ qt_add_library(ShipCore STATIC
     src/core/SqlStatementSplitter.h   src/core/SqlStatementSplitter.cpp
     src/core/MigrationRunner.h        src/core/MigrationRunner.cpp
     src/core/MigrationApplier.h       src/core/MigrationApplier.cpp
+    src/core/PreMigrationBackup.h     src/core/PreMigrationBackup.cpp
+    src/core/BackupStatusLine.h       src/core/BackupStatusLine.cpp
     src/core/ImoNumberValidator.h     src/core/ImoNumberValidator.cpp
     src/core/InstallationContext.h    src/core/InstallationContext.cpp
     src/core/InstallationRepository.h src/core/InstallationRepository.cpp
@@ -218,6 +220,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/DocumentsModule.cpp
     src/modules/documents/domain/DocumentSpace.h
     src/modules/documents/domain/DocumentSpace.cpp
+    src/modules/documents/domain/DocumentWords.h
+    src/modules/documents/domain/DocumentWords.cpp
     src/modules/documents/domain/DocumentFolder.h
     src/modules/documents/domain/DocumentFileVersion.h
     src/modules/documents/domain/DocumentPage.h
@@ -343,12 +347,26 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentLibraryTrail.cpp
     src/modules/documents/ui/DocumentLibraryTreeBuilder.h
     src/modules/documents/ui/DocumentLibraryTreeBuilder.cpp
+    src/modules/documents/ui/DocumentLibraryTreeActions.h
+    src/modules/documents/ui/DocumentLibraryTreeActions.cpp
     src/modules/documents/ui/DocumentLibraryTreeMenus.h
     src/modules/documents/ui/DocumentLibraryTreeMenus.cpp
     src/modules/documents/ui/DocumentLibraryTree.h
     src/modules/documents/ui/DocumentLibraryTree.cpp
     src/modules/documents/ui/DocumentLibraryPanel.h
     src/modules/documents/ui/DocumentLibraryPanel.cpp
+    src/modules/documents/ui/DocumentLibraryToolbar.h
+    src/modules/documents/ui/DocumentLibraryToolbar.cpp
+    src/modules/documents/ui/DocumentLibraryTargets.h
+    src/modules/documents/ui/DocumentLibraryTargets.cpp
+    src/modules/documents/ui/DocumentKindIcons.h
+    src/modules/documents/ui/DocumentKindIcons.cpp
+    src/modules/documents/ui/DocumentOverviewView.h
+    src/modules/documents/ui/DocumentOverviewView.cpp
+    src/modules/documents/ui/DocumentColumnLayout.h
+    src/modules/documents/ui/DocumentColumnLayout.cpp
+    src/modules/documents/ui/DocumentDraftBar.h
+    src/modules/documents/ui/DocumentDraftBar.cpp
     src/modules/documents/ui/DocumentFileView.h
     src/modules/documents/ui/DocumentFileView.cpp
     src/modules/documents/ui/DocumentFileActions.h
@@ -394,6 +412,7 @@ qt_add_library(ShipApp STATIC
     src/app/RestoreFromBackup.h src/app/RestoreFromBackup.cpp
     src/app/VesselDetailPage.h     src/app/VesselDetailPage.cpp
     src/app/SettingsPage.h         src/app/SettingsPage.cpp
+    src/app/StartupNoticeBar.h     src/app/StartupNoticeBar.cpp
     src/app/AttachmentFolderSettings.h src/app/AttachmentFolderSettings.cpp
 )
 

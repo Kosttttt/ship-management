@@ -35,10 +35,29 @@ public:
     // Which page's files to show. An empty page id clears the list.
     void showFor(const QString& pageId, bool editable);
 
+    // **Not a page**: a File document or a folder, which have no attachments
+    // of their own (documents-discoverability-spec.md §6). The column folds
+    // to a strip that says why, rather than vanishing — §1 records what
+    // vanishing cost: the developer folded this column during the step 3b
+    // check and had nothing left to click to bring it back.
+    void showUnavailable(const QString& reason);
+
     void    reload();
     QString selectedAttachmentId() const;
 
+    // §6: whether the column is a strip right now, and the way back. Driven
+    // from the toggle above the page as well as from the strip itself.
+    bool isFolded() const { return m_folded; }
+    void setFoldedByUser(bool folded);
+
+    // How many files the strip is reporting, for the toggle above the page,
+    // which shows the same count (§6).
+    int fileCount() const { return m_loaded.size(); }
+
 signals:
+    // The fold changed, so the toggle above the page can follow it.
+    void foldChanged(bool folded);
+
     void addRequested();
     void uploadRequested(const QString& attachmentId);
     void openRequested(const QString& attachmentId);
@@ -79,6 +98,10 @@ private:
     QList<DocumentAttachment> m_loaded;
     QString                   m_pageId;
     bool                      m_editable = false;
+
+    // Why there are no attachments here at all, when that is the case (§6).
+    // Empty on a page, which is the ordinary state.
+    QString m_unavailableReason;
 
     // Whether the section is folded. Kept here rather than read back from
     // the body widget, which reports itself invisible until the window is

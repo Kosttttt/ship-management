@@ -18,6 +18,8 @@ class VesselRepository;
 class QSqlDatabase;
 class QComboBox;
 class QLabel;
+class SettingsPage;
+class StartupNoticeBar;
 class QStackedWidget;
 
 // The application shell: one header row, and the selected screen filling
@@ -47,7 +49,20 @@ public:
     // A line about something that happened while starting — today only the
     // automatic backup (database-backup-spec §4). Shown beside the node id
     // rather than instead of it, because both say what this copy is doing.
-    void showStartupNotice(const QString& text);
+    //
+    // documents-discoverability-spec.md §7: when the line is about a backup
+    // that did not run, it says **why** and carries a link that opens
+    // Settings → Database backup. §1 records the old line's problem — it
+    // appeared every start, said nothing but "see Settings", and left the
+    // reader to find the section themselves.
+    //
+    // `linkText` empty means a plain line with nothing to press.
+    void showStartupNotice(const QString& text, const QString& linkText = QString());
+
+    // Switches to Settings and brings its Database backup section forward.
+    // Public because §7's link is the only caller, and because a test can
+    // then ask that pressing the link lands there.
+    void showDatabaseBackupSettings();
 
 private:
     void buildHeaderAndPages(const InstallationContext& installation,
@@ -88,6 +103,16 @@ private:
     // The status bar's own line, kept so a startup notice can be added to it
     // instead of replacing it.
     QString m_statusBase;
+
+    // §7: the startup line, which renders a link. Created on the first
+    // notice, since most starts have nothing to say.
+    StartupNoticeBar* m_startupNotice = nullptr;
+
+    // §7: where the startup line's link leads, and which drop-down entry
+    // gets there. Remembered when the page is built, so the link does not
+    // have to search for it.
+    SettingsPage* m_settingsPage  = nullptr;
+    int           m_settingsIndex = -1;
 
     // The sidebar list, as a drop-down (§2.2).
     QComboBox*      m_sections       = nullptr;

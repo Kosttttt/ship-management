@@ -1,8 +1,10 @@
 #include "modules/documents/ui/DocumentLibraryTreeMenus.h"
 
 #include "modules/documents/data/DocumentPageMoves.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentLibraryActions.h"
 #include "modules/documents/ui/DocumentLibraryMenu.h"
+#include "modules/documents/ui/DocumentLibraryTargets.h"
 #include "modules/documents/ui/DocumentTreeActions.h"
 #include "modules/documents/ui/DocumentTreeMenu.h"
 
@@ -53,33 +55,22 @@ bool DocumentLibraryTreeMenus::popupLibraryMenu(const Context& context,
     // together and nothing tells them apart.
     QList<QMetaObject::Connection> connections;
 
-    // The folder the new thing goes inside: the selected folder, or the
-    // library's top level when a folder is not what was clicked.
-    const QString inside = context.node.isFolder() ? context.node.id : QString();
-    const QString name   = context.contents.nameOf(context.node, context.pageTitles);
-
+    // Each item calls the one implementation §3's buttons call, so the two
+    // ways in cannot drift apart (documents-discoverability-spec.md §2).
     connections << connect(m_libraryMenu, &DocumentLibraryMenu::newFolderRequested, this,
-                           [&] { changed = m_libraryActions->createFolder(context.vesselId,
-                                                                          inside); });
+                           [&] { changed = createFolder(context); });
     connections << connect(m_libraryMenu, &DocumentLibraryMenu::newDocumentRequested, this,
-                           [&](SpaceKind kind) {
-                               changed = m_libraryActions->createDocument(context.vesselId,
-                                                                          inside, kind);
-                           });
+                           [&](SpaceKind kind) { changed = createDocument(context, kind); });
     connections << connect(m_libraryMenu, &DocumentLibraryMenu::renameRequested, this,
-                           [&] { changed = m_libraryActions->rename(context.node, name); });
-    connections << connect(m_libraryMenu, &DocumentLibraryMenu::moveRequested, this, [&] {
-        changed = m_libraryActions->moveTo(context.node, context.contents.folders);
-    });
+                           [&] { changed = rename(context); });
+    connections << connect(m_libraryMenu, &DocumentLibraryMenu::moveRequested, this,
+                           [&] { changed = moveTo(context); });
     connections << connect(m_libraryMenu, &DocumentLibraryMenu::deleteRequested, this,
-                           [&] { changed = m_libraryActions->remove(context.node, name); });
+                           [&] { changed = remove(context); });
     connections << connect(m_libraryMenu, &DocumentLibraryMenu::applyStandardFoldersRequested,
-                           this, [&] {
-                               changed =
-                                   m_libraryActions->applyStandardFolders(context.vesselId);
-                           });
+                           this, [&] { changed = applyStandardFolders(context); });
     connections << connect(m_libraryMenu, &DocumentLibraryMenu::standardFoldersRequested, this,
-                           [&] { changed = m_libraryActions->editStandardStructure(); });
+                           [&] { changed = editStandardStructure(); });
 
     m_libraryMenu->popupAt(m_parent, globalPosition);
 
@@ -105,7 +96,8 @@ bool DocumentLibraryTreeMenus::popupPageMenu(const Context& context,
         }
     }
 
-    m_pageMenu->update(/*hasSpace=*/true, onAPage, context.editable, withdrawing);
+    m_pageMenu->update(/*hasSpace=*/true, onAPage, context.editable, withdrawing,
+                       context.currentDocument.kind);
 
     bool changed = false;
 
@@ -127,15 +119,21 @@ bool DocumentLibraryTreeMenus::popupPageMenu(const Context& context,
     connections << connect(m_pageMenu, &DocumentTreeMenu::moveUpRequested, this, [&] {
         changed = m_pageMoves.moveUp(context.node.id);
         if (!changed) {
-            QMessageBox::warning(m_parent, tr("Could not move the page"),
-                                 m_pageMoves.errorString());
+            QMessageBox::warning(
+                m_parent,
+                tr("Could not move the %1")
+                    .arg(DocumentWords::child(context.currentDocument.kind)),
+                m_pageMoves.errorString());
         }
     });
     connections << connect(m_pageMenu, &DocumentTreeMenu::moveDownRequested, this, [&] {
         changed = m_pageMoves.moveDown(context.node.id);
         if (!changed) {
-            QMessageBox::warning(m_parent, tr("Could not move the page"),
-                                 m_pageMoves.errorString());
+            QMessageBox::warning(
+                m_parent,
+                tr("Could not move the %1")
+                    .arg(DocumentWords::child(context.currentDocument.kind)),
+                m_pageMoves.errorString());
         }
     });
 
@@ -187,4 +185,45 @@ bool DocumentLibraryTreeMenus::createPage(const Context& context, bool asChild)
 bool DocumentLibraryTreeMenus::publishRevision(const DocumentSpace& document)
 {
     return m_pageActions->publishManual(document);
+}
+
+bool DocumentLibraryTreeMenus::createFolder(const Context& context)
+{
+    const DocumentLibraryTargets targets = DocumentLibraryTargets::forSelection(
+        context.node, context.contents, context.pageTitles);
+    return m_libraryActions->createFolder(context.vesselId, targets.folderId);
+}
+
+bool DocumentLibraryTreeMenus::createDocument(const Context& context, SpaceKind kind)
+{
+    const DocumentLibraryTargets targets = DocumentLibraryTargets::forSelection(
+        context.node, context.contents, context.pageTitles);
+    return m_libraryActions->createDocument(context.vesselId, targets.folderId, kind);
+}
+
+bool DocumentLibraryTreeMenus::rename(const Context& context)
+{
+    return m_libraryActions->rename(context.node,
+                                    context.contents.nameOf(context.node, context.pageTitles));
+}
+
+bool DocumentLibraryTreeMenus::moveTo(const Context& context)
+{
+    return m_libraryActions->moveTo(context.node, context.contents.folders);
+}
+
+bool DocumentLibraryTreeMenus::remove(const Context& context)
+{
+    return m_libraryActions->remove(context.node,
+                                    context.contents.nameOf(context.node, context.pageTitles));
+}
+
+bool DocumentLibraryTreeMenus::applyStandardFolders(const Context& context)
+{
+    return m_libraryActions->applyStandardFolders(context.vesselId);
+}
+
+bool DocumentLibraryTreeMenus::editStandardStructure()
+{
+    return m_libraryActions->editStandardStructure();
 }

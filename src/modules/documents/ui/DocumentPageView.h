@@ -7,10 +7,10 @@
 #include <QStringList>
 #include <QWidget>
 
+class DocumentDraftBar;
 class DocumentImageStore;
 class DocumentPageEditor;
 class DocumentRichEdit;
-class QFrame;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -44,6 +44,10 @@ public:
 
     bool isEditing() const;
 
+    // §6: what the Attachments toggle should read and show — the column's own
+    // answer, pushed in rather than guessed here.
+    void setAttachmentsState(bool shown, int count);
+
     // What the editor currently holds, for the screen to save as the draft.
     QString draftTitle() const;
     QString draftContent() const;
@@ -74,6 +78,10 @@ signals:
     void publishRevisionRequested();
     void revisionsRequested();
 
+    // §6: the Attachments toggle above the page was pressed. The column is
+    // the screen's, so this only reports the press.
+    void attachmentsToggleRequested(bool shown);
+
 private:
     void startEditing();
     void cancelEditing();
@@ -88,14 +96,12 @@ private:
     QPushButton*    m_publishButton = nullptr;
     QPushButton*    m_publishRevisionButton = nullptr;
     QPushButton*    m_revisionsButton       = nullptr;
+    QPushButton*    m_attachmentsButton     = nullptr;
 
-    // The "This page has unpublished changes" bar, with Continue editing and
-    // Discard draft (§5).
-    QFrame*      m_draftBar        = nullptr;
-    QLabel*      m_draftBarLabel   = nullptr;
-    QPushButton* m_continueButton  = nullptr;
-    QPushButton* m_compareButton   = nullptr;
-    QPushButton* m_discardButton   = nullptr;
+    // The "This section has unpublished changes" strip, with Compare,
+    // Continue editing and Discard draft (§5) — its own widget since §6 made
+    // this toolbar busier (CLAUDE.md §9).
+    DocumentDraftBar* m_draftBar = nullptr;
 
     // Page 0 reads, page 1 edits. A stack rather than hiding widgets, so
     // there is never a moment when both are visible.

@@ -148,3 +148,9 @@ void DocumentWidgetState::rememberSize(QWidget* dialog, const QString& key,
 
     new SizeKeeper(dialog, key); // owned by the dialog
 }
+
+void DocumentWidgetState::forgetSplitter(const QString& key)
+{
+    std::unique_ptr<QSettings> settings(openSettings(nullptr));
+    settings->remove(splitterKey(key));
+}

@@ -1,7 +1,9 @@
 #include "modules/documents/ui/DocumentDetailPresenter.h"
 
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
@@ -24,12 +26,14 @@ QString translated(const char* text)
 
 DocumentDetailPresenter::DocumentDetailPresenter(
     DocumentSpaceRepository& spaces, DocumentPageRepository& pages, DocumentPageStatus& status,
-    DocumentFilePublisher& filePublisher, DocumentLibraryTree* tree, DocumentDetailView* detail,
+    DocumentFilePublisher& filePublisher, DocumentRevisionStore& revisions,
+    DocumentLibraryTree* tree, DocumentDetailView* detail,
     DocumentAttachmentPanel* attachments, QWidget* dialogParent)
     : m_spaces(spaces)
     , m_pages(pages)
     , m_status(status)
     , m_filePublisher(filePublisher)
+    , m_revisions(revisions)
     , m_tree(tree)
     , m_detail(detail)
     , m_attachments(attachments)
@@ -44,17 +48,48 @@ void DocumentDetailPresenter::selected(const DocumentLibraryNode& node)
     refresh();
 }
 
+void DocumentDetailPresenter::updateAttachments(const DocumentLibraryNode& node)
+{
+    if (node.isPage()) {
+        return; // showPage() hands it the page and the permission
+    }
+
+    // §6: "hidden only for File documents and folders, and then the strip
+    // says why". The column stays, as a strip, so there is always something
+    // to click to bring it back.
+    if (node.isFolder()) {
+        m_attachments->showUnavailable(translated("A folder holds documents, not files."));
+        return;
+    }
+    if (m_document.isFile()) {
+        m_attachments->showUnavailable(translated("A File document is the file itself."));
+        return;
+    }
+    if (node.isDocument()) {
+        m_attachments->showUnavailable(
+            translated("Attachments belong to a %1 of this document.")
+                .arg(DocumentWords::child(m_document.kind)));
+        return;
+    }
+    m_attachments->showUnavailable(translated("Choose a page to see its attachments."));
+}
+
 void DocumentDetailPresenter::refresh()
 {
     const DocumentLibraryNode node = m_tree->selectedNode();
-
-    // §5: the right column is a page's attachments. A File document *is* the
-    // file and a folder has none, so there is no column there rather than an
-    // empty one.
-    m_attachments->setVisible(node.isPage());
+    updateAttachments(node);
 
     if (node.isNone()) {
-        m_detail->showNothing(translated("Choose a document on the left."));
+        // §5: an empty library is a state of its own, with the two buttons
+        // that get somebody out of it — not the same thing as "choose
+        // something", which is what a library with contents says.
+        const bool empty = m_tree->contents().folders.isEmpty()
+                           && m_tree->contents().documents.isEmpty();
+        if (empty) {
+            m_detail->showEmptyLibrary(m_tree->libraryEditable());
+        } else {
+            m_detail->showNothing(translated("Choose a document on the left."));
+        }
         return;
     }
     if (node.isFolder()) {
@@ -65,15 +100,85 @@ void DocumentDetailPresenter::refresh()
         showFile();
         return;
     }
+    if (node.isDocument()) {
+        showDocument();
+        return;
+    }
     showPage();
+}
+
+QList<DocumentOverviewEntry>
+DocumentDetailPresenter::entriesInFolder(const QString& folderId) const
+{
+    QList<DocumentOverviewEntry> entries;
+
+    // Folders first, then documents — the order the tree uses, so the list
+    // in the middle reads the same way as the tree on the left.
+    for (const DocumentFolder& folder : m_tree->contents().folders) {
+        if (folder.parentId != folderId) {
+            continue;
+        }
+        DocumentOverviewEntry entry;
+        entry.id       = folder.id;
+        entry.name     = folder.name;
+        entry.isFolder = true;
+        entries.append(entry);
+    }
+    for (const DocumentSpace& document : m_tree->contents().documents) {
+        if (document.folderId != folderId) {
+            continue;
+        }
+        DocumentOverviewEntry entry;
+        entry.id       = document.id;
+        entry.name     = document.name;
+        entry.kind     = document.kind;
+        entry.revision = m_tree->documentRevision(document.id);
+        entries.append(entry);
+    }
+    return entries;
+}
+
+QList<DocumentOverviewEntry>
+DocumentDetailPresenter::sectionsOf(const QString& documentId) const
+{
+    QList<DocumentOverviewEntry> entries;
+
+    // The pages the tree has loaded, which are this document's whenever it
+    // is the one selected — so the table of contents costs no query.
+    if (m_tree->contents().currentDocumentId != documentId) {
+        return entries;
+    }
+    for (const DocumentPage& page : m_tree->contents().pages) {
+        DocumentOverviewEntry entry;
+        entry.id   = page.id;
+        entry.name = m_tree->pageTitle(page.id);
+        entries.append(entry);
+    }
+    return entries;
 }
 
 void DocumentDetailPresenter::showFolder(const DocumentLibraryNode& node)
 {
-    int folders   = 0;
-    int documents = 0;
-    m_tree->countInside(node.id, &folders, &documents);
-    m_detail->showFolder(m_tree->trail(), folders, documents);
+    m_detail->showFolder(m_tree->trail(), entriesInFolder(node.id),
+                         m_tree->libraryEditable());
+}
+
+void DocumentDetailPresenter::showDocument()
+{
+    // §1's bug was here: selecting a document showed "This document has no
+    // pages yet" whether or not it had any, because the only thing the
+    // middle column could show was one page. It shows the document now, and
+    // the "none yet" message belongs to the contents list, which can count.
+    QString revisionDate;
+    std::optional<DocumentSpaceRevision> latest;
+    if (m_revisions.latestSpaceRevision(m_document.id, &latest) && latest.has_value()) {
+        revisionDate = latest->publishedAtUtc.toLocalTime().toString(
+            QStringLiteral("dd MMM yyyy")); // stored UTC, shown local (CLAUDE.md §6.2)
+    }
+
+    m_detail->showDocument(m_tree->trail(), m_document,
+                           m_tree->documentRevision(m_document.id), revisionDate,
+                           sectionsOf(m_document.id), m_spaces.mayEdit(m_document));
 }
 
 void DocumentDetailPresenter::showFile()
@@ -95,18 +200,13 @@ void DocumentDetailPresenter::showPage()
 {
     const bool editable = m_spaces.mayEdit(m_document);
 
-    if (m_pageId.isEmpty()) {
-        // The document is selected rather than one of its pages — which is
-        // also how a brand new Manual starts, with no pages at all.
-        m_detail->showNothing(translated("This document has no pages yet."));
-        m_attachments->showFor(QString(), false);
-        return;
-    }
-
     DocumentPageState state;
     if (!currentState(&state)) {
-        m_detail->showNothing(translated("This page is no longer there."));
-        m_attachments->showFor(QString(), false);
+        m_detail->showNothing(
+            translated("This %1 is no longer there.").arg(DocumentWords::child(m_document.kind)));
+        m_attachments->showUnavailable(
+            translated("Choose a %1 to see its attachments.")
+                .arg(DocumentWords::child(m_document.kind)));
         return;
     }
 

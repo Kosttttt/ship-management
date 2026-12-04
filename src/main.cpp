@@ -2,6 +2,7 @@
 #include "app/MainWindow.h"
 #include "app/ModuleRegistry.h"
 #include "core/AutomaticBackup.h"
+#include "core/BackupStatusLine.h"
 #include "core/BackupSettings.h"
 #include "core/Database.h"
 #include "core/InstallationContext.h"
@@ -72,10 +73,21 @@ bool prepareDatabase(Database& database)
     qInfo() << "Database opened:" << path;
 
     MigrationRunner runner(database.connection(), MigrationRunner::compiledInPath());
+
+    // documents-discoverability-spec.md §7: a checked copy of the database
+    // before its schema is changed, into the folder the database itself sits
+    // in — not a folder guessed from outside the program (CLAUDE.md §10.1).
+    // If the copy cannot be made, run() stops before applying anything.
+    runner.setBackupFolder(dataFolder());
+
     if (!runner.run()) {
         showStartupError(QObject::tr("The database could not be brought up to date.\n\n%1")
                              .arg(runner.errorString()));
         return false;
+    }
+
+    if (!runner.backupWrittenInLastRun().isEmpty()) {
+        qInfo() << "Database copied before updating it:" << runner.backupWrittenInLastRun();
     }
 
     const QStringList applied = runner.appliedInLastRun();
@@ -145,37 +157,37 @@ void applyPendingRestore()
 // current schema, and after the installation is resolved, so it is filed
 // under this node's name.
 //
-// Returns a short line for the status bar, or an empty string when there is
+// Returns the line for the status bar, with the reason and the link
+// documents-discoverability-spec.md §7 asks for — an empty one when there is
 // nothing worth saying. It never stops startup: every outcome, success or
 // failure, ends in a sentence and a log entry.
-QString runAutomaticBackup(Database& database, const InstallationContext& installation)
+BackupStatusLine::Line runAutomaticBackup(Database&                   database,
+                                          const InstallationContext& installation)
 {
     if (!BackupSettings::automaticEnabled()) {
         qInfo() << "Automatic daily backup is switched off.";
-        return QString();
+        return {};
     }
+
+    const QString folder = BackupSettings::automaticFolder();
 
     QString saved;
     QString error;
     const AutomaticBackup::Outcome outcome =
-        AutomaticBackup::runIfDue(database.connection(), BackupSettings::automaticFolder(),
-                                  installation.nodeId(), QDate::currentDate(), &saved, &error);
+        AutomaticBackup::runIfDue(database.connection(), folder, installation.nodeId(),
+                                  QDate::currentDate(), &saved, &error);
 
-    switch (outcome) {
-    case AutomaticBackup::Outcome::AlreadyDoneToday:
-        qInfo() << "Automatic backup: today's is already in the folder.";
-        return QString();
-    case AutomaticBackup::Outcome::Saved:
+    if (outcome == AutomaticBackup::Outcome::Saved) {
         qInfo() << "Automatic backup written:" << saved;
-        return QObject::tr("Backed up to %1").arg(QDir::toNativeSeparators(saved));
-    case AutomaticBackup::Outcome::NoFolder:
-    case AutomaticBackup::Outcome::Failed:
-        // The unplugged drive, the cloud folder that is not running. Worth
-        // saying out loud, never worth refusing to start over.
+    } else if (outcome == AutomaticBackup::Outcome::AlreadyDoneToday) {
+        qInfo() << "Automatic backup: today's is already in the folder.";
+    } else {
         qWarning() << "Automatic backup did not run:" << error;
-        return QObject::tr("Automatic backup did not run — see Settings.");
     }
-    return QString();
+
+    // What the line says is BackupStatusLine's, so that the sentence a person
+    // reads every morning has a test of its own (§8).
+    return BackupStatusLine::forOutcome(outcome, folder, saved, error);
 }
 
 } // namespace
@@ -234,7 +246,8 @@ int main(int argc, char* argv[])
     // (database-backup-spec §4). Never allowed to stop the program starting,
     // which is why it runs here, with the window already up, and reports
     // through the status bar rather than a dialog.
-    window.showStartupNotice(runAutomaticBackup(database, installation));
+    const BackupStatusLine::Line notice = runAutomaticBackup(database, installation);
+    window.showStartupNotice(notice.text, notice.linkText);
 
     const int result = app.exec();
 

@@ -9,36 +9,15 @@
 #include "modules/documents/data/DocumentSpaceWrites.h"
 #include "modules/documents/data/DocumentStandardFolderApplier.h"
 #include "modules/documents/data/DocumentStandardFolders.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentMoveTargetDialog.h"
 #include "modules/documents/ui/DocumentStandardFoldersDialog.h"
 
-#include <QCoreApplication>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QWidget>
 
 #include <optional>
-
-namespace {
-
-// What the New document… dialog and the delete confirmation call each kind,
-// in the words §2 uses on screen. "Space" appears nowhere.
-QString kindName(SpaceKind kind)
-{
-    switch (kind) {
-    case SpaceKind::Manual:
-        return QCoreApplication::translate("DocumentLibraryActions", "manual");
-    case SpaceKind::Collection:
-        return QCoreApplication::translate("DocumentLibraryActions", "collection");
-    case SpaceKind::File:
-        return QCoreApplication::translate("DocumentLibraryActions", "file document");
-    case SpaceKind::Unset:
-        break;
-    }
-    return QCoreApplication::translate("DocumentLibraryActions", "document");
-}
-
-} // namespace
 
 DocumentLibraryActions::DocumentLibraryActions(
     DocumentFolderRepository& folders, DocumentFolderMoves& folderMoves,
@@ -82,7 +61,7 @@ bool DocumentLibraryActions::createDocument(const QString& vesselId, const QStri
 {
     bool          accepted = false;
     const QString name     = QInputDialog::getText(
-        m_parent, QObject::tr("New %1").arg(kindName(kind)), QObject::tr("Name:"),
+        m_parent, QObject::tr("New %1").arg(DocumentWords::kind(kind)), QObject::tr("Name:"),
         QLineEdit::Normal, QString(), &accepted);
     if (!accepted || name.trimmed().isEmpty()) {
         return false;
@@ -193,8 +172,10 @@ bool DocumentLibraryActions::remove(const DocumentLibraryNode& node, const QStri
     // than it is, which is what the old space deletion said too.
     QList<DocumentPage> pages;
     if (document->hasPages() && !m_pages.listTree(node.id, &pages)) {
-        QMessageBox::warning(m_parent, QObject::tr("Could not read the pages"),
-                             m_pages.errorString());
+        QMessageBox::warning(
+            m_parent,
+            QObject::tr("Could not read the %1").arg(DocumentWords::childPlural(document->kind)),
+            m_pages.errorString());
         return false;
     }
 
@@ -210,11 +191,13 @@ bool DocumentLibraryActions::remove(const DocumentLibraryNode& node, const QStri
     if (document->isFile()) {
         detail = QObject::tr("Every version of the file goes with it.");
     } else if (pages.isEmpty()) {
-        detail = QObject::tr("It has no pages.");
+        detail = QObject::tr("It has no %1.").arg(DocumentWords::childPlural(document->kind));
     } else if (pages.size() == 1) {
-        detail = QObject::tr("Its one page goes with it.");
+        detail =
+            QObject::tr("Its one %1 goes with it.").arg(DocumentWords::child(document->kind));
     } else {
-        detail = QObject::tr("Its %1 pages go with it.").arg(pages.size());
+        detail = QObject::tr("Its %1 go with it.")
+                     .arg(DocumentWords::childCount(document->kind, pages.size()));
     }
     confirmation.setInformativeText(
         detail

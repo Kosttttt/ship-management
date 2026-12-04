@@ -1,4 +1,4 @@
-# Unit tests. CLAUDE.md §8: this folder mirrors src/.
+# Unit tests. CLAUDE.md Â§8: this folder mirrors src/.
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
@@ -31,12 +31,17 @@ add_ship_test(tst_ManagedFileStore      core/tst_ManagedFileStore.cpp)
 add_ship_test(tst_SettingsPage          app/tst_SettingsPage.cpp ShipApp)
 add_ship_test(tst_VesselAttachmentRoots core/tst_VesselAttachmentRoots.cpp)
 
-# Step 15 — database backup & restore (database-backup-spec §7).
+# Step 15 â database backup & restore (database-backup-spec Â§7).
 add_ship_test(tst_DatabaseBackup        core/tst_DatabaseBackup.cpp)
 add_ship_test(tst_BackupFileInspector   core/tst_BackupFileInspector.cpp)
 add_ship_test(tst_RestoreSwap           core/tst_RestoreSwap.cpp)
 add_ship_test(tst_AutomaticBackup       core/tst_AutomaticBackup.cpp)
 add_ship_test(tst_AttachmentFolderSettings app/tst_AttachmentFolderSettings.cpp ShipApp)
+
+# documents-discoverability-spec.md §7 — the copy before a database update,
+# and the startup line that says why the daily backup did not run.
+add_ship_test(tst_PreMigrationBackup    core/tst_PreMigrationBackup.cpp)
+add_ship_test(tst_StartupNotice         app/tst_StartupNotice.cpp ShipApp)
 
 add_ship_test(tst_ModuleRegistry        app/tst_ModuleRegistry.cpp ShipApp)
 add_ship_test(tst_ShellLayout           app/tst_ShellLayout.cpp ShipApp)
@@ -105,6 +110,7 @@ ship_add_migrations(tst_DatabaseBackup)
 ship_add_migrations(tst_BackupFileInspector)
 ship_add_migrations(tst_RestoreSwap)
 ship_add_migrations(tst_AutomaticBackup)
+ship_add_migrations(tst_StartupNotice)
 ship_add_migrations(tst_SettingsPage)
 ship_add_migrations(tst_ModuleRegistry)
 ship_add_migrations(tst_ShellLayout)
@@ -130,7 +136,7 @@ ship_add_migrations(tst_EndorsementRepository)
 ship_add_migrations(tst_EndorsementUi)
 
 # Step 13: CSV import/export and the PDF statement
-# (certificate-import-export-spec §9).
+# (certificate-import-export-spec Â§9).
 add_ship_test(tst_CsvFile core/tst_CsvFile.cpp)
 add_ship_test(tst_CertificateCsvFormat
     modules/certificates/tst_CertificateCsvFormat.cpp ShipCertificates)
@@ -158,8 +164,8 @@ add_ship_test(tst_CertificateBulkDelete
     modules/certificates/tst_CertificateBulkDelete.cpp ShipCertificates)
 ship_add_migrations(tst_CertificateBulkDelete)
 
-# Document Management, step 1 — spaces, tree, editor, publishing
-# (document-management-spec.md §7).
+# Document Management, step 1 â spaces, tree, editor, publishing
+# (document-management-spec.md Â§7).
 add_ship_test(tst_DocumentMigrations
     modules/documents/tst_DocumentMigrations.cpp ShipDocuments)
 add_ship_test(tst_DocumentSpaces
@@ -173,8 +179,8 @@ add_ship_test(tst_DocumentImages
 add_ship_test(tst_WordPasteCleaner
     modules/documents/tst_WordPasteCleaner.cpp ShipDocuments)
 
-# Document Management, step 2 — history, compare, restore
-# (document-history-spec.md §7).
+# Document Management, step 2 â history, compare, restore
+# (document-history-spec.md Â§7).
 add_ship_test(tst_DocumentDiff
     modules/documents/tst_DocumentDiff.cpp ShipDocuments)
 add_ship_test(tst_DocumentHistory
@@ -189,8 +195,8 @@ add_ship_test(tst_DocumentRestore
     modules/documents/tst_DocumentRestore.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentRestore)
 
-# Document Management, step 3 — attachments and search
-# (document-attachments-search-spec.md §3).
+# Document Management, step 3 â attachments and search
+# (document-attachments-search-spec.md Â§3).
 add_ship_test(tst_DocumentAttachments
     modules/documents/tst_DocumentAttachments.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentAttachments)
@@ -215,7 +221,7 @@ ship_add_migrations(tst_DocumentUnpublishedChanges)
 add_ship_test(tst_DocumentLayout
     modules/documents/tst_DocumentLayout.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentLayout)
-# Document Management, step 3b — the library (document-library-spec.md §6).
+# Document Management, step 3b â the library (document-library-spec.md Â§6).
 add_ship_test(tst_DocumentLibraryMigration
     modules/documents/tst_DocumentLibraryMigration.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentLibraryMigration)
@@ -235,6 +241,10 @@ ship_add_migrations(tst_DocumentFileDocuments)
 add_ship_test(tst_DocumentLibraryScreen
     modules/documents/tst_DocumentLibraryScreen.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentLibraryScreen)
+
+add_ship_test(tst_DocumentDiscoverability
+    modules/documents/tst_DocumentDiscoverability.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentDiscoverability)
 
 add_ship_test(tst_CertificateImportPlaceholder
     modules/certificates/tst_CertificateImportPlaceholder.cpp ShipCertificates)
