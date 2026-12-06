@@ -35,6 +35,7 @@ public:
     // only read — Open and Save as… stay offered, exactly as they do for an
     // attachment on a company page.
     void showFor(const DocumentSpace& document, const DocumentFileState& state,
+                 const QString& revisionLine,
                  const QStringList& trail, bool editable);
 
     // The version Open and Save as… act on: what the view is showing, which

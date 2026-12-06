@@ -2,11 +2,15 @@
 
 #include "DocumentTestSupport.h"
 
+#include "core/LookupItemRepository.h"
+#include "core/LookupListDefaults.h"
 #include "core/VesselRepository.h"
+#include "modules/documents/data/DocumentAppliesTo.h"
 #include "modules/documents/data/DocumentAttachmentRemovals.h"
 #include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentAttachmentVersions.h"
+#include "modules/documents/data/DocumentControlWrites.h"
 #include "modules/documents/data/DocumentFileVersions.h"
 #include "modules/documents/data/DocumentFolderMoves.h"
 #include "modules/documents/data/DocumentFolderRemovals.h"
@@ -16,6 +20,8 @@
 #include "modules/documents/data/DocumentPageMoves.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/data/DocumentRegisterReader.h"
+#include "modules/documents/data/DocumentReviews.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSearchIndex.h"
 #include "modules/documents/data/DocumentSearchQuery.h"
@@ -53,6 +59,11 @@ struct Stack {
     QSqlDatabase            db;
     VesselRepository        vessels;
 
+    // The editable short lists (document-control-register-spec.md §4), which
+    // publishing now needs: every new revision carries a change type from
+    // this list (§3.2).
+    LookupItemRepository    lookups;
+
     // document-library-spec.md §4: every repository asks this one object who
     // may see and change which library, which is why it comes before them.
     DocumentLibraryScope    scope;
@@ -87,9 +98,17 @@ struct Stack {
     DocumentHistoryReader  history;
     DocumentRestorer       restorer;
 
+    // The document control register (document-control-register-spec.md §3,
+    // §7), in the order the module builds it.
+    DocumentAppliesTo      appliesTo;
+    DocumentReviews        reviews;
+    DocumentControlWrites  controlWrites;
+    DocumentRegisterReader registerReader;
+
     Stack(QSqlDatabase database, const InstallationContext& installation)
         : db(database)
         , vessels(db, installation)
+        , lookups(db, installation)
         , scope(installation, vessels)
         , spaces(db, scope, installation.nodeId())
         , spaceWrites(db, spaces)
@@ -116,7 +135,17 @@ struct Stack {
         , publisher(db, spaces, pages, pageRemovals, revisions, writer, status)
         , history(db, spaces, pages)
         , restorer(db, pages, history, attachments, attachmentRemovals, sets, versions)
+        , appliesTo(db, installation.nodeId())
+        , reviews(db, installation.nodeId())
+        , controlWrites(db, spaces, appliesTo, reviews)
+        , registerReader(db, spaces, appliesTo, reviews, lookups)
     {
+        // The same seed the module does when its screen opens (§4): into an
+        // empty list only, so a suite that writes its own entries keeps them.
+        lookups.ensureSeeded(LookupList::documentChangeType(),
+                             LookupListDefaults::documentChangeTypes());
+        lookups.ensureSeeded(LookupList::documentDepartment(),
+                             LookupListDefaults::documentDepartments());
     }
 
     Stack(const Stack&)            = delete;
@@ -139,6 +168,26 @@ inline bool addDocumentIn(Stack& s, const QString& vesselId, const QString& fold
     return s.spaceWrites.create(vesselId, folderId, name, kind, QString(), newId);
 }
 
+// §3.2's revision line, filled in the way a publish dialog would fill it:
+// the first change type the office offers, and today.
+//
+// A helper rather than a literal at each call site, because the change type
+// has to be a **real row** — the column is a foreign key into `lookup_item`,
+// and these suites run with foreign keys on.
+inline DocumentRevisionControl anyControl(Stack& s)
+{
+    QList<LookupItem> changeTypes;
+    if (!s.lookups.list(LookupList::documentChangeType(), &changeTypes)
+        || changeTypes.isEmpty()) {
+        return {};
+    }
+
+    DocumentRevisionControl control;
+    control.changeTypeId  = changeTypes.first().id;
+    control.effectiveDate = QDate::currentDate();
+    return control;
+}
+
 inline QString paragraph(const QString& text)
 {
     return QStringLiteral("<p>%1</p>").arg(text);
@@ -156,7 +205,7 @@ inline QString publishThreeTimes(Stack& s, const QString& spaceId, const QString
     for (int number = 1; number <= 3; ++number) {
         const QString note = QStringLiteral("Issue %1").arg(number);
         if (!s.pages.saveDraft(pageId, title, paragraph(note))
-            || !s.publisher.publishPage(pageId, note)) {
+            || !s.publisher.publishPage(pageId, note, anyControl(s))) {
             return QString();
         }
     }

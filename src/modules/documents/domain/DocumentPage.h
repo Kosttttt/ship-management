@@ -1,7 +1,10 @@
 #pragma once
 
+#include <QDate>
 #include <QDateTime>
 #include <QString>
+
+#include <optional>
 
 // One page of a space, as the tree and the editor see it
 // (document-management-spec.md §4.2).
@@ -55,6 +58,13 @@ struct DocumentPageRevision {
 
     // When it was published. Stored UTC, shown local (CLAUDE.md §6.2).
     QDateTime publishedAtUtc;
+
+    // Why it was issued, an id into the DOCUMENT_CHANGE_TYPE list, and the
+    // day it takes effect on board
+    // (document-control-register-spec.md §3.2). Both empty on every revision
+    // published before that step — shown as "—" rather than guessed at.
+    QString changeTypeId;
+    QDate   effectiveDate;
 };
 
 // One published revision of a whole manual. Immutable.
@@ -65,6 +75,10 @@ struct DocumentSpaceRevision {
     QString   note;
     QString   createdBy;
     QDateTime publishedAtUtc;
+
+    // As on a page revision (§3.2).
+    QString changeTypeId;
+    QDate   effectiveDate;
 };
 
 // What the page view needs to show one page: the page, whichever revision is
@@ -90,10 +104,18 @@ struct DocumentPageState {
     DocumentPageRevision published;
 
     // The manual's number for `published`, when the page is in a Manual
-    // space. 0 in a Collection space, where the page's own number is shown.
-    int manualNumber = 0;
+    // space. Empty in a Collection space, where the page's own number is
+    // shown.
+    //
+    // **An optional rather than a 0 meaning "none"**: since
+    // document-control-register-spec.md §6, every document created starts at
+    // **Rev 0**, so a 0 here is a real manual revision number. The sentinel
+    // it used to be would have shown Rev 0 of a manual as the page's own
+    // number instead — which is §6's "search the module for every place a
+    // revision number of 0 is read as 'no revision'".
+    std::optional<int> manualNumber;
 
-    // The number and date the revision line shows: the manual's in a Manual
-    // space, the page's own in a Collection space.
-    int displayNumber() const { return manualNumber > 0 ? manualNumber : published.number; }
+    // The number the revision line shows: the manual's in a Manual space,
+    // the page's own in a Collection space.
+    int displayNumber() const { return manualNumber.value_or(published.number); }
 };

@@ -4951,6 +4951,195 @@ directories, 0 warnings, **81/81 suites and 1021/1021 cases** in each.
 `dist\` redeployed with the exe copied first and `windeployqt` after it. The
 app was not launched — the developer does the on-screen checks.
 
+### Document Management, step 4 — the document control register ✅
+
+`docs/document-control-register-spec.md`, in full. The spec replaced the old
+step 4 (links and templates) because ISM Code §11.2 asks for something the
+module did not yet have: valid documents at every relevant location, changes
+approved by authorised people, obsolete documents promptly removed. Steps 1
+to 3c built the writing, revising and history; this step adds what a
+controlled document is *about* — its number, its owner, which vessels it
+applies to, when a revision takes effect, when it is due for review, and
+whether it has been withdrawn from use.
+
+**Two migrations, both additive.** 017 adds `lookup_item` and
+`vessel.vessel_type_id`; 018 adds seven columns to `document_space`, two to
+each revision table, and the `document_applies_to` and `document_review`
+tables. Every statement is an `ADD COLUMN` or a `CREATE`, so `document_space`
+is not rebuilt — 016 had to rebuild it and said why at length; a migration
+that touches less can break less.
+
+That claim is what `tst_DocumentControlMigration` exists to check, against a
+database stopped at version 16 with a vessel, a Manual, a Collection, a File
+document, a whole-manual revision, a page revision and a file version in it.
+Every row survives; every existing document gets `first_revision_number = 1`
+and keeps its published numbers; `applies_to` reads `ALL`; the revision line
+columns are NULL; `vessel_type_id` is NULL; `PRAGMA foreign_key_check` comes
+back empty and enforcement is back on. An additive migration can still fail
+that last one — a new `REFERENCES` clause is checked against the rows already
+there — which is why §9 asked for it by name.
+
+**Rev 0.** A document created from this step on numbers its first revision 0,
+because that is what a maritime office means by a first issue. The number
+comes from a new `first_revision_number` column, defaulting to 1, so no
+document that already has history is renumbered. §6 asked for every place
+where a revision number of 0 had been read as "no revision" to be found and
+fixed, and the two display faults left after the first pass were **proved
+first**, as §9 required:
+
+```
+FAIL!  : theTreeTooltipSaysRevZero()
+         Compared values are not the same
+           Actual   (DocumentKindIcons::tooltipFor(SpaceKind::Manual, 0)): "Manual"
+           Expected (QStringLiteral("Manual · Rev 0"))                   : "Manual · Rev 0"
+FAIL!  : theOverviewSubtitleSaysRevZero()
+         'subtitle().contains("Rev 0")' returned FALSE
+```
+
+Both were the same shape of mistake: a plain `int` used as both a number and
+a "there isn't one". They are `std::optional<int>` now, in
+`DocumentKindIcons::tooltipFor`, `DocumentLibraryTree::documentRevision`,
+`DocumentOverviewEntry::revision` and `DocumentHistoryReader`'s manual
+number — so "Rev 0" and "nothing published yet" are two different values
+rather than the same one read two ways.
+
+**The revision line.** Every publish now carries a change type and an
+effective date, and is refused without them **in the service** rather than
+only greyed in a dialog. §8 asked for that, and it matters because there are
+three publish paths — a Collection page, a whole manual, a File document —
+and a check in each dialog is three checks, one of which a later screen
+forgets. `revisionControlRefusal()` is a domain function; all three
+publishers ask it. The line itself — `Rev 3 · Content · effective 15 Mar
+2027`, or `takes effect` while the day has not come — is composed in one
+place (`DocumentRevisionLine`) and handed to the page header, the overview
+and the file view as a finished string, so they cannot word it differently.
+
+**Three defects this round's tests found in this round's own code**, each
+fixed and each with the test that caught it:
+
+1. `DocumentHistoryReader::listPageHistory` did not read `change_type_id` or
+   `effective_date`. The columns had been added to the publisher and to the
+   space-revision read, and the page-history query went on selecting what it
+   had always selected — so a revision knew when it took effect in the
+   register and did not in History, from the same database. The columns are
+   now in `DocumentRevisionRows`, one place for every revision read, which is
+   the shape of fix that stops it happening again.
+2. `DocumentSpaceRepository::mayEdit(const DocumentSpace&)` asked the library
+   scope and not the archive mark, so an archived document could still be
+   edited and published through the page repository. §3.5 says an archived
+   document is read-only; now both routes to that question agree, and the
+   screens read the same answer to decide whether to offer editing at all.
+3. The register's Effective and Next review columns formatted their dates
+   through `QLocale`, which on this machine rendered "15 січ 2026" beside an
+   overview saying "effective 15 Jan 2026". The rest of the application uses
+   `QDate::toString("dd MMM yyyy")`; the register does now too.
+
+**Status, superseded and archive.** Status is computed — Draft, Published,
+Archived — except Archived, which is an act somebody performed and therefore
+stored (`CLAUDE.md` §6.7). Every older revision is marked "Superseded by
+Rev N · date" in History, in the Record of Revisions and in a File document's
+History; opening one shows a red bar; and a copy of an old file version is
+named `ga-SUPERSEDED.pdf` rather than `ga.pdf`, because once the file is off
+this machine the program has no further say in how it is read. Archiving asks
+for a reason and refuses an empty one — "archived, no reason given" is the
+line an auditor asks about. An archived document is hidden from the tree
+unless **Show archived** is ticked, greyed and marked when it is shown, and
+keeps every revision it ever had.
+
+**Review.** Next due is the later of (the latest revision's effective date,
+the latest recorded review) plus the interval, computed at the moment of
+display. Amber within 30 days, red once the day has passed, on the overview
+and in the register. **Record review…** stores a review that found no change
+needed; one that finds a change is simply a new revision, so there is nothing
+to record for it. The module now has an `AlertProvider` for the first time —
+the sidebar badge and the daily banner count documents whose review is
+overdue or due within 30 days.
+
+§3.6 asked whether a count belonging to no vessel could be expressed without
+changing `app/`. **It can, and nothing in `app/` was changed.** An empty
+vessel id is already this module's word for the Company library everywhere
+else, `AttentionCounts::sweep` passes it through, `AlertBanner` shows the
+name it is given, and `MainWindow::showAttentionFor` treats an unknown or
+empty vessel id as "do not change the selection" while still switching to
+Documents. The reasoning is recorded in `DocumentReviewAlertProvider.h` so
+the next reader does not have to work it out again.
+
+**The register** is a table model over one repository read — one query for
+the revisions, not one per document, because a company's whole document set
+is the screen most likely to be opened on a slow machine. Ten columns,
+sortable by any of them (every cell answers a sort role with a value that
+sorts properly, so "Rev 10" does not come before "Rev 2"), a filter row for
+Kind, Owner, Status, Review due and a text box over number and title, and
+**Export CSV…** which writes what the table is *showing* — the filter
+included, because a register narrowed down to one department is the list
+somebody meant to hand over.
+
+**Applies to** is stored and shown but decides nothing yet; using it is step
+7. The case worth knowing is a vessel whose type nobody has filled in: it
+matches "All" and "named by name", and **no type at all** — not even a
+mistaken tick of every type there is. A ship quietly told that a chemical
+tanker manual applied to it, on the strength of an incomplete record, is the
+failure that rule exists to prevent.
+
+**Three editable lists** in one `lookup_item` table: vessel types in
+Settings, owner departments and change types in **Documents: ⋯ → Lists…**.
+Why they are in two places is `CLAUDE.md` §7 — adding to a module must not
+require changes in the shell — and the vessel type is core's because the
+vessel record is. The five buttons are the same for all three, and
+`core/LookupListEditor.h` is header-only with no `Q_OBJECT` so that both UI
+layers can compile their own copy: `ShipCore` is the only library both link,
+and it links `Qt6::Core` and `Qt6::Sql` rather than `Qt6::Widgets`. Defaults
+are seeded into an **empty list only** — a list that has ever had a row,
+retired ones counted, is left exactly as it is, so the office's edits are
+never undone by a later start-up. Retiring is not deleting: the entry stays
+on everything that already names it. All of it is office only, refused in the
+repository rather than by greying a button.
+
+**Shared code outside the module**, listed in `docs/roadmap-and-pending.md`
+for the Certificates chat: `core/LookupItemRepository`,
+`core/LookupListEditor.h`, `core/LookupListDefaults.h`,
+`vessel.vessel_type_id` with `Vessel::vesselTypeId`, a **Vessel type** field
+on `VesselEditForm`, and a **Vessel types** section in Settings. The vessel
+form takes its choices as plain data rather than a repository, so the eleven
+existing cases that build a form with no database at all still compile — and
+so that a form, which is UI, holds no SQL.
+
+**Verification.** Clean Debug and Release rebuilds from empty build
+directories, 0 warnings, **90/90 suites and 1146/1146 cases** in each.
+`dist\` redeployed with the exe copied first and `windeployqt --release`
+after it. The app was not launched — the developer does the on-screen checks.
+
+**Files over the ~300-line guideline (`CLAUDE.md` §9).** One grew in this
+round: `VesselRepository.cpp`, 430 → **435**, which is one column's worth of
+read, insert and update, and §8 of the spec asked for it not to grow further
+than it had to. `DocumentHistoryReader.cpp` reached 313 while the revision
+line was added and was split back to **267** by moving the row mapping into
+`DocumentRevisionRows` — the helper that fixes defect 1 above. Nothing else
+this round touched is over: `DocumentsWidget.cpp` 298 (split once, by moving
+the attachment wiring into `DocumentAttachmentWiring`),
+`DocumentLibraryToolbar.cpp` 258 (`DocumentControlToolbarItems`),
+`DocumentHistoryDialog.cpp` 294 (`DocumentHistoryComparisons`),
+`DocumentSearchQuery.cpp` 266 (`DocumentSearchTerms` and
+`DocumentNumberSearch`). Still over from earlier rounds and untouched here:
+`ManagedFileStore.cpp` 424, `CertificateListWidget.cpp` 416,
+`CertificateRepository.cpp` 413, `EndorsementRepository.cpp` 401,
+`VesselAttachmentRoots.cpp` 342, `MainWindow.cpp` 332,
+`CertificateCsvImporter.cpp` 311, `DocumentAttachmentRepository.cpp` 310,
+`DocumentPageRepository.cpp` 305, `DocumentAttachmentActions.cpp` 303,
+`CertificateCsvFormat.cpp` 302. Test files run longer by the house habit; the
+largest written this round is `tst_DocumentRegister.cpp` at 546.
+
+**Assertions changed in existing suites, with reasons.** All in
+`tst_DocumentHistoryUi`, all because §3.4 added a **Status** column to the
+page-history table and the Record of Revisions tree: the header lists now
+include it, and the note moved from column 4 to 5 in the table and from 2 to
+3 in the tree. One assertion was added there rather than changed — that row 1
+reads "Superseded by Rev 1". Several view and presenter call sites in
+`tst_DocumentLayout`, `tst_DocumentUnpublishedChanges`,
+`tst_DocumentDiscoverability` and `tst_DocumentLibraryScreen` were updated
+for signatures that now take a prepared revision line, which is a change of
+arguments and not of what is asserted.
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -5686,49 +5875,55 @@ were all updated to match.
 
 ## Next step
 
-**Document Management, step 4 — links between pages, and templates.** Steps
-1, 2, 3 and 3b are in: the library of folders and documents, the page tree,
-the editor, draft → publish, history, comparison, restore, attachments,
-search, File documents and the standard vessel folder structure. The window
-and the Documents screen have been rearranged since step 1, the
-file-only-change bug is fixed, and the discoverability round above has turned
-the library's actions into visible buttons, replaced `[M]`/`[C]`/`[F]` with
-icons, given a Manual's children their own word, filled the middle column,
-made the side panels impossible to lose, and put a checked copy of the
-database in front of every migration. Steps 2, 3 and 3b, both halves of the
-layout round and all of the discoverability round are waiting on the
-developer's on-screen checks — and step 3b has two storage decisions in its
-entry above for the developer to confirm or overrule, the standard folder
-structure's table and its seeded default being the one most likely to want
-changing.
+**Document Management, step 5 — people & sign-in, and the approval
+workflow.** Steps 1, 2, 3, 3b, 3c and 4 are in: the library of folders and
+documents, the page tree, the editor, draft → publish, history, comparison,
+restore, attachments, search, File documents, the standard vessel folder
+structure, the discoverability round, and now the document control register —
+numbers, owners, change types and effective dates, status, superseded marks,
+archive, review dates and alerts, the register with filters and CSV,
+applies-to, Rev 0 and the three editable lists.
 
-Per `docs/document-management-spec.md` §3 the step is a link from one page to
-another, and a template to start a page from. No spec for it yet — bring it
-up here first, the same way every step in this project has gone.
+Steps 2, 3, 3b, 3c and 4, both halves of the layout round and the
+file-only-change fix are all waiting on the developer's on-screen checks.
+Step 3b still has two storage decisions in its entry above to confirm or
+overrule, the standard folder structure's table and its seeded default being
+the one most likely to want changing. Step 4 has one worth a look on screen
+before step 5 builds on it: **the vessel types list is seeded once and never
+again**, so whatever the office does to it at first start is what it keeps —
+and each vessel's **Vessel type** has to be filled in by hand once, in the
+vessel form, before "applies to every chemical tanker" can mean anything.
 
-What is already in place for it. A link needs something stable to point at,
-and a page id is exactly that: ids are UUIDs, they survive a page being
-renamed, moved in the tree or published again (CLAUDE.md §6.1), so a link
-written as a page id does not break when a manual is reorganised — whereas a
-link written as a title breaks the first time somebody edits one. Worth
-deciding early, because the link has to live inside the page's HTML and
-`DocumentBlocks` will be asked to compare pages containing them.
+No spec for step 5 yet — bring it up in chat first, the same way every step
+in this project has gone.
 
-Two questions the spec will have to answer. A link into a page that is later
-**withdrawn** from a manual, or into one that is not visible to this
-installation (another vessel's space, §4.3) — what the reader sees then is a
-decision, not a detail. And whether a link counts as a change to the page
-when the page it points at changes: it does not, by the same reasoning that
-puts the attachment set on the revision rather than on the page.
+What is already in place for it. Every row in the database has recorded
+`created_by` and `updated_by` since step 2 of Certificate Control
+(`CLAUDE.md` §6.5), which is the audit trail step 5 needs and does not have
+to invent — what is missing is only a real name in those columns instead of
+the node id. `DocumentStatus` already has Draft, Published and Archived, and
+§3.3 of the register spec says in so many words that Under Review and
+Approved arrive here: they are two more values of the same computed answer,
+which is why status was made a domain function with no storage behind it.
+And `lookup_item` is the obvious home for whatever short list of roles or
+positions step 5 wants, by writing rows under a new `list_key` rather than a
+migration.
+
+The one decision to take early is **whether signing in guards anything in
+this step**. `CLAUDE.md` §11 is explicit that role-based access control
+comes last and that nothing should be designed around roles now — so step 5
+is identity and an approval state, not permissions. Keeping those apart is
+what lets the module go on working while sign-in is half built.
 
 The other thing to keep in view is that **the comparison from step 2 is what
-step 5 prints.**
+step 6 prints.**
 `DocumentDiff` returns what changed and nothing about how to show it, so the
 change bars, the Record of Revisions and the List of Effective Pages all
 have their answer already; `DocumentDiffRenderer` paints it for the screen
-and step 5 replaces that one file rather than writing a second comparison.
+and step 6 replaces that one file rather than writing a second comparison.
 The Record of Revisions is already on screen from the same reader the
-printed one will use.
+printed one will use, and the register's CSV export is the same data the
+printed register will lay out.
 
 Also worth remembering why manuals are written in the program at all:
 printing chosen pages of an *uploaded* PDF needs a renderer, and Qt PDF
@@ -5739,23 +5934,12 @@ on.
 Carried over, unchanged by this round and listed with reasons in
 `docs/roadmap-and-pending.md`: the audit trail viewer; ship-to-shore sync
 and role-based access control (deliberately last); and making the sidebar
-badge share `CertificateListRows`. One file is over the ~300-line guideline
-and says so in the entry above: `MainWindow.cpp` at 332 — splitting the shell
-window is a round of its own. The other candidate was
-`DocumentLibraryTree.cpp`, which this round took to 320 and then split back
-to 266. The module's largest production files are still
-`DocumentHistoryDialog.cpp` (311) and `DocumentAttachmentRepository.cpp`
-(310), neither touched this round.
-
-Two of step 3's decisions are the developer's to confirm or overrule, written
-out in its entry above: the FTS5 index table has no audit or sync columns
-because it is an index rather than a table of record, and `plain_text` is a
-stored derived value that §6.7 permits because the row holding it is
-immutable.
+badge share `CertificateListRows`. Files over the ~300-line guideline are
+listed in the step 4 entry above, with which of them this round touched.
 
 The developer's own pending items are on that page too: the work laptop's
 setup-time restore, two V TRE CSV rows whose survey date is before the
-certificate's issue date, and now the old `Documents/` folder, whose files
-can be deleted by hand — the program no longer knows about them.
+certificate's issue date, and the old `Documents/` folder, whose files can
+be deleted by hand — the program no longer knows about them.
 
 Full build order is in `CLAUDE.md` §11.

@@ -1,11 +1,14 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentControl.h"
 #include "modules/documents/domain/DocumentSpace.h"
 
 #include <QList>
 #include <QString>
 #include <QStringList>
 #include <QWidget>
+
+#include <optional>
 
 class QLabel;
 class QPushButton;
@@ -20,9 +23,10 @@ struct DocumentOverviewEntry {
     bool      isFolder = false;
     SpaceKind kind     = SpaceKind::Unset;
 
-    // Rev N, or 0 when it has never been published — shown as nothing rather
-    // than as "Rev 0".
-    int revision = 0;
+    // Rev N, or **absent** when it has never been published. Not a 0: from
+    // document-control-register-spec.md §6 on, Rev 0 is the first revision of
+    // every new document, so a 0 is a revision and not a gap.
+    std::optional<int> revision;
 };
 
 // **What the middle column shows when a folder, a document or an empty
@@ -50,8 +54,16 @@ public:
     // A Manual or a Collection: its kind and revision, and its table of
     // contents. `sections` empty is the real "nothing in it yet" — and only
     // then does the message say so (§5, fixing §1's bug).
-    void showDocument(const QStringList& trail, const DocumentSpace& document, int revision,
-                      const QString& revisionDate,
+    // `revisionLine` is document-control-register-spec.md §3.2's line,
+    // composed by DocumentRevisionLines, and empty when the document has
+    // published nothing — which this says in words.
+    //
+    // `reviewLine` and `urgency` are §3.6's next-review date, amber within
+    // 30 days and red once it has passed. Empty when the document has no
+    // review interval, which is the honest answer for a drawing.
+    void showDocument(const QStringList& trail, const DocumentSpace& document,
+                      const QString& revisionLine, const QString& reviewLine,
+                      ReviewUrgency urgency,
                       const QList<DocumentOverviewEntry>& sections);
 
     // §5: "This library is empty." with New folder and New document ▾.
@@ -86,6 +98,11 @@ private:
     QLabel*      m_breadcrumb = nullptr;
     QLabel*      m_heading    = nullptr;
     QLabel*      m_subtitle   = nullptr;
+
+    // §3.6: the next-review line, coloured amber or red. A label of its own
+    // rather than more words in the subtitle, because a colour on half a
+    // sentence reads as a mistake.
+    QLabel*      m_review     = nullptr;
     QTreeWidget* m_contents   = nullptr;
     QLabel*      m_empty      = nullptr;
 

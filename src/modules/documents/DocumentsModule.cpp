@@ -1,5 +1,6 @@
 #include "modules/documents/DocumentsModule.h"
 
+#include "core/LookupListDefaults.h"
 #include "modules/documents/ui/DocumentSearchPanel.h"
 #include "modules/documents/ui/DocumentsWidget.h"
 
@@ -11,6 +12,7 @@
 DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationContext& installation)
     : m_installation(installation)
     , m_vessels(database, installation)
+    , m_lookups(database, installation)
     , m_scope(installation, m_vessels)
     , m_folders(database, m_scope, installation.nodeId())
     , m_folderMoves(database, m_folders)
@@ -42,6 +44,11 @@ DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationConte
     // §1.4: a folder of the program's own, under the computer's temporary
     // location, passed down from here. Nothing below this line ever works
     // out a path for itself (CLAUDE.md §10.1).
+    , m_appliesTo(database, installation.nodeId())
+    , m_reviews(database, installation.nodeId())
+    , m_controlWrites(database, m_spaces, m_appliesTo, m_reviews)
+    , m_registerReader(database, m_spaces, m_appliesTo, m_reviews, m_lookups)
+    , m_reviewAlerts(m_scope, m_registerReader, installation)
     , m_files(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                   .filePath(QStringLiteral("Ship Management/document-attachments")))
 {
@@ -103,6 +110,18 @@ QWidget* DocumentsModule::createMainWidget(QWidget* parent)
                    << m_standardFolders.errorString();
     }
 
+    // §4: the two lists this module owns, seeded into an **empty list only**,
+    // the same rule the standard folders follow above and for the same
+    // reason — the office owns the list from then on, and a later start-up
+    // must not undo its edits. Nothing happens on a vessel installation,
+    // which has no business inventing the office's lists.
+    if (!m_lookups.ensureSeeded(LookupList::documentDepartment(),
+                                LookupListDefaults::documentDepartments())
+        || !m_lookups.ensureSeeded(LookupList::documentChangeType(),
+                                   LookupListDefaults::documentChangeTypes())) {
+        qWarning() << "Could not write the document lists:" << m_lookups.errorString();
+    }
+
     int addedFolders = 0;
     if (!m_standardFolderApplier.applyToAllVessels(&addedFolders)) {
         // Not fatal: the libraries are all still readable, and the folders
@@ -118,7 +137,8 @@ QWidget* DocumentsModule::createMainWidget(QWidget* parent)
         m_standardFolders, m_spaces, m_spaceWrites, m_pages, m_moves, m_removals, m_revisions,
         m_publisher, m_history, m_restorer, m_images, m_attachments, m_attachmentVersions,
         m_attachmentRemovals, m_attachmentSets, m_files, m_fileVersions, m_filePublisher,
-        m_search, m_status, parent);
+        m_search, m_status, m_lookups, m_controlWrites, m_appliesTo, m_registerReader,
+        m_vessels, parent);
     joinSearchToScreen();
     return m_screen;
 }
@@ -133,10 +153,10 @@ QList<Migration> DocumentsModule::migrations() const
 
 QList<AlertProvider*> DocumentsModule::alertProviders()
 {
-    // Nothing to alert about: this module has no dates that fall due (§1 of
-    // its spec — no expiry or review tracking). A later step may add
-    // something; step 1 does not.
-    return {};
+    // document-control-register-spec.md §3.6: documents whose review is
+    // overdue or due within 30 days. Step 1 of this module had nothing that
+    // fell due; a review interval is the first thing that does.
+    return {&m_reviewAlerts};
 }
 
 QWidget* DocumentsModule::createHeaderWidget(QWidget* parent)

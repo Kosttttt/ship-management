@@ -11,14 +11,34 @@ the first step 1 — a table of uploaded files, built in `47179f5` — and
 decided the module should work like Confluence instead: spaces, a page
 tree, pages read and edited in place, history. That library is removed.
 
-Steps: 1 spaces + page tree + editor + draft/publish ✅; 2 history +
+Done: 1 spaces + page tree + editor + draft/publish ✅; 2 history +
 compare ✅; 3 attachments + search ✅ (plus the unpublished-changes fix and
-the new Confluence-like layout, `406ecbb`, `e67ca4c`); **3b the library** —
-Company and per-vessel libraries, folders, documents of three kinds
-(Manual / Collection / File), standard vessel folders, attachments on the
-right (`docs/document-library-spec.md`); 4 links + templates; 5 printed output (PDF, change
-bars, Record of Revisions, List of Effective Pages, Print changed pages,
-`.odt`); 6 office → vessel packages with the master's receipt.
+the new Confluence-like layout, `406ecbb`, `e67ca4c`); **3b the library** ✅
+— Company and per-vessel libraries, folders, documents of three kinds
+(Manual / Collection / File), standard vessel folders, the three-column
+screen (`docs/document-library-spec.md`, `fe12ae2`); **3c
+discoverability** ✅ — a toolbar above the tree, icons and a Manual's own
+words, a middle column that offers the next step, side panels that cannot
+get lost, a checked copy of the database before any migration
+(`docs/documents-discoverability-spec.md`, `7d5a4e7`); **4 the document
+control register** ✅ — document numbers, owner departments, change type
+and effective date on every revision, status, superseded marks, archive,
+review dates and alerts, the register with filters and CSV, applies-to,
+Rev 0, three editable lists (`docs/document-control-register-spec.md`).
+
+The build order from here (`CLAUDE.md` §11):
+
+- **5 people & sign-in + approval workflow** — who you are, Under Review
+  and Approved. Identity arrives here; roles and permissions stay last.
+- **6 printed output** — PDF / `.odt`, change bars, Record of Revisions,
+  List of Effective Pages, "Print changed pages", and the printed register.
+- **7 office → vessel distribution & acknowledgement** — packages, the
+  master's receipt, and the first use of "applies to" and the effective
+  date to decide what goes where.
+- **8 forms, checklists & records.**
+- **9 audit reports & dashboard.**
+- **Links between pages + templates** — after 7, unless the developer asks
+  sooner.
 
 Two kinds of space: **Manual** spaces publish a whole-manual revision
 ("SMS Manual Rev 8"); **Collection** spaces (circulars, forms, each
@@ -27,6 +47,32 @@ vessel's own space) publish page by page.
 Worth remembering why manuals are written *in* the program: Qt's PDF
 module can't be built with MinGW, so the program can't print chosen pages
 of an uploaded PDF — but it can print any page it lays out itself.
+
+## Shared code the Documents module changed
+
+Listed here because the Certificates chat shares these files and would
+otherwise meet them as a surprise.
+
+- **A checked copy of the database before any migration** (step 3c):
+  `core/PreMigrationBackup`, called from `core/MigrationRunner`. Every
+  start-up that has migrations to run now copies the database first, opens
+  the copy and reads a row out of it, and refuses to migrate if that fails.
+  Nothing else has to ask for it.
+- **`lookup_item`** (step 4, migration 017): one core table for the short
+  editable lists — vessel types, document owner departments, document
+  change types — read and written through `core/LookupItemRepository`,
+  with `core/LookupListEditor.h` as the header-only five-button editor and
+  `core/LookupListDefaults.h` as the seeds. `list_key` is free text, so a
+  later module adds a list of its own by writing rows rather than a
+  migration. Office only: a vessel installation reads the lists and is
+  refused every write in the repository.
+- **`vessel.vessel_type_id`** (migration 017) → `lookup_item`, nullable and
+  NULL on every vessel that already exists. `Vessel::vesselTypeId` is read
+  and written by `VesselRepository`, and `VesselEditForm` offers it as an
+  optional **Vessel type** drop-down.
+- **Settings → Vessel types** (`app/VesselTypeSettings`): a new section of
+  the Settings page, between the per-vessel attachment folders and the
+  database backup, editing that list. Office only.
 
 ## Certificate Control — complete ✅
 
@@ -58,14 +104,22 @@ Decided, not forgotten:
   use `CertificateListRows` is the obvious next move, left out because it
   could change what the badge counts.
 
-Code size, to tidy when that code is next touched (`CLAUDE.md` §9):
-- `CertificateListWidget.cpp` (416) — grown three rounds running; the
-  constructor is the bulk.
-- `VesselRepository.cpp` (430), `ManagedFileStore.cpp` (424),
-  `EndorsementRepository.cpp` (414), `CertificateRepository.cpp` (402),
-  `VesselAttachmentRoots.cpp` (342), `MainWindow.cpp` (340).
-- Tests: `tst_CertificateCsvImportSurveys.cpp` (430),
-  `tst_CertificateListRows.cpp` (367).
+Code size, to tidy when that code is next touched (`CLAUDE.md` §9). Measured
+after step 4:
+- `VesselRepository.cpp` (435) — grew by five lines in step 4 for
+  `vessel_type_id`, which is one column's worth of read, insert and update.
+  §8 of that spec asked for it not to grow further than it had to.
+- `ManagedFileStore.cpp` (424), `CertificateListWidget.cpp` (416),
+  `CertificateRepository.cpp` (413), `EndorsementRepository.cpp` (401),
+  `VesselAttachmentRoots.cpp` (342), `MainWindow.cpp` (332),
+  `CertificateCsvImporter.cpp` (311), `DocumentAttachmentRepository.cpp`
+  (310), `DocumentPageRepository.cpp` (305),
+  `DocumentAttachmentActions.cpp` (303), `CertificateCsvFormat.cpp` (302).
+  None of these changed in step 4.
+- Tests run longer than source by the house habit; the largest are
+  `tst_ManagedFileStore.cpp` (635), `tst_Alerts.cpp` (623),
+  `tst_DocumentRegister.cpp` (546) and `tst_VesselRepositoryWrites.cpp`
+  (526).
 
 Environment, low priority: no SQLite viewer installed (DB Browser for
 SQLite suggested); Qt Creator's F5 doesn't stop on breakpoints (Ctrl+R
@@ -77,6 +131,11 @@ works).
   window 30 Sep 2027 – 30 Mar 2029; No. 13 (DOC) annual window open since
   21 Sep 2026 — record this year's annual verification if it's done.
 - **Documents step 1 on-screen check** (see the round's report).
+- **Documents step 4 on-screen check.** Two things to do once, which nothing
+  can do for you: look over the **Vessel types** list in Settings (it is
+  seeded once and never again, so what you leave there is what you keep),
+  and set each vessel's **Vessel type** in the vessel form — until a vessel
+  has one, "applies to every chemical tanker" cannot match it.
 - **Delete the old `Documents` folder** from the removed version 1.0 by hand —
   the program no longer knows those files exist.
 

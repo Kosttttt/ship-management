@@ -1,5 +1,6 @@
 #include "modules/documents/data/DocumentSearchQuery.h"
 
+#include "modules/documents/data/DocumentSearchTerms.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
 
 #include <QHash>
@@ -12,67 +13,10 @@ namespace {
 // §2.1: fewer than two characters finds nothing rather than everything.
 constexpr int kMinimumQueryLength = 2;
 
-// How much of the page to show around a match, in characters.
-constexpr int kExtractRadius = 60;
-
-// A few words either side of the first match, so a result says why it is a
-// result.
-QString extractAround(const QString& text, const QStringList& terms)
-{
-    int at = -1;
-    for (const QString& term : terms) {
-        const int found = text.indexOf(term, 0, Qt::CaseInsensitive);
-        if (found >= 0 && (at < 0 || found < at)) {
-            at = found;
-        }
-    }
-    if (at < 0) {
-        return QString();
-    }
-
-    const int from   = qMax(0, at - kExtractRadius);
-    const int length = qMin(text.size() - from, kExtractRadius * 2);
-
-    QString extract = text.mid(from, length).simplified();
-    if (from > 0) {
-        extract.prepend(QStringLiteral("…"));
-    }
-    if (from + length < text.size()) {
-        extract.append(QStringLiteral("…"));
-    }
-    return extract;
-}
-
-// "?, ?, ?" for an IN clause of n values.
-QString placeholders(int count)
-{
-    QStringList marks;
-    for (int index = 0; index < count; ++index) {
-        marks.append(QStringLiteral("?"));
-    }
-    return marks.join(QStringLiteral(", "));
-}
-
-// "(x LIKE ? OR y LIKE ?) AND (…)" — one pair per word, because every word
-// must appear (§2.2).
-QString allWordsCondition(const QString& expression, int termCount)
-{
-    QStringList conditions;
-    for (int index = 0; index < termCount; ++index) {
-        conditions.append(expression);
-    }
-    return conditions.join(QStringLiteral(" AND "));
-}
-
-void bindLikeTerms(QSqlQuery& query, const QStringList& terms, int fieldsPerTerm)
-{
-    for (const QString& term : terms) {
-        const QString like = QStringLiteral("%%%1%%").arg(term);
-        for (int field = 0; field < fieldsPerTerm; ++field) {
-            query.addBindValue(like);
-        }
-    }
-}
+using DocumentSearchTerms::allWordsCondition;
+using DocumentSearchTerms::bindLikeTerms;
+using DocumentSearchTerms::extractAround;
+using DocumentSearchTerms::placeholders;
 
 } // namespace
 
@@ -80,28 +24,8 @@ DocumentSearchQuery::DocumentSearchQuery(QSqlDatabase&            database,
                                          DocumentSpaceRepository& spaces)
     : m_database(database)
     , m_spaces(spaces)
+    , m_numbers(database)
 {
-}
-
-QStringList DocumentSearchQuery::termsOf(const QString& text)
-{
-    QStringList terms;
-    QString     current;
-
-    for (const QChar character : text) {
-        if (character.isLetterOrNumber()) {
-            current.append(character);
-            continue;
-        }
-        if (!current.isEmpty()) {
-            terms.append(current);
-            current.clear();
-        }
-    }
-    if (!current.isEmpty()) {
-        terms.append(current);
-    }
-    return terms;
 }
 
 bool DocumentSearchQuery::visibleSpaceIds(QStringList* spaceIds)
@@ -252,12 +176,33 @@ bool DocumentSearchQuery::matchAttachments(const QStringList& terms,
     return true;
 }
 
+bool DocumentSearchQuery::matchDocumentNumbers(const QStringList& terms,
+                                               const QStringList& spaceIds,
+                                               QList<Hit>*        hits)
+{
+    QList<DocumentNumberSearch::Match> matched;
+    if (!m_numbers.matching(terms, spaceIds, &matched)) {
+        m_errorString = m_numbers.errorString();
+        return false;
+    }
+
+    for (const DocumentNumberSearch::Match& document : matched) {
+        Hit hit;
+        hit.kind           = Hit::Kind::Document;
+        hit.spaceId        = document.documentId;
+        hit.title          = document.name;
+        hit.documentNumber = document.number;
+        hits->append(hit);
+    }
+    return true;
+}
+
 bool DocumentSearchQuery::run(const QString& text, QList<Hit>* hits)
 {
     m_errorString.clear();
     hits->clear();
 
-    const QStringList terms = termsOf(text);
+    const QStringList terms = DocumentSearchTerms::wordsOf(text);
     if (terms.join(QString()).size() < kMinimumQueryLength) {
         return true; // too short to mean anything (§2.1)
     }
@@ -270,13 +215,28 @@ bool DocumentSearchQuery::run(const QString& text, QList<Hit>* hits)
         return true; // nothing visible here, so nothing to find
     }
 
+    QList<Hit> byNumber;
     QList<Hit> byText;
     QList<Hit> byTitle;
     QList<Hit> attachments;
-    if (!matchPageText(terms, spaceIds, &byText) || !matchTitles(terms, spaceIds, &byTitle)
+    if (!matchDocumentNumbers(terms, spaceIds, &byNumber)
+        || !matchPageText(terms, spaceIds, &byText) || !matchTitles(terms, spaceIds, &byTitle)
         || !matchAttachments(terms, spaceIds, &attachments)) {
         return false;
     }
+
+    // §3.8: the number in front of every result's title, so a reader can see
+    // which controlled document a page belongs to without opening it.
+    QHash<QString, QString> numbers;
+    if (!m_numbers.all(spaceIds, &numbers)) {
+        m_errorString = m_numbers.errorString();
+        return false;
+    }
+
+    // §3.8: the document a number matched is the most precise answer there
+    // is — somebody who typed a document number wanted that document — so it
+    // comes first.
+    hits->append(byNumber);
 
     // A page found both ways appears once, and keeps the extract from its
     // text — which says more than its title repeated back.
@@ -291,6 +251,12 @@ bool DocumentSearchQuery::run(const QString& text, QList<Hit>* hits)
         }
     }
     hits->append(attachments);
+
+    for (Hit& hit : *hits) {
+        if (hit.documentNumber.isEmpty()) {
+            hit.documentNumber = numbers.value(hit.spaceId);
+        }
+    }
     return true;
 }
 

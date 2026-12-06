@@ -84,7 +84,7 @@ private:
                                              s.spaces, s.spaceWrites, s.standardApplier,
                                              s.standardFolders, s.pages, s.moves,
                                              s.pageRemovals, s.revisions, s.publisher,
-                                             s.status, s.filePublisher);
+                                             s.status, s.filePublisher, s.lookups);
         tree->setLibrary(QString());
         return tree;
     }
@@ -156,7 +156,8 @@ void TestDocumentDiscoverability::aManualWithSectionsDoesNotSayItHasNone()
     DocumentDetailView      detail(s.images);
     DocumentAttachmentPanel attachments(s.attachments);
     DocumentDetailPresenter presenter(s.spaces, s.pages, s.status, s.filePublisher,
-                                      s.revisions, tree, &detail, &attachments, nullptr);
+                                      s.revisions, s.lookups, s.registerReader, tree,
+                                      &detail, &attachments, nullptr);
 
     QTreeWidget* widget = treeWidgetOf(tree);
     QVERIFY(widget != nullptr);
@@ -206,7 +207,8 @@ void TestDocumentDiscoverability::aFoldedAttachmentsPanelCanBeReopened()
 
     DocumentLibraryTree*    tree = newTree(s);
     DocumentDetailPresenter presenter(s.spaces, s.pages, s.status, s.filePublisher,
-                                      s.revisions, tree, detail, attachments, nullptr);
+                                      s.revisions, s.lookups, s.registerReader, tree,
+                                      detail, attachments, nullptr);
 
     presenter.selected(tree->selectedNode());
 
@@ -472,7 +474,8 @@ void TestDocumentDiscoverability::aManualNeverSaysPageAndACollectionAlwaysDoes()
 
     DocumentPageState state;
     state.page = *page;
-    view.showPage(state, manual, {QStringLiteral("SMS"), QStringLiteral("Office")}, true);
+    view.showPage(state, manual, QString(), {QStringLiteral("SMS"), QStringLiteral("Office")},
+                  true);
     for (QLabel* label : view.findChildren<QLabel*>()) {
         QVERIFY2(!label->text().contains(QStringLiteral(" page"), Qt::CaseInsensitive),
                  qPrintable(QStringLiteral("a manual's page view said: %1").arg(label->text())));
@@ -491,7 +494,8 @@ void TestDocumentDiscoverability::anEmptyManualSaysSoAndOffersANewSection()
     DocumentDetailView      detail(s.images);
     DocumentAttachmentPanel attachments(s.attachments);
     DocumentDetailPresenter presenter(s.spaces, s.pages, s.status, s.filePublisher,
-                                      s.revisions, tree, &detail, &attachments, nullptr);
+                                      s.revisions, s.lookups, s.registerReader, tree,
+                                      &detail, &attachments, nullptr);
 
     tree->select(manualId, /*isFolder=*/false);
     presenter.selected(tree->selectedNode());
@@ -520,7 +524,8 @@ void TestDocumentDiscoverability::aFolderShowsWhatIsInItAndAnEmptyLibrarySaysSo(
     DocumentDetailView      detail(s.images);
     DocumentAttachmentPanel attachments(s.attachments);
     DocumentDetailPresenter presenter(s.spaces, s.pages, s.status, s.filePublisher,
-                                      s.revisions, tree, &detail, &attachments, nullptr);
+                                      s.revisions, s.lookups, s.registerReader, tree,
+                                      &detail, &attachments, nullptr);
 
     // §5: "Empty library: 'This library is empty.' with New folder and New
     // document ▾."

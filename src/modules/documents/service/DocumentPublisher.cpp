@@ -30,9 +30,17 @@ DocumentPublisher::DocumentPublisher(QSqlDatabase& database, DocumentSpaceReposi
 {
 }
 
-bool DocumentPublisher::publishPage(const QString& pageId, const QString& note)
+bool DocumentPublisher::publishPage(const QString& pageId, const QString& note,
+                                   const DocumentRevisionControl& control)
 {
     m_errorString.clear();
+
+    // §3.2's revision line first, before anything is read or written: a
+    // revision that cannot say why it was issued is not published at all.
+    m_errorString = revisionControlRefusal(control);
+    if (!m_errorString.isEmpty()) {
+        return false;
+    }
 
     // The write rule first, so a vessel cannot publish into a company space
     // (§4.3). The repository owns that question; this asks it.
@@ -80,7 +88,7 @@ bool DocumentPublisher::publishPage(const QString& pageId, const QString& note)
         return false;
     }
 
-    if (!m_writer.write(*page, QString(), /*withdrawing=*/false, note, nullptr)) {
+    if (!m_writer.write(*page, QString(), /*withdrawing=*/false, control, note, nullptr)) {
         m_errorString = m_writer.errorString();
         return false;
     }
@@ -147,9 +155,16 @@ bool DocumentPublisher::pendingChanges(const QString& spaceId, QList<PendingChan
     return true;
 }
 
-bool DocumentPublisher::publishManual(const QString& spaceId, const QString& note, int* newNumber)
+bool DocumentPublisher::publishManual(const QString& spaceId, const QString& note,
+                                     const DocumentRevisionControl& control, int* newNumber)
 {
     m_errorString.clear();
+
+    // As for a page (§3.2, §8).
+    m_errorString = revisionControlRefusal(control);
+    if (!m_errorString.isEmpty()) {
+        return false;
+    }
 
     std::optional<DocumentSpace> space;
     if (!m_spaces.findById(spaceId, &space)) {
@@ -201,7 +216,7 @@ bool DocumentPublisher::publishManual(const QString& spaceId, const QString& not
     }
 
     QString spaceRevisionId;
-    if (!m_revisions.insertSpaceRevision(spaceId, number, note, &spaceRevisionId)) {
+    if (!m_revisions.insertSpaceRevision(spaceId, number, note, control, &spaceRevisionId)) {
         m_errorString = m_revisions.errorString();
         return false;
     }
@@ -218,7 +233,7 @@ bool DocumentPublisher::publishManual(const QString& spaceId, const QString& not
         // this revision is issued with. The note stays empty: a manual has
         // one note, written on the space revision above.
         const bool withdrawing = change.kind == PendingChange::Kind::Withdrawn;
-        if (!m_writer.write(*page, spaceRevisionId, withdrawing, QString(), nullptr)) {
+        if (!m_writer.write(*page, spaceRevisionId, withdrawing, control, QString(), nullptr)) {
             m_errorString = m_writer.errorString();
             return false;
         }

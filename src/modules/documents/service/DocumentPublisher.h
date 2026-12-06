@@ -1,5 +1,7 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentControl.h"
+
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -47,7 +49,12 @@ public:
     //
     // Refused for a page in a Manual space: there, a page is published as
     // part of its manual's revision and never on its own (§6.2).
-    bool publishPage(const QString& pageId, const QString& note);
+    // `control` is §3.2's revision line — the change type and the effective
+    // date. **Refused here when it is incomplete**, and not only greyed in
+    // the dialog, so that every route to a published revision carries one
+    // (§8).
+    bool publishPage(const QString& pageId, const QString& note,
+                     const DocumentRevisionControl& control);
 
     // Everything a manual's next revision would cover, in tree order so the
     // dialog reads like the manual.
@@ -60,7 +67,8 @@ public:
     //
     // The note is required here: a revision of a controlled manual with no
     // statement of what changed is not a record of anything.
-    bool publishManual(const QString& spaceId, const QString& note, int* newNumber = nullptr);
+    bool publishManual(const QString& spaceId, const QString& note,
+                       const DocumentRevisionControl& control, int* newNumber = nullptr);
 
     // The titles a manual revision withdrew.
     //

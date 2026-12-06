@@ -43,7 +43,7 @@ QString publishPage(Stack& s, const QString& spaceId, const QString& title,
     if (!s.pages.saveDraft(pageId, title, paragraph(text))) {
         return QString();
     }
-    if (!s.publisher.publishPage(pageId, QString())) {
+    if (!s.publisher.publishPage(pageId, QString(), anyControl(s))) {
         return QString();
     }
     return pageId;

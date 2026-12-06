@@ -2,11 +2,14 @@
 
 #include "app/IModule.h"
 #include "core/InstallationContext.h"
+#include "core/LookupItemRepository.h"
 #include "core/VesselRepository.h"
+#include "modules/documents/data/DocumentAppliesTo.h"
 #include "modules/documents/data/DocumentAttachmentRemovals.h"
 #include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentAttachmentVersions.h"
+#include "modules/documents/data/DocumentControlWrites.h"
 #include "modules/documents/data/DocumentFileVersions.h"
 #include "modules/documents/data/DocumentFolderMoves.h"
 #include "modules/documents/data/DocumentFolderRemovals.h"
@@ -16,6 +19,8 @@
 #include "modules/documents/data/DocumentPageMoves.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/data/DocumentRegisterReader.h"
+#include "modules/documents/data/DocumentReviews.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSearchIndex.h"
 #include "modules/documents/data/DocumentSearchQuery.h"
@@ -24,6 +29,7 @@
 #include "modules/documents/data/DocumentSpaceWrites.h"
 #include "modules/documents/data/DocumentStandardFolderApplier.h"
 #include "modules/documents/data/DocumentStandardFolders.h"
+#include "modules/documents/DocumentReviewAlertProvider.h"
 #include "modules/documents/service/DocumentAttachmentFiles.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
@@ -93,6 +99,11 @@ private:
     // installation may see at all (document-library-spec.md §4).
     VesselRepository m_vessels;
 
+    // The editable short lists (document-control-register-spec.md §4). Core's
+    // table and core's repository; this module asks for its two lists by key
+    // and never reaches into another module's tables (CLAUDE.md §5).
+    LookupItemRepository m_lookups;
+
     // **Who may see and change which library** (§4), in one place, consulted
     // by every repository below. Declared before all of them.
     DocumentLibraryScope m_scope;
@@ -146,6 +157,19 @@ private:
     // After the documents and the revisions, which the publisher asks.
     DocumentFileVersions  m_fileVersions;
     DocumentFilePublisher m_filePublisher;
+
+    // **The document control register**
+    // (document-control-register-spec.md §3, §7). In dependency order: the
+    // two small tables first, then the writes and the one register read that
+    // both of them and the lists feed.
+    DocumentAppliesTo      m_appliesTo;
+    DocumentReviews        m_reviews;
+    DocumentControlWrites  m_controlWrites;
+    DocumentRegisterReader m_registerReader;
+
+    // §3.6: the sidebar badge and the daily banner. After the reader it
+    // counts through.
+    DocumentReviewAlertProvider m_reviewAlerts;
 
     // Getting a file out of the database and onto the computer (§1.4). The
     // folder is passed in from here and never worked out further down.

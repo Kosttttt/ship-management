@@ -12,10 +12,12 @@
 
 VesselDetailPage::VesselDetailPage(VesselRepository&          repository,
                                    const InstallationContext& installation,
+                                   QSqlDatabase&              connection,
                                    QWidget*                   parent)
     : QWidget(parent)
     , m_repository(repository)
     , m_installation(installation)
+    , m_lookups(connection, installation)
 {
     auto* heading = new QLabel(tr("Vessel particulars"), this);
     QFont headingFont = heading->font();
@@ -53,6 +55,16 @@ VesselDetailPage::VesselDetailPage(VesselRepository&          repository,
 
 void VesselDetailPage::reload()
 {
+    // §4: before the vessel, so that setVessel() below can select this
+    // vessel's own type out of a drop-down that already has it. A list that
+    // cannot be read costs one optional field and is not worth a dialog —
+    // and on a vessel installation it is read-only anyway.
+    QList<LookupItem> types;
+    if (!m_lookups.list(LookupList::vesselType(), &types)) {
+        qWarning() << "Could not read the vessel types:" << m_lookups.errorString();
+    }
+    m_form->setVesselTypes(types);
+
     std::optional<Vessel> vessel;
     if (!m_repository.findById(m_installation.vesselId(), &vessel)) {
         qWarning() << "Could not load this vessel:" << m_repository.errorString();

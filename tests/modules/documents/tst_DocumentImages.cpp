@@ -209,7 +209,7 @@ void TestDocumentImages::anEditedPictureIsANewRowAndTheOlderRevisionKeepsTheOld(
                             QStringLiteral("<p><img src=\"%1:%2\"></p>")
                                 .arg(QString::fromLatin1(DocumentRichEdit::imageScheme()),
                                      firstImage)));
-    QVERIFY(publisher.publishPage(pageId, QString()));
+    QVERIFY(publisher.publishPage(pageId, QString(), anyControl(s)));
 
     // The plan is redrawn and the page edited again.
     QString secondImage;
@@ -219,7 +219,7 @@ void TestDocumentImages::anEditedPictureIsANewRowAndTheOlderRevisionKeepsTheOld(
                             QStringLiteral("<p><img src=\"%1:%2\"></p>")
                                 .arg(QString::fromLatin1(DocumentRichEdit::imageScheme()),
                                      secondImage)));
-    QVERIFY(publisher.publishPage(pageId, QStringLiteral("New mooring plan")));
+    QVERIFY(publisher.publishPage(pageId, QStringLiteral("New mooring plan"), anyControl(s)));
 
     // **Two rows, not one overwritten.** This is the whole reason pictures
     // are immutable: Rev 1 of a page has to still show the plan that was in

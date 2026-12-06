@@ -55,10 +55,10 @@ void TestDocumentRestore::restoreCopiesTheRevisionIntoTheDraftAndPublishesNothin
 
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Circular 01 — first"),
                               paragraph(QStringLiteral("Sound the tanks."))));
-    QVERIFY(s.publisher.publishPage(pageId, QStringLiteral("First issue")));
+    QVERIFY(s.publisher.publishPage(pageId, QStringLiteral("First issue"), anyControl(s)));
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Circular 01 — second"),
                               paragraph(QStringLiteral("Sound the tanks twice."))));
-    QVERIFY(s.publisher.publishPage(pageId, QStringLiteral("Second issue")));
+    QVERIFY(s.publisher.publishPage(pageId, QStringLiteral("Second issue"), anyControl(s)));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(pageId, &history));
@@ -73,12 +73,14 @@ void TestDocumentRestore::restoreCopiesTheRevisionIntoTheDraftAndPublishesNothin
     QCOMPARE(page->draftTitle, QStringLiteral("Circular 01 — first"));
     QCOMPARE(page->draftContent, first.content);
 
-    // **Nothing was published.** Still two revisions, and Rev 2 is still what
-    // is in force — restoring is an edit, not an issue (§5).
+    // **Nothing was published.** Still two revisions, and the newer of them —
+    // Rev 1, since a first issue is Rev 0
+    // (document-control-register-spec.md §6) — is still what is in force:
+    // restoring is an edit, not an issue (§5).
     QCOMPARE(rowCountOf(s.db, QStringLiteral("document_page_revision")), 2);
     std::optional<DocumentPageRevision> inForce;
     QVERIFY(s.revisions.latestPageRevision(pageId, &inForce));
-    QCOMPARE(inForce->number, 2);
+    QCOMPARE(inForce->number, 1);
     QCOMPARE(inForce->title, QStringLiteral("Circular 01 — second"));
 }
 
@@ -94,28 +96,29 @@ void TestDocumentRestore::aRestoredDraftPublishesAsANewRevision()
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
 
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("First"), paragraph(QStringLiteral("One"))));
-    QVERIFY(s.publisher.publishPage(pageId, QString()));
+    QVERIFY(s.publisher.publishPage(pageId, QString(), anyControl(s)));
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Second"), paragraph(QStringLiteral("Two"))));
-    QVERIFY(s.publisher.publishPage(pageId, QString()));
+    QVERIFY(s.publisher.publishPage(pageId, QString(), anyControl(s)));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(pageId, &history));
     const QString firstRevisionId = history.at(1).revision.id;
 
     QVERIFY(s.restorer.restoreIntoDraft(firstRevisionId));
-    QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("Reverted to the first issue")),
+    QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("Reverted to the first issue"), anyControl(s)),
              qPrintable(s.publisher.errorString()));
 
     QVERIFY(s.history.listPageHistory(pageId, &history));
     QCOMPARE(history.size(), 3);
-    QCOMPARE(history.at(0).revision.number, 3);
+    // The third issue is Rev 2 since Rev 0 (§6).
+    QCOMPARE(history.at(0).revision.number, 2);
     QCOMPARE(history.at(0).revision.title, QStringLiteral("First"));
     QVERIFY(history.at(0).revision.content.contains(QStringLiteral("One")));
 
-    // Rev 1 is untouched — same id, same number, same note. An immutable
+    // The first issue is untouched — same id, same number, same note. An immutable
     // table stayed immutable.
     QCOMPARE(history.at(2).revision.id, firstRevisionId);
-    QCOMPARE(history.at(2).revision.number, 1);
+    QCOMPARE(history.at(2).revision.number, 0);
     QCOMPARE(history.at(2).revision.title, QStringLiteral("First"));
 }
 
@@ -139,10 +142,10 @@ void TestDocumentRestore::restoreIsRefusedOnAReadOnlySpace()
                                     &companyPage));
         QVERIFY(office.pages.saveDraft(companyPage, QStringLiteral("Chapter 5"),
                                        paragraph(QStringLiteral("First"))));
-        QVERIFY(office.publisher.publishPage(companyPage, QString()));
+        QVERIFY(office.publisher.publishPage(companyPage, QString(), anyControl(office)));
         QVERIFY(office.pages.saveDraft(companyPage, QStringLiteral("Chapter 5"),
                                        paragraph(QStringLiteral("Second"))));
-        QVERIFY(office.publisher.publishPage(companyPage, QString()));
+        QVERIFY(office.publisher.publishPage(companyPage, QString(), anyControl(office)));
 
         QList<DocumentHistoryReader::PageHistoryEntry> history;
         QVERIFY(office.history.listPageHistory(companyPage, &history));
@@ -182,10 +185,10 @@ void TestDocumentRestore::aWithdrawnPagesRevisionIsReadableButNotRestorable()
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 6"), &chapter));
     QVERIFY(s.pages.saveDraft(chapter, QStringLiteral("Chapter 6"),
                               paragraph(QStringLiteral("Towing"))));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     QVERIFY(s.pageRemovals.setWithdrawPending(chapter, true));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 withdrawn"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 withdrawn"), anyControl(s), nullptr));
 
     QList<DocumentSpaceRevision> spaceRevisions;
     QVERIFY(s.history.listSpaceRevisions(spaceId, &spaceRevisions));

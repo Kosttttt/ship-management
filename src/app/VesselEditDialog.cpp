@@ -10,6 +10,7 @@
 
 VesselEditDialog::VesselEditDialog(VesselRepository&            repository,
                                    const std::optional<Vessel>& existing,
+                                   const QList<LookupItem>&     vesselTypes,
                                    QWidget*                     parent)
     : QDialog(parent)
     , m_repository(repository)
@@ -19,6 +20,7 @@ VesselEditDialog::VesselEditDialog(VesselRepository&            repository,
     setModal(true);
 
     m_form = new VesselEditForm(this);
+    m_form->setVesselTypes(vesselTypes);
     if (existing.has_value()) {
         m_form->setVessel(*existing);
     }

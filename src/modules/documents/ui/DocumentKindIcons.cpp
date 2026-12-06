@@ -1,5 +1,6 @@
 #include "modules/documents/ui/DocumentKindIcons.h"
 
+#include "modules/documents/domain/DocumentRevisionLine.h"
 #include "modules/documents/domain/DocumentWords.h"
 
 #include <QApplication>
@@ -108,15 +109,15 @@ QIcon DocumentKindIcons::forKind(SpaceKind kind)
     return QIcon();
 }
 
-QString DocumentKindIcons::tooltipFor(SpaceKind kind, int revision)
+QString DocumentKindIcons::tooltipFor(SpaceKind kind, std::optional<int> revision)
 {
     const QString name = DocumentWords::kindCapitalised(kind);
-    if (revision <= 0) {
+    if (!revision.has_value()) {
         return name;
     }
     // "Manual · Rev 4" (§4). The middle dot rather than a dash: it reads as
     // two facts about one thing rather than a range.
-    return translated("%1 · Rev %2").arg(name).arg(revision);
+    return translated("%1 · %2").arg(name, DocumentRevisionLine::label(*revision));
 }
 
 QString DocumentKindIcons::folderTooltip()

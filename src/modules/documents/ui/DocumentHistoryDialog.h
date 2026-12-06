@@ -2,6 +2,7 @@
 
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/domain/DocumentPage.h"
+#include "modules/documents/ui/DocumentHistoryComparisons.h"
 
 #include <QDialog>
 #include <QList>
@@ -49,16 +50,13 @@ private:
     QList<int> selectedRows() const;
 
     void viewSelected();
-    void compareWithPrevious();
-    void compareWithAnother();
     void restoreSelected();
 
-    // Opens the comparison of two revisions of this page, older on the left
-    // of the legend whichever way round they were picked.
-    void compareRevisions(const DocumentPageRevision& older,
-                          const DocumentPageRevision& newer);
-
     QString describe(const DocumentHistoryReader::PageHistoryEntry& entry) const;
+
+    // document-control-register-spec.md §3.3, §3.4: "Current" for the latest
+    // revision, "Superseded by Rev N · date" for every older one.
+    QString statusOf(int row) const;
 
     DocumentHistoryReader&  m_history;
     DocumentRestorer&       m_restorer;
@@ -67,6 +65,10 @@ private:
     // Which files each revision was published with, so a comparison can say
     // so under its legend (§1.2 of document-attachments-search-spec.md).
     DocumentAttachmentSets& m_sets;
+
+    // Compare with previous and Compare…, in a class of their own beside
+    // this one (CLAUDE.md §9).
+    DocumentHistoryComparisons m_comparisons;
 
     QTableWidget* m_table           = nullptr;
     QPushButton*  m_viewButton      = nullptr;

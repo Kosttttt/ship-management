@@ -1,5 +1,6 @@
 #include "modules/documents/ui/DocumentPageActions.h"
 
+#include "core/LookupItemRepository.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/service/DocumentPublisher.h"
@@ -21,10 +22,12 @@ QString translated(const char* text)
 
 DocumentPageActions::DocumentPageActions(DocumentPageRepository& pages,
                                          DocumentRevisionStore&  revisions,
-                                         DocumentPublisher& publisher, QWidget* dialogParent)
+                                         DocumentPublisher&    publisher,
+                                         LookupItemRepository& lookups, QWidget* dialogParent)
     : m_pages(pages)
     , m_revisions(revisions)
     , m_publisher(publisher)
+    , m_lookups(lookups)
     , m_parent(dialogParent)
 {
 }
@@ -84,17 +87,24 @@ bool DocumentPageActions::publishPage(const QString& pageId)
     int next = 0;
     m_revisions.nextPageNumber(pageId, &next);
 
+    // The change types §3.2 asks for, without the retired ones: a retired
+    // entry stays on the revisions that already name it and is not offered
+    // for a new choice (§4).
+    QList<LookupItem> changeTypes;
+    m_lookups.list(LookupList::documentChangeType(), &changeTypes);
+
     DocumentPublishDialog* dialog =
-        DocumentPublishDialog::forPage(page->draftTitle, next, m_parent);
-    const int     answer = dialog->exec();
-    const QString note   = dialog->note();
+        DocumentPublishDialog::forPage(page->draftTitle, next, changeTypes, m_parent);
+    const int                     answer  = dialog->exec();
+    const QString                 note    = dialog->note();
+    const DocumentRevisionControl control = dialog->control();
     dialog->deleteLater();
 
     if (answer != QDialog::Accepted) {
         return false;
     }
 
-    if (!m_publisher.publishPage(pageId, note)) {
+    if (!m_publisher.publishPage(pageId, note, control)) {
         QMessageBox::warning(m_parent, translated("Could not publish the page"),
                              m_publisher.errorString());
         return false;

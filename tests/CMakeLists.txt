@@ -23,6 +23,7 @@ add_ship_test(tst_ImoNumberValidator     core/tst_ImoNumberValidator.cpp)
 add_ship_test(tst_InstallationRepository core/tst_InstallationRepository.cpp)
 add_ship_test(tst_VesselRepositoryScope  core/tst_VesselRepositoryScope.cpp)
 add_ship_test(tst_VesselRepositoryWrites core/tst_VesselRepositoryWrites.cpp)
+add_ship_test(tst_LookupItemRepository  core/tst_LookupItemRepository.cpp)
 add_ship_test(tst_VesselEditForm         app/tst_VesselEditForm.cpp ShipApp)
 add_ship_test(tst_FirstRunRestore        app/tst_FirstRunRestore.cpp ShipApp)
 
@@ -105,6 +106,7 @@ ship_add_migrations(tst_InstallationRepository)
 ship_add_migrations(tst_FirstRunRestore)
 ship_add_migrations(tst_VesselRepositoryScope)
 ship_add_migrations(tst_VesselRepositoryWrites)
+ship_add_migrations(tst_LookupItemRepository)
 ship_add_migrations(tst_AppSettingRepository)
 ship_add_migrations(tst_DatabaseBackup)
 ship_add_migrations(tst_BackupFileInspector)
@@ -186,6 +188,35 @@ add_ship_test(tst_DocumentDiff
 add_ship_test(tst_DocumentHistory
     modules/documents/tst_DocumentHistory.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentHistory)
+
+add_ship_test(tst_DocumentRevisionZero
+    modules/documents/tst_DocumentRevisionZero.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentRevisionZero)
+
+add_ship_test(tst_DocumentRevisionControl
+    modules/documents/tst_DocumentRevisionControl.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentRevisionControl)
+
+add_ship_test(tst_DocumentAppliesTo
+    modules/documents/tst_DocumentAppliesTo.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentAppliesTo)
+
+add_ship_test(tst_DocumentArchive
+    modules/documents/tst_DocumentArchive.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentArchive)
+
+add_ship_test(tst_DocumentReview
+    modules/documents/tst_DocumentReview.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentReview)
+
+add_ship_test(tst_DocumentSuperseded
+    modules/documents/tst_DocumentSuperseded.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentSuperseded)
+
+add_ship_test(tst_DocumentRegister
+    modules/documents/tst_DocumentRegister.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentRegister)
+
 add_ship_test(tst_DocumentDiffRendering
     modules/documents/tst_DocumentDiffRendering.cpp ShipDocuments)
 add_ship_test(tst_DocumentHistoryUi
@@ -225,6 +256,10 @@ ship_add_migrations(tst_DocumentLayout)
 add_ship_test(tst_DocumentLibraryMigration
     modules/documents/tst_DocumentLibraryMigration.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentLibraryMigration)
+
+add_ship_test(tst_DocumentControlMigration
+    modules/documents/tst_DocumentControlMigration.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentControlMigration)
 
 add_ship_test(tst_DocumentLibraryFolders
     modules/documents/tst_DocumentLibraryFolders.cpp ShipDocuments)

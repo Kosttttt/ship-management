@@ -1,5 +1,8 @@
 #pragma once
 
+#include "modules/documents/data/DocumentNumberSearch.h"
+
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -49,6 +52,11 @@ public:
         enum class Kind {
             Page,
             Attachment,
+
+            // document-control-register-spec.md §3.8: the document itself,
+            // found by its document number. `pageId` is empty — there is no
+            // page to open, only the document.
+            Document,
         };
 
         Kind    kind = Kind::Page;
@@ -65,6 +73,10 @@ public:
         // A few words either side of the match, for the second line of the
         // result. Empty when the title itself is the match.
         QString extract;
+
+        // §3.8: "its results show the number before the title". The number of
+        // the document the hit is in, empty when that document has none.
+        QString documentNumber;
     };
 
     // At least two characters (§2.1); fewer finds nothing rather than
@@ -81,17 +93,25 @@ public:
     // dropped — so a stray quote cannot become FTS5 syntax, and the LIKE half
     // and the FTS5 half are asked about exactly the same words. Public
     // because it is worth testing on its own.
-    static QStringList termsOf(const QString& text);
+
 
 private:
     bool visibleSpaceIds(QStringList* spaceIds);
     bool matchPageText(const QStringList& terms, const QStringList& spaceIds,
                        QList<Hit>* hits);
     bool matchTitles(const QStringList& terms, const QStringList& spaceIds, QList<Hit>* hits);
+    // §3.8: documents found by their document number, and the numbers that
+    // go in front of every other hit's title.
+    bool matchDocumentNumbers(const QStringList& terms, const QStringList& spaceIds,
+                              QList<Hit>* hits);
+
     bool matchAttachments(const QStringList& terms, const QStringList& spaceIds,
                           QList<Hit>* hits);
 
     QSqlDatabase&            m_database;
     DocumentSpaceRepository& m_spaces;
+
+    // §3.8's two questions about document numbers, in a file of their own.
+    DocumentNumberSearch     m_numbers;
     QString                  m_errorString;
 };

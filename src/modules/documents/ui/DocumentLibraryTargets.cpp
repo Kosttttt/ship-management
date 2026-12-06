@@ -36,9 +36,10 @@ DocumentLibraryTargets DocumentLibraryTargets::forSelection(
     // folder that holds it.
     const DocumentSpace document = contents.documentOf(node);
     if (!document.id.isEmpty()) {
-        targets.documentId   = document.id;
-        targets.documentName = document.name;
-        targets.documentKind = document.kind;
+        targets.documentId         = document.id;
+        targets.documentName       = document.name;
+        targets.documentKind       = document.kind;
+        targets.documentIsArchived = document.isArchived();
 
         targets.folderId = document.folderId;
         for (const DocumentFolder& folder : contents.folders) {

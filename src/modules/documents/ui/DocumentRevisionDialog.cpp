@@ -31,6 +31,15 @@ DocumentRevisionDialog::DocumentRevisionDialog(const QString&      heading,
     m_legend->setWordWrap(true);
     m_legend->setVisible(false);
 
+    // §3.4: the red bar. Hidden unless there is something to warn about, so
+    // the current revision opens with nothing shouting at the reader.
+    m_superseded = new QLabel(QString(), this);
+    m_superseded->setObjectName(QStringLiteral("revisionSupersededBar"));
+    m_superseded->setWordWrap(true);
+    m_superseded->setVisible(false);
+    m_superseded->setStyleSheet(QStringLiteral(
+        "QLabel { background: #C0392B; color: white; padding: 6px; font-weight: bold; }"));
+
     // The same widget the page itself is read in, so a revision's pictures,
     // tables and lists look exactly as they did when it was in force.
     m_page = new DocumentRichEdit(images, this);
@@ -41,6 +50,7 @@ DocumentRevisionDialog::DocumentRevisionDialog(const QString&      heading,
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto* layout = new QVBoxLayout(this);
+    layout->addWidget(m_superseded);
     layout->addWidget(m_heading);
     layout->addWidget(m_legend);
     layout->addWidget(m_page, 1);
@@ -49,11 +59,18 @@ DocumentRevisionDialog::DocumentRevisionDialog(const QString&      heading,
 
 DocumentRevisionDialog* DocumentRevisionDialog::view(const QString& heading, const QString& title,
                                                      const QString&      content,
-                                                     DocumentImageStore& images, QWidget* parent)
+                                                     DocumentImageStore& images,
+                                                     QWidget*       parent,
+                                                     const QString& supersededBanner)
 {
     auto* dialog = new DocumentRevisionDialog(heading, images, parent);
     dialog->setWindowTitle(title);
     dialog->m_page->setHtml(content);
+
+    // §3.4: at the top, above the heading, because it is the first thing
+    // that has to be read.
+    dialog->m_superseded->setText(supersededBanner);
+    dialog->m_superseded->setVisible(!supersededBanner.isEmpty());
     return dialog;
 }
 

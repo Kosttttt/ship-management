@@ -52,7 +52,7 @@ bool makePublishedManual(Stack& s, Manual* made)
                            paragraph(QStringLiteral("Fire drills are held monthly.")))) {
         return false;
     }
-    return s.publisher.publishManual(made->spaceId, QStringLiteral("Initial issue"), nullptr);
+    return s.publisher.publishManual(made->spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr);
 }
 
 } // namespace
@@ -99,15 +99,17 @@ void TestDocumentAttachmentPublishing::aPageWhoseOnlyChangeIsAFileIsListedByPubl
 
     int number = 0;
     QVERIFY2(s.publisher.publishManual(manual.spaceId, QStringLiteral("Fire drill form added"),
-                                       &number),
+                                       anyControl(s), &number),
              qPrintable(s.publisher.errorString()));
-    QCOMPARE(number, 2);
+    // Rev 1, not Rev 2: this manual was created in the test and its first
+    // revision is 0 since Rev 0 (document-control-register-spec.md §6).
+    QCOMPARE(number, 1);
 
     // And it got a page revision of its own, carrying the form.
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(manual.pageId, &history));
     QCOMPARE(history.size(), 2);
-    QCOMPARE(history.at(0).manualNumber, 2);
+    QCOMPARE(history.at(0).manualNumber, 1);
 
     QList<DocumentAttachmentSets::PublishedAttachment> set;
     QVERIFY(s.sets.listForRevision(history.at(0).revision.id, &set));
@@ -125,7 +127,7 @@ void TestDocumentAttachmentPublishing::suchAPageKeepsItsTextInTheNewRevision()
 
     QVERIFY(s.attachments.add(manual.pageId, QStringLiteral("Form.docx"), QString(),
                               fileOf(QStringLiteral("form")), QString(), nullptr));
-    QVERIFY(s.publisher.publishManual(manual.spaceId, QStringLiteral("Form added"), nullptr));
+    QVERIFY(s.publisher.publishManual(manual.spaceId, QStringLiteral("Form added"), anyControl(s), nullptr));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(manual.pageId, &history));
@@ -155,7 +157,7 @@ void TestDocumentAttachmentPublishing::compareListsTheAttachmentChanges()
                               fileOf(QStringLiteral("f1")), QString(), &form));
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Old_form.doc"), QString(),
                               fileOf(QStringLiteral("o1")), QString(), &old));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     // A new version of one, another file added, the third marked to go.
     QVERIFY(s.attachments.addVersion(form, QStringLiteral("Fire_drill_form.docx"),
@@ -164,7 +166,7 @@ void TestDocumentAttachmentPublishing::compareListsTheAttachmentChanges()
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Muster_list.pdf"), QString(),
                               fileOf(QStringLiteral("m1")), QString(), nullptr));
     QVERIFY(s.attachmentRemovals.setRemovePending(old, true));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(page.pageId, &history));
@@ -206,12 +208,12 @@ void TestDocumentAttachmentPublishing::restoreBringsBackTheOldAttachmentSet()
     QString form;
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Form.docx"), QString(),
                               fileOf(QStringLiteral("THE FIRST FORM")), QString(), &form));
-    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Form v1")));
+    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Form v1"), anyControl(s)));
 
     QVERIFY(s.attachments.addVersion(form, QStringLiteral("Form.docx"),
                                      fileOf(QStringLiteral("THE SECOND FORM")), QString(),
                                      QString(), nullptr));
-    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Form v2")));
+    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Form v2"), anyControl(s)));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(page.pageId, &history));
@@ -249,10 +251,10 @@ void TestDocumentAttachmentPublishing::restoreMarksAFileTheOldRevisionDidNotHave
     // Rev 2 has one form; Rev 3 adds a second.
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("First.docx"), QString(),
                               fileOf(QStringLiteral("first")), QString(), nullptr));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Second.docx"), QString(),
                               fileOf(QStringLiteral("second")), QString(), nullptr));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(page.pageId, &history));
@@ -275,7 +277,7 @@ void TestDocumentAttachmentPublishing::restoreMarksAFileTheOldRevisionDidNotHave
     }
 
     // Published, and the newest revision holds only the first form again.
-    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Back to one form")));
+    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Back to one form"), anyControl(s)));
     QVERIFY(s.history.listPageHistory(page.pageId, &history));
 
     QList<DocumentAttachmentSets::PublishedAttachment> set;

@@ -113,7 +113,7 @@ void TestDocumentLibraryScreen::theTreeShowsFoldersThenDocumentsThenPages()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, s.status,
-                             s.filePublisher);
+                             s.filePublisher, s.lookups);
     tree.setLibrary(QString());
 
     auto* widget = tree.findChild<QTreeWidget*>(QStringLiteral("documentLibraryTree"));
@@ -164,7 +164,7 @@ void TestDocumentLibraryScreen::selectingADocumentLoadsItsPagesAndNothingElses()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, s.status,
-                             s.filePublisher);
+                             s.filePublisher, s.lookups);
     tree.setLibrary(QString());
     tree.selectPage(first, firstPage);
 
@@ -251,7 +251,7 @@ void TestDocumentLibraryScreen::theFileViewShowsTheCurrentVersionAndGreysWhatItM
                                    QByteArray("drawing"), QStringLiteral("application/pdf"),
                                    QStringLiteral("Rev 3 — approved DNV"),
                                    QStringLiteral("Frames redrawn"), nullptr));
-    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Issue 1"), nullptr));
+    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Issue 1"), anyControl(s), nullptr));
 
     std::optional<DocumentSpace> space;
     QVERIFY(s.spaces.findById(document, &space));
@@ -259,7 +259,8 @@ void TestDocumentLibraryScreen::theFileViewShowsTheCurrentVersionAndGreysWhatItM
     QVERIFY(s.filePublisher.stateOf(document, &state));
 
     DocumentFileView view;
-    view.showFor(*space, state, {QStringLiteral("General Arrangement")}, /*editable=*/true);
+    view.showFor(*space, state, QStringLiteral("Rev 0"),
+                 {QStringLiteral("General Arrangement")}, /*editable=*/true);
 
     auto* fileLine = view.findChild<QLabel*>(QStringLiteral("fileVersionLine"));
     QVERIFY(fileLine != nullptr);
@@ -290,7 +291,8 @@ void TestDocumentLibraryScreen::theFileViewShowsTheCurrentVersionAndGreysWhatItM
                                    QByteArray("newer"), QStringLiteral("application/pdf"),
                                    QString(), QString(), nullptr));
     QVERIFY(s.filePublisher.stateOf(document, &state));
-    view.showFor(*space, state, {QStringLiteral("General Arrangement")}, /*editable=*/true);
+    view.showFor(*space, state, QStringLiteral("Rev 0"),
+                 {QStringLiteral("General Arrangement")}, /*editable=*/true);
     QVERIFY(publish->isEnabled());
     QVERIFY(!view.findChild<QLabel*>(QStringLiteral("fileUnpublishedNotice"))->text().isEmpty());
 
@@ -300,7 +302,8 @@ void TestDocumentLibraryScreen::theFileViewShowsTheCurrentVersionAndGreysWhatItM
 
     // §4: a vessel may read a company document and may not change it. Open
     // and Save as… are not changes.
-    view.showFor(*space, state, {QStringLiteral("General Arrangement")}, /*editable=*/false);
+    view.showFor(*space, state, QStringLiteral("Rev 0"),
+                 {QStringLiteral("General Arrangement")}, /*editable=*/false);
     QVERIFY(open->isEnabled());
     QVERIFY(saveAs->isEnabled());
     QVERIFY(!upload->isEnabled());
@@ -321,7 +324,7 @@ void TestDocumentLibraryScreen::bothSidePanelsFoldAndAreRemembered()
         auto* tree     = new DocumentLibraryTree(
             s.folders, s.folderMoves, s.folderRemovals, s.spaces, s.spaceWrites,
             s.standardApplier, s.standardFolders, s.pages, s.moves, s.pageRemovals,
-            s.revisions, s.publisher, s.status, s.filePublisher);
+            s.revisions, s.publisher, s.status, s.filePublisher, s.lookups);
         DocumentLibraryPanel panel(selector, tree);
 
         auto* fold = panel.findChild<QToolButton*>(QStringLiteral("foldLibraryButton"));
@@ -341,7 +344,7 @@ void TestDocumentLibraryScreen::bothSidePanelsFoldAndAreRemembered()
         auto* tree     = new DocumentLibraryTree(
             s.folders, s.folderMoves, s.folderRemovals, s.spaces, s.spaceWrites,
             s.standardApplier, s.standardFolders, s.pages, s.moves, s.pageRemovals,
-            s.revisions, s.publisher, s.status, s.filePublisher);
+            s.revisions, s.publisher, s.status, s.filePublisher, s.lookups);
         DocumentLibraryPanel panel(selector, tree);
         QVERIFY2(panel.isFolded(), "the fold state must come back after a restart");
     }

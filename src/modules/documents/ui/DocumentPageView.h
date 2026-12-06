@@ -37,7 +37,7 @@ public:
     // this page's own title. `editable` greys Edit for a space this
     // installation may only read (§4.3).
     void showPage(const DocumentPageState& state, const DocumentSpace& space,
-                  const QStringList& trail, bool editable);
+                  const QString& revisionLine, const QStringList& trail, bool editable);
 
     // Back to nothing — no space or page selected.
     void showNothing(const QString& message);

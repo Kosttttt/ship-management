@@ -26,9 +26,16 @@ class DocumentRevisionDialog : public QDialog
 public:
     // One revision as it stands. `heading` is the line above it, e.g.
     // "Chapter 5 — Rev 3 of 12 Nov 2026".
+    //
+    // `supersededBanner` is document-control-register-spec.md §3.4's red bar,
+    // "SUPERSEDED — this is not the current revision. Current: Rev N." —
+    // empty for the revision in force. It is a bar and not a line of grey
+    // text because the whole danger is somebody reading a withdrawn
+    // instruction and acting on it.
     static DocumentRevisionDialog* view(const QString& heading, const QString& title,
                                         const QString& content, DocumentImageStore& images,
-                                        QWidget* parent);
+                                        QWidget*       parent,
+                                        const QString& supersededBanner = QString());
 
     // Two versions of one page, with the differences marked on the newer one
     // (§4.2). `legend` is the one-line "Comparing Rev 2 (03 Mar 2026) →
@@ -67,7 +74,8 @@ public:
 private:
     DocumentRevisionDialog(const QString& heading, DocumentImageStore& images, QWidget* parent);
 
-    QLabel*           m_heading = nullptr;
-    QLabel*           m_legend  = nullptr;
+    QLabel*           m_heading    = nullptr;
+    QLabel*           m_legend     = nullptr;
+    QLabel*           m_superseded = nullptr;
     DocumentRichEdit* m_page    = nullptr;
 };

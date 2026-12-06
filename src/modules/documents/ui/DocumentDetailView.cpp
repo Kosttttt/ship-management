@@ -2,6 +2,7 @@
 
 #include "modules/documents/ui/DocumentFileView.h"
 #include "modules/documents/ui/DocumentPageView.h"
+#include "modules/documents/ui/DocumentRegisterView.h"
 
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -11,6 +12,7 @@ namespace {
 constexpr int kPagePage     = 0;
 constexpr int kFilePage     = 1;
 constexpr int kOverviewPage = 2;
+constexpr int kRegisterPage = 3;
 
 } // namespace
 
@@ -20,30 +22,34 @@ DocumentDetailView::DocumentDetailView(DocumentImageStore& images, QWidget* pare
     m_pageView = new DocumentPageView(images, this);
     m_fileView = new DocumentFileView(this);
     m_overview = new DocumentOverviewView(this);
+    m_register = new DocumentRegisterView(this);
 
     m_stack = new QStackedWidget(this);
     m_stack->setObjectName(QStringLiteral("documentDetailStack"));
     m_stack->insertWidget(kPagePage, m_pageView);
     m_stack->insertWidget(kFilePage, m_fileView);
     m_stack->insertWidget(kOverviewPage, m_overview);
+    m_stack->insertWidget(kRegisterPage, m_register);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_stack, 1);
 }
 
-void DocumentDetailView::showPage(const DocumentPageState& state, const DocumentSpace& document,
+void DocumentDetailView::showPage(const DocumentPageState& state,
+                                  const DocumentSpace& document, const QString& revisionLine,
                                   const QStringList& trail, bool editable)
 {
-    m_pageView->showPage(state, document, trail, editable);
+    m_pageView->showPage(state, document, revisionLine, trail, editable);
     m_stack->setCurrentIndex(kPagePage);
 }
 
 void DocumentDetailView::showFile(const DocumentSpace&     document,
-                                  const DocumentFileState& state, const QStringList& trail,
+                                  const DocumentFileState& state,
+                                  const QString& revisionLine, const QStringList& trail,
                                   bool editable)
 {
-    m_fileView->showFor(document, state, trail, editable);
+    m_fileView->showFor(document, state, revisionLine, trail, editable);
     m_stack->setCurrentIndex(kFilePage);
 }
 
@@ -56,13 +62,14 @@ void DocumentDetailView::showFolder(const QStringList&                  trail,
 }
 
 void DocumentDetailView::showDocument(const QStringList&   trail,
-                                      const DocumentSpace& document, int revision,
-                                      const QString&                      revisionDate,
+                                      const DocumentSpace& document,
+                                      const QString& revisionLine,
+                                      const QString& reviewLine, ReviewUrgency urgency,
                                       const QList<DocumentOverviewEntry>& sections,
                                       bool                                editable)
 {
     m_overview->setEditable(editable);
-    m_overview->showDocument(trail, document, revision, revisionDate, sections);
+    m_overview->showDocument(trail, document, revisionLine, reviewLine, urgency, sections);
     m_stack->setCurrentIndex(kOverviewPage);
 }
 
@@ -81,4 +88,9 @@ void DocumentDetailView::showNothing(const QString& message)
     m_overview->setEditable(false);
     m_overview->showMessage(message);
     m_stack->setCurrentIndex(kOverviewPage);
+}
+
+void DocumentDetailView::showRegister()
+{
+    m_stack->setCurrentIndex(kRegisterPage);
 }

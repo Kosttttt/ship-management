@@ -1,5 +1,6 @@
 #include "modules/documents/ui/DocumentTreeActions.h"
 
+#include "core/LookupItemRepository.h"
 #include "modules/documents/data/DocumentPageMoves.h"
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
@@ -27,13 +28,15 @@ QString translated(const char* text)
 DocumentTreeActions::DocumentTreeActions(DocumentPageRepository& pages, DocumentPageMoves& moves,
                                          DocumentPageRemovals&  removals,
                                          DocumentRevisionStore& revisions,
-                                         DocumentPublisher& publisher, QWidget* dialogParent,
+                                         DocumentPublisher&    publisher,
+                                         LookupItemRepository& lookups, QWidget* dialogParent,
                                          std::function<void(const QString&)> onCompare)
     : m_pages(pages)
     , m_moves(moves)
     , m_removals(removals)
     , m_revisions(revisions)
     , m_publisher(publisher)
+    , m_lookups(lookups)
     , m_parent(dialogParent)
     , m_onCompare(std::move(onCompare))
 {
@@ -203,8 +206,12 @@ bool DocumentTreeActions::publishManual(const DocumentSpace& space)
     int next = 0;
     m_revisions.nextSpaceNumber(space.id, &next);
 
+    // The change types §3.2 asks for, without the retired ones (§4).
+    QList<LookupItem> changeTypes;
+    m_lookups.list(LookupList::documentChangeType(), &changeTypes);
+
     DocumentPublishDialog* dialog =
-        DocumentPublishDialog::forManual(space.name, next, changes, m_parent);
+        DocumentPublishDialog::forManual(space.name, next, changeTypes, changes, m_parent);
 
     // §4.1's Compare, against each listed page. The dialog is the context
     // object, so the connection dies with it — this class is not a QObject
@@ -214,15 +221,16 @@ bool DocumentTreeActions::publishManual(const DocumentSpace& space)
                          [this](const QString& pageId) { m_onCompare(pageId); });
     }
 
-    const int     answer = dialog->exec();
-    const QString note   = dialog->note();
+    const int                     answer  = dialog->exec();
+    const QString                 note    = dialog->note();
+    const DocumentRevisionControl control = dialog->control();
     dialog->deleteLater();
 
     if (answer != QDialog::Accepted) {
         return false;
     }
 
-    if (!m_publisher.publishManual(space.id, note, nullptr)) {
+    if (!m_publisher.publishManual(space.id, note, control, nullptr)) {
         QMessageBox::warning(m_parent, translated("Could not publish the revision"),
                              m_publisher.errorString());
         return false;

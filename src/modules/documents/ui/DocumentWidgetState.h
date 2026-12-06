@@ -55,6 +55,13 @@ void forgetSplitter(const QString& key);
 bool foldedState(const QString& key, bool defaultFolded);
 void setFoldedState(const QString& key, bool folded);
 
+// Whether a remembered tick was left ticked — §3.5's "Show archived"
+// (document-control-register-spec.md). The same mechanism as foldedState,
+// under a name that says what it holds: "the library somebody is tidying
+// stays as they left it".
+bool tickedState(const QString& key, bool defaultTicked);
+void setTickedState(const QString& key, bool ticked);
+
 // For the tests: where these values are stored, so a throwaway settings file
 // can be pointed at and the real one never touched (CLAUDE.md §10.1).
 void   setSettingsFileOverride(const QString& filePath);

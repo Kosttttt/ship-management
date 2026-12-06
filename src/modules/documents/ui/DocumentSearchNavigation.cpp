@@ -44,7 +44,8 @@ QString DocumentSearchNavigation::trailFor(const DocumentSearchQuery::Hit& hit)
         return QString();
     }
 
-    if (m_tree != nullptr && m_tree->currentDocument().id == hit.spaceId) {
+    if (m_tree != nullptr && !hit.pageId.isEmpty()
+        && m_tree->currentDocument().id == hit.spaceId) {
         DocumentLibraryNode node;
         node.kind       = DocumentLibraryNode::Kind::Page;
         node.id         = hit.pageId;
@@ -61,7 +62,10 @@ QString DocumentSearchNavigation::trailFor(const DocumentSearchQuery::Hit& hit)
 
 void DocumentSearchNavigation::open(const QString& spaceId, const QString& pageId)
 {
-    if (pageId.isEmpty()) {
+    // §3.8: a result found by its document number is the document itself and
+    // has no page — so it opens the document, which is what somebody who
+    // typed a document number asked for.
+    if (spaceId.isEmpty()) {
         return;
     }
 
@@ -81,8 +85,12 @@ void DocumentSearchNavigation::open(const QString& spaceId, const QString& pageI
     }
 
     if (m_tree != nullptr) {
-        // Which also switches document if the result is in another one.
-        m_tree->selectPage(spaceId, pageId);
+        if (pageId.isEmpty()) {
+            m_tree->select(spaceId, /*isFolder=*/false);
+        } else {
+            // Which also switches document if the result is in another one.
+            m_tree->selectPage(spaceId, pageId);
+        }
     }
     emit pageChosen(pageId);
 }

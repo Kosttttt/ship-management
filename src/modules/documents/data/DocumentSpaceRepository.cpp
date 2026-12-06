@@ -15,7 +15,10 @@ namespace {
 // anywhere else shifts every field after it by one, and nothing about that
 // mistake looks wrong at a glance.
 const QString kColumns =
-    QStringLiteral("id, name, kind, vessel_id, description, position, folder_id");
+    QStringLiteral("id, name, kind, vessel_id, description, position, folder_id,"
+                   " document_number, owner_department_id, applies_to,"
+                   " review_interval_months, first_revision_number,"
+                   " archived_at, archived_reason");
 
 DocumentSpace documentFromRow(const QSqlQuery& query)
 {
@@ -29,7 +32,26 @@ DocumentSpace documentFromRow(const QSqlQuery& query)
     document.description = query.value(4).toString();
     document.position    = query.value(5).toInt();
     document.folderId    = query.value(6).toString();
+
+    // The control data of document-control-register-spec.md §3.1 and §6.
+    document.documentNumber     = query.value(7).toString();
+    document.ownerDepartmentId  = query.value(8).toString();
+    document.appliesTo          = appliesToFromCode(query.value(9).toString());
+    // A NULL interval reads back as 0, which is this struct's "no periodic
+    // review" — the one reading the domain asks about (§3.6).
+    document.reviewIntervalMonths = query.value(10).toInt();
+    document.firstRevisionNumber  = query.value(11).toInt();
+    document.archivedAtUtc        = DocumentSql::fromUtcText(query.value(12).toString());
+    document.archivedReason       = query.value(13).toString();
     return document;
+}
+
+// §3.5: archived documents are left out unless the reader asked for them.
+// Written as a number for the same reason as DocumentSql::libraryCondition()
+// — an integer parameter cannot arrive as NULL.
+QString archiveCondition()
+{
+    return QStringLiteral("(? = 1 OR archived_at IS NULL)");
 }
 
 } // namespace
@@ -43,7 +65,7 @@ DocumentSpaceRepository::DocumentSpaceRepository(QSqlDatabase&         database,
 {
 }
 
-bool DocumentSpaceRepository::list(QList<DocumentSpace>* documents)
+bool DocumentSpaceRepository::list(QList<DocumentSpace>* documents, bool includeArchived)
 {
     m_errorString.clear();
     documents->clear();
@@ -59,7 +81,7 @@ bool DocumentSpaceRepository::list(QList<DocumentSpace>* documents)
 
     for (const DocumentLibrary& library : libraries) {
         QList<DocumentSpace> inLibrary;
-        if (!listIn(library.vesselId, &inLibrary)) {
+        if (!listIn(library.vesselId, &inLibrary, includeArchived)) {
             return false;
         }
         documents->append(inLibrary);
@@ -67,7 +89,8 @@ bool DocumentSpaceRepository::list(QList<DocumentSpace>* documents)
     return true;
 }
 
-bool DocumentSpaceRepository::listIn(const QString& vesselId, QList<DocumentSpace>* documents)
+bool DocumentSpaceRepository::listIn(const QString& vesselId, QList<DocumentSpace>* documents,
+                                     bool includeArchived)
 {
     m_errorString.clear();
     documents->clear();
@@ -83,10 +106,11 @@ bool DocumentSpaceRepository::listIn(const QString& vesselId, QList<DocumentSpac
 
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral("SELECT %1 FROM document_space"
-                                 " WHERE is_deleted = 0 AND %2"
+                                 " WHERE is_deleted = 0 AND %2 AND %3"
                                  " ORDER BY position, name COLLATE NOCASE")
-                      .arg(kColumns, DocumentSql::libraryCondition()));
+                      .arg(kColumns, DocumentSql::libraryCondition(), archiveCondition()));
     DocumentSql::bindLibraryCondition(query, vesselId);
+    query.addBindValue(includeArchived ? 1 : 0);
 
     if (!query.exec()) {
         m_errorString =
@@ -137,6 +161,17 @@ bool DocumentSpaceRepository::findById(const QString& id, std::optional<Document
 
 bool DocumentSpaceRepository::mayEdit(const DocumentSpace& document)
 {
+    // **An archived document is read-only** (§3.5), asked here as well as in
+    // findEditable() above, because these are two different routes to the
+    // same question: findEditable() is for a write that starts from an id,
+    // and this is for one that already has the document in hand — a page
+    // write, a publish, and the screens deciding whether to offer editing at
+    // all. A yes here for a withdrawn document would let the editor save into
+    // one.
+    if (document.isArchived()) {
+        return false;
+    }
+
     bool editable = false;
     if (!m_scope.mayEdit(document.vesselId, &editable)) {
         m_errorString = m_scope.errorString();
@@ -172,6 +207,51 @@ bool DocumentSpaceRepository::findEditable(const QString& documentId, DocumentSp
         return false;
     }
 
+    bool editable = false;
+    if (!m_scope.mayEdit(existing->vesselId, &editable)) {
+        m_errorString = m_scope.errorString();
+        return false;
+    }
+    if (!editable) {
+        m_errorString = DocumentLibraryScope::refusalFor(existing->vesselId);
+        return false;
+    }
+
+    // **An archived document is read-only** (§3.5), and this is the one place
+    // that says so. Every write in the module — rename, move, delete,
+    // publish, upload, the properties dialog — comes through here, so none of
+    // them has to remember, and a screen that greys nothing still cannot
+    // change a withdrawn document.
+    //
+    // Unarchive is the exception, and it asks findArchivable() below rather
+    // than this.
+    if (existing->isArchived()) {
+        m_errorString = QStringLiteral(
+            "This document has been archived and cannot be changed.\n\n"
+            "Unarchive it first if it is back in use.");
+        return false;
+    }
+
+    *document = *existing;
+    return true;
+}
+
+bool DocumentSpaceRepository::findArchivable(const QString& documentId, DocumentSpace* document)
+{
+    m_errorString.clear();
+
+    std::optional<DocumentSpace> existing;
+    if (!findById(documentId, &existing)) {
+        return false;
+    }
+    if (!existing.has_value()) {
+        m_errorString = QStringLiteral("This document is no longer there.");
+        return false;
+    }
+
+    // The same people who may edit the document may archive and unarchive it
+    // (§3.5) — but **whether it is archived already is not a reason to
+    // refuse**, because Unarchive is the way back out.
     bool editable = false;
     if (!m_scope.mayEdit(existing->vesselId, &editable)) {
         m_errorString = m_scope.errorString();

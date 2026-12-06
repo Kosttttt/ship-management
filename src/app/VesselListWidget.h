@@ -1,8 +1,12 @@
 #pragma once
 
+#include "core/LookupItemRepository.h"
+
 #include <QString>
 #include <QWidget>
 
+class InstallationContext;
+class QSqlDatabase;
 class VesselArchiveActions;
 class VesselRepository;
 class QCheckBox;
@@ -20,7 +24,14 @@ class VesselListWidget : public QWidget
     Q_OBJECT
 
 public:
-    explicit VesselListWidget(VesselRepository& repository, QWidget* parent = nullptr);
+    // The connection and the installation are here only for the editable
+    // vessel-type list (document-control-register-spec.md §4), which the edit
+    // dialog offers. This screen owns that repository rather than being
+    // handed one, the same way VesselTypeSettings does: it is one short list,
+    // and threading it down from main() would be more plumbing than the list
+    // is worth.
+    VesselListWidget(VesselRepository& repository, QSqlDatabase& connection,
+                     const InstallationContext& installation, QWidget* parent = nullptr);
 
     // Re-reads from the repository. Public so the window can refresh it.
     void reload();
@@ -37,10 +48,14 @@ signals:
     void vesselsChanged();
 
 private:
+    // The types the edit dialog offers, read fresh each time it opens (§4).
+    QList<LookupItem> vesselTypes();
+
     void addVessel();
     void editVessel(QTableWidgetItem* item);
 
-    VesselRepository& m_repository;
+    VesselRepository&    m_repository;
+    LookupItemRepository m_lookups;
     QTableWidget*     m_table        = nullptr;
     QCheckBox*        m_showArchived = nullptr;
 

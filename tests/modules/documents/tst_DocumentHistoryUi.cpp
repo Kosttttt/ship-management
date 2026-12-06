@@ -73,7 +73,7 @@ void TestDocumentHistoryUi::theHistoryTableShowsEveryRevisionNewestFirst()
         QVERIFY(s.pages.saveDraft(chapter, QStringLiteral("Chapter 5"),
                                   paragraph(QStringLiteral("Issue %1").arg(issue))));
         QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Rev note %1").arg(issue),
-                                           nullptr),
+                                           anyControl(s), nullptr),
                  qPrintable(s.publisher.errorString()));
     }
 
@@ -88,18 +88,33 @@ void TestDocumentHistoryUi::theHistoryTableShowsEveryRevisionNewestFirst()
     auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("pageHistoryTable"));
     QVERIFY(table != nullptr);
 
-    // §2's columns, in that order, with Manual rev because this is a manual.
+    // §2's columns, in that order, with Manual rev because this is a manual
+    // — and Status, which document-control-register-spec.md §3.4 added so an
+    // older revision says it has been superseded.
     QCOMPARE(headersOf(table),
              QStringList({QStringLiteral("Rev"), QStringLiteral("Manual rev"),
                           QStringLiteral("Date"), QStringLiteral("By"),
-                          QStringLiteral("Note")}));
+                          QStringLiteral("Status"), QStringLiteral("Note")}));
 
     QCOMPARE(table->rowCount(), 2);
-    QCOMPARE(table->item(0, 0)->text(), QStringLiteral("2")); // newest first
-    QCOMPARE(table->item(1, 0)->text(), QStringLiteral("1"));
-    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Rev 2"));
+    // 1 then 0, not 2 then 1, since Rev 0
+    // (document-control-register-spec.md §6): this manual was created in the
+    // test, so its first revision is 0.
+    QCOMPARE(table->item(0, 0)->text(), QStringLiteral("1")); // newest first
+    QCOMPARE(table->item(1, 0)->text(), QStringLiteral("0"));
+    QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Rev 1"));
+    // And the first issue reads "Rev 0" rather than leaving the cell blank,
+    // which is what the old sentinel did (§6).
+    QCOMPARE(table->item(1, 1)->text(), QStringLiteral("Rev 0"));
     QCOMPARE(table->item(0, 3)->text(), QStringLiteral("SYSTEM"));
-    QCOMPARE(table->item(0, 4)->text(), QStringLiteral("Rev note 2"));
+
+    // Status, then the note — the note moved one column right when §3.4 put
+    // Status in front of it. The newest revision is the one in force, and the
+    // one behind it says which revision superseded it.
+    QCOMPARE(table->item(0, 4)->text(), QStringLiteral("Current"));
+    QVERIFY2(table->item(1, 4)->text().startsWith(QStringLiteral("Superseded by Rev 1")),
+             qPrintable(table->item(1, 4)->text()));
+    QCOMPARE(table->item(0, 5)->text(), QStringLiteral("Rev note 2"));
 
     // The revision in force is selected, which is where a reader starts.
     QCOMPARE(table->selectionModel()->selectedRows().size(), 1);
@@ -131,11 +146,13 @@ void TestDocumentHistoryUi::aCollectionSpaceHasNoManualRevColumn()
                            /*editable=*/true));
 
     auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("pageHistoryTable"));
+    // Status added by document-control-register-spec.md §3.4.
     QCOMPARE(headersOf(table),
              QStringList({QStringLiteral("Rev"), QStringLiteral("Date"), QStringLiteral("By"),
-                          QStringLiteral("Note")}));
+                          QStringLiteral("Status"), QStringLiteral("Note")}));
     QCOMPARE(table->rowCount(), 3);
-    QCOMPARE(table->item(0, 0)->text(), QStringLiteral("3"));
+    // Three publishes end at Rev 2 since Rev 0 (§6).
+    QCOMPARE(table->item(0, 0)->text(), QStringLiteral("2"));
 }
 
 void TestDocumentHistoryUi::restoreFromTheDialogWritesTheDraft()
@@ -171,11 +188,12 @@ void TestDocumentHistoryUi::restoreFromTheDialogWritesTheDraft()
     QVERIFY2(afterwards->draftContent.contains(QStringLiteral("Issue 1")),
              qPrintable(afterwards->draftContent));
 
-    // And nothing was published: still three revisions, Rev 3 still in force.
+    // And nothing was published: still three revisions, the newest still in
+    // force — Rev 2 since Rev 0 (§6).
     QCOMPARE(rowCountOf(s.db, QStringLiteral("document_page_revision")), 3);
     std::optional<DocumentPageRevision> inForce;
     QVERIFY(s.revisions.latestPageRevision(pageId, &inForce));
-    QCOMPARE(inForce->number, 3);
+    QCOMPARE(inForce->number, 2);
 }
 
 void TestDocumentHistoryUi::restoreIsGreyedOnAReadOnlySpace()
@@ -217,11 +235,11 @@ void TestDocumentHistoryUi::theRecordOfRevisionsListsEachRevisionAndItsPages()
                               paragraph(QStringLiteral("First"))));
     QVERIFY(s.pages.saveDraft(six, QStringLiteral("Chapter 6"),
                               paragraph(QStringLiteral("First"))));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     QVERIFY(s.pages.saveDraft(six, QStringLiteral("Chapter 6"),
                               paragraph(QStringLiteral("Second"))));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 reworded"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 reworded"), anyControl(s), nullptr));
 
     std::optional<DocumentSpace> space;
     QVERIFY(s.spaces.findById(spaceId, &space));
@@ -234,13 +252,16 @@ void TestDocumentHistoryUi::theRecordOfRevisionsListsEachRevisionAndItsPages()
 
     // Newest first (§3), with what each revision covered under it.
     QCOMPARE(tree->topLevelItemCount(), 2);
-    QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Rev 2"));
-    QCOMPARE(tree->topLevelItem(0)->text(2), QStringLiteral("Chapter 6 reworded"));
+    // Rev 1 newest, Rev 0 its first issue, since Rev 0 (§6).
+    QCOMPARE(tree->topLevelItem(0)->text(0), QStringLiteral("Rev 1"));
+    // The note moved to column 3: §3.4 put Status in front of it.
+    QCOMPARE(tree->topLevelItem(0)->text(2), QStringLiteral("Current"));
+    QCOMPARE(tree->topLevelItem(0)->text(3), QStringLiteral("Chapter 6 reworded"));
     QCOMPARE(tree->topLevelItem(0)->childCount(), 1);
     QCOMPARE(tree->topLevelItem(0)->child(0)->text(0), QStringLiteral("Chapter 6"));
     QCOMPARE(tree->topLevelItem(0)->child(0)->text(1), QStringLiteral("changed"));
 
-    QCOMPARE(tree->topLevelItem(1)->text(0), QStringLiteral("Rev 1"));
+    QCOMPARE(tree->topLevelItem(1)->text(0), QStringLiteral("Rev 0"));
     QCOMPARE(tree->topLevelItem(1)->childCount(), 2);
     QCOMPARE(tree->topLevelItem(1)->child(0)->text(1), QStringLiteral("new"));
     QCOMPARE(tree->topLevelItem(1)->child(1)->text(1), QStringLiteral("new"));

@@ -12,7 +12,9 @@
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/ui/DocumentAttachmentActions.h"
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
+#include "modules/documents/ui/DocumentAttachmentWiring.h"
 #include "modules/documents/ui/DocumentColumnLayout.h"
+#include "modules/documents/ui/DocumentControlWiring.h"
 #include "modules/documents/ui/DocumentDetailPresenter.h"
 #include "modules/documents/ui/DocumentDetailView.h"
 #include "modules/documents/ui/DocumentFileActions.h"
@@ -49,23 +51,26 @@ DocumentsWidget::DocumentsWidget(
     DocumentAttachmentRemovals& attachmentRemovals, DocumentAttachmentSets& attachmentSets,
     DocumentAttachmentFiles& files, DocumentFileVersions& fileVersions,
     DocumentFilePublisher& filePublisher, DocumentSearchQuery& search,
-    DocumentPageStatus& status, QWidget* parent)
+    DocumentPageStatus& status, LookupItemRepository& lookups,
+    DocumentControlWrites& controlWrites, DocumentAppliesTo& appliesTo,
+    DocumentRegisterReader& registerReader, VesselRepository& vessels, QWidget* parent)
     : QWidget(parent)
     , m_spaces(spaces)
     , m_historyActions(std::make_unique<DocumentHistoryActions>(
           pages, revisions, history, restorer, images, attachments, attachmentSets, status,
           this))
-    , m_pageActions(std::make_unique<DocumentPageActions>(pages, revisions, publisher, this))
+    , m_pageActions(
+          std::make_unique<DocumentPageActions>(pages, revisions, publisher, lookups, this))
     , m_attachmentActions(std::make_unique<DocumentAttachmentActions>(
           attachments, attachmentVersions, attachmentRemovals, files, this))
-    , m_fileActions(
-          std::make_unique<DocumentFileActions>(filePublisher, fileVersions, files, this))
+    , m_fileActions(std::make_unique<DocumentFileActions>(filePublisher, fileVersions, files,
+                                                         revisions, lookups, this))
 {
     m_selector = new DocumentLibrarySelector(scope, this);
     m_tree     = new DocumentLibraryTree(folders, folderMoves, folderRemovals, spaces,
                                          spaceWrites, standardFolders, standardStructure, pages,
                                          moves, removals, revisions, publisher, status,
-                                         filePublisher, this);
+                                         filePublisher, lookups, this);
     m_libraryPanel    = new DocumentLibraryPanel(m_selector, m_tree, this);
     m_detail          = new DocumentDetailView(images, this);
     m_attachmentPanel = new DocumentAttachmentPanel(attachments, this);
@@ -90,20 +95,41 @@ DocumentsWidget::DocumentsWidget(
     layout->addWidget(splitter);
 
     m_presenter = std::make_unique<DocumentDetailPresenter>(
-        spaces, pages, status, filePublisher, revisions, m_tree, m_detail, m_attachmentPanel,
-        this);
+        spaces, pages, status, filePublisher, revisions, lookups, registerReader, m_tree,
+        m_detail, m_attachmentPanel, this);
 
     connectTree();
     connectPageView();
     connectFileView();
-    connectAttachments();
+
+    // The Attachments column's own buttons, in a class of their own
+    // (CLAUDE.md §9).
+    auto* attachmentWiring = new DocumentAttachmentWiring(
+        m_attachmentPanel, m_attachmentActions.get(), m_presenter.get(), this);
+    connect(attachmentWiring, &DocumentAttachmentWiring::changed, this,
+            &DocumentsWidget::reloadAfterChange);
 
     connect(m_libraryPanel, &DocumentLibraryPanel::resetLayoutRequested, m_columns,
             &DocumentColumnLayout::reset);
 
+    // document-control-register-spec.md §3.1, §3.5, §3.6, §3.7 and §4, in
+    // one class of their own. "Is this installation the office" is asked as
+    // "may it edit the standard structure", which §4 of the library spec
+    // makes the same question — so there is one answer to it.
+    m_control = std::make_unique<DocumentControlWiring>(
+        spaces, controlWrites, appliesTo, registerReader, lookups, vessels,
+        scope.mayEditStandardStructure(), m_libraryPanel->toolbar(), m_selector, m_tree,
+        m_detail, this);
+    connect(m_control.get(), &DocumentControlWiring::changed, this,
+            &DocumentsWidget::reloadAfterChange);
+
     // §2.2: the search box is in the window header, and what a result means
     // is this screen's — the two are joined by DocumentSearchNavigation.
     m_searchNavigation = new DocumentSearchNavigation(spaces, m_selector, m_tree, this);
+
+    // §3.5: whichever way the reader left "Show archived", before the tree
+    // reads anything.
+    m_control->applyRememberedShowArchived();
 
     // The drop-down chose a library in its own constructor, before anything
     // was connected to it, so the tree is pointed at that library here.
@@ -117,8 +143,14 @@ void DocumentsWidget::connectTree()
     connect(m_selector, &DocumentLibrarySelector::libraryChanged, this,
             [this](const QString& vesselId) { m_tree->setLibrary(vesselId); });
 
+    // §3.7: the register replaced the middle column, and choosing something
+    // in the tree is a request to see that something — so the button comes
+    // back up by itself.
     connect(m_tree, &DocumentLibraryTree::nodeSelected, this,
-            [this](const DocumentLibraryNode& node) { m_presenter->selected(node); });
+            [this](const DocumentLibraryNode& node) {
+                m_control->closeRegister();
+                m_presenter->selected(node);
+            });
     connect(m_tree, &DocumentLibraryTree::published, this, [this] { m_presenter->refresh(); });
 
     // A folder or a document was created, renamed, moved or deleted, so the
@@ -193,42 +225,14 @@ void DocumentsWidget::connectFileView()
         }
     });
     connect(file, &DocumentFileView::publishRequested, this, [this] {
-        if (m_fileActions->publish(m_presenter->document().id)) {
+        if (m_fileActions->publish(m_presenter->document().id,
+                                   m_presenter->document().name)) {
             reloadAfterChange();
         }
     });
 
     connect(file, &DocumentFileView::historyRequested, this,
             [this] { m_fileActions->showHistory(m_presenter->document().id, m_presenter->document().name); });
-}
-
-void DocumentsWidget::connectAttachments()
-{
-    // Each action returns true when something changed, so the list **and**
-    // the page are re-read in one place: attaching a file changes the page's
-    // unpublished-changes bar as much as editing its text does (§1.2).
-    const auto afterChange = [this](bool changed) {
-        if (changed) {
-            reloadAfterChange();
-        }
-    };
-
-    connect(m_attachmentPanel, &DocumentAttachmentPanel::addRequested, this,
-            [this, afterChange] { afterChange(m_attachmentActions->add(m_presenter->pageId())); });
-    connect(m_attachmentPanel, &DocumentAttachmentPanel::uploadRequested, this,
-            [this, afterChange](const QString& id) {
-                afterChange(m_attachmentActions->uploadVersion(id));
-            });
-    connect(m_attachmentPanel, &DocumentAttachmentPanel::removeRequested, this,
-            [this, afterChange](const QString& id) {
-                afterChange(m_attachmentActions->removeOrUndo(id));
-            });
-    connect(m_attachmentPanel, &DocumentAttachmentPanel::openRequested, this,
-            [this](const QString& id) { m_attachmentActions->open(id); });
-    connect(m_attachmentPanel, &DocumentAttachmentPanel::saveAsRequested, this,
-            [this](const QString& id) { m_attachmentActions->saveAs(id); });
-    connect(m_attachmentPanel, &DocumentAttachmentPanel::versionsRequested, this,
-            [this](const QString& id) { m_attachmentActions->showVersions(id); });
 }
 
 void DocumentsWidget::reloadAfterChange()
@@ -238,6 +242,13 @@ void DocumentsWidget::reloadAfterChange()
     // selection again, which is what redraws the other two columns.
     m_tree->reload();
     m_presenter->refresh();
+
+    // §3.7: unless the register is what is being looked at, in which case
+    // the write it has just shown belongs in it.
+    if (m_control->registerShown()) {
+        m_control->refreshRegister();
+        m_detail->showRegister();
+    }
 }
 
 void DocumentsWidget::saveDraft()

@@ -47,7 +47,7 @@ inline bool makePublishedCollectionPage(DocumentHistoryTestSupport::Stack& s,
                            paragraph(QStringLiteral("The first text of the page.")))) {
         return false;
     }
-    return s.publisher.publishPage(made->pageId, QStringLiteral("First issue"));
+    return s.publisher.publishPage(made->pageId, QStringLiteral("First issue"), anyControl(s));
 }
 
 } // namespace DocumentAttachmentTestSupport

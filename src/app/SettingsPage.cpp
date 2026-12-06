@@ -2,6 +2,7 @@
 
 #include "app/AttachmentFolderSettings.h"
 #include "app/DatabaseBackupSettings.h"
+#include "app/VesselTypeSettings.h"
 #include "core/AppSettingRepository.h"
 #include "core/VesselRepository.h"
 
@@ -92,7 +93,14 @@ SettingsPage::SettingsPage(AppSettingRepository&      settings,
     // is chosen, so the two cannot share one Save.
     m_attachmentFolders = new AttachmentFolderSettings(vessels, this);
 
-    // Last of the three sections: the thresholds are what somebody opens
+    // document-control-register-spec.md §4: the editable list of vessel
+    // types. Beside the per-vessel folders, because both are about the fleet
+    // rather than about this installation's preferences, and outside the Save
+    // button for the same reason as those — each change is written when it is
+    // made.
+    m_vesselTypes = new VesselTypeSettings(connection, installation, this);
+
+    // Last of the sections: the thresholds are what somebody opens
     // Settings for, and a backup is what they come looking for once
     // (database-backup-spec §3).
     m_databaseBackup = new DatabaseBackupSettings(connection, installation, dataFolder, this);
@@ -108,6 +116,8 @@ SettingsPage::SettingsPage(AppSettingRepository&      settings,
     layout->addLayout(buttonRow);
     layout->addSpacing(16);
     layout->addWidget(m_attachmentFolders);
+    layout->addSpacing(16);
+    layout->addWidget(m_vesselTypes);
     layout->addSpacing(16);
     layout->addWidget(m_databaseBackup);
     layout->addStretch();
@@ -129,6 +139,9 @@ void SettingsPage::reload()
     // if that order ever changes.
     if (m_attachmentFolders != nullptr) {
         m_attachmentFolders->reload();
+    }
+    if (m_vesselTypes != nullptr) {
+        m_vesselTypes->reload();
     }
     if (m_databaseBackup != nullptr) {
         m_databaseBackup->reload();

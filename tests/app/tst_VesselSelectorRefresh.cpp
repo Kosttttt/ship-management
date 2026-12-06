@@ -143,7 +143,7 @@ void TestVesselSelectorRefresh::vesselsChangedFiresAfterASuccessfulAdd()
     const InstallationContext context = officeContext();
     VesselRepository          vessels(db, context);
 
-    VesselListWidget widget(vessels);
+    VesselListWidget widget(vessels, db, context);
     QSignalSpy       spy(&widget, &VesselListWidget::vesselsChanged);
 
     auto* addButton = widget.findChildren<QPushButton*>().value(0);
@@ -166,7 +166,7 @@ void TestVesselSelectorRefresh::vesselsChangedFiresAfterASuccessfulEdit()
     VesselRepository          vessels(db, context);
     seedVessel(QStringLiteral("v1"), QStringLiteral("MV Alpha"), QStringLiteral("9074729"));
 
-    VesselListWidget widget(vessels);
+    VesselListWidget widget(vessels, db, context);
     QSignalSpy       spy(&widget, &VesselListWidget::vesselsChanged);
 
     auto* table = widget.findChild<QTableWidget*>();
@@ -192,7 +192,7 @@ void TestVesselSelectorRefresh::vesselsChangedDoesNotFireWhenTheDialogIsCancelle
     const InstallationContext context = officeContext();
     VesselRepository          vessels(db, context);
 
-    VesselListWidget widget(vessels);
+    VesselListWidget widget(vessels, db, context);
     QSignalSpy       spy(&widget, &VesselListWidget::vesselsChanged);
 
     auto* addButton = widget.findChildren<QPushButton*>().value(0);

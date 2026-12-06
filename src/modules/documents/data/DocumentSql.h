@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDate>
 #include <QDateTime>
 #include <QMetaType>
 #include <QSqlQuery>
@@ -81,6 +82,24 @@ inline void bindLibraryCondition(QSqlQuery& query, const QString& vesselId)
 {
     query.addBindValue(vesselId.isEmpty() ? 1 : 0);
     query.addBindValue(vesselId);
+}
+
+// A **calendar date** — YYYY-MM-DD, timezone-free (CLAUDE.md §6.3). An
+// effective date or a review date is a day, not an instant: the day a
+// revision takes effect on board does not shift because the ship crossed a
+// date line.
+//
+// An invalid QDate is stored as NULL, which is what the revisions published
+// before document-control-register-spec.md §3.2 have.
+inline QVariant nullableDate(const QDate& date)
+{
+    return date.isValid() ? QVariant(date.toString(Qt::ISODate))
+                          : QVariant(QMetaType(QMetaType::QString));
+}
+
+inline QDate fromDateText(const QString& text)
+{
+    return QDate::fromString(text, Qt::ISODate);
 }
 
 } // namespace DocumentSql

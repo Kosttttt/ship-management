@@ -53,6 +53,13 @@ struct DocumentLibraryTargets {
 
     bool hasSection() const { return !sectionId.isEmpty(); }
 
+    // Whether that document has been withdrawn from use
+    // (document-control-register-spec.md §3.5), which decides whether the ⋯
+    // menu offers Archive or Unarchive. Carried here beside the document it
+    // is about rather than asked for separately, so the menu cannot offer
+    // both or neither.
+    bool documentIsArchived = false;
+
     // "Office", or "the top of the library" — the words the menu item ends
     // with, so a reader knows where the thing will appear before pressing.
     QString folderLabel() const;

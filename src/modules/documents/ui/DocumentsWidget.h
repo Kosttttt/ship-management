@@ -16,7 +16,10 @@ class DocumentAttachmentRemovals;
 class DocumentAttachmentRepository;
 class DocumentAttachmentSets;
 class DocumentAttachmentVersions;
+class DocumentAppliesTo;
 class DocumentColumnLayout;
+class DocumentControlWiring;
+class DocumentControlWrites;
 class DocumentDetailPresenter;
 class DocumentDetailView;
 class DocumentFileActions;
@@ -39,11 +42,14 @@ class DocumentPageStatus;
 class DocumentPageRemovals;
 class DocumentPageRepository;
 class DocumentPublisher;
+class DocumentRegisterReader;
 class DocumentRestorer;
 class DocumentRevisionStore;
 class DocumentSearchNavigation;
 class DocumentSearchPanel;
 class DocumentSearchQuery;
+class LookupItemRepository;
+class VesselRepository;
 class DocumentSpaceRepository;
 class DocumentSpaceWrites;
 class DocumentStandardFolderApplier;
@@ -80,7 +86,9 @@ public:
                     DocumentAttachmentSets& attachmentSets, DocumentAttachmentFiles& files,
                     DocumentFileVersions& fileVersions, DocumentFilePublisher& filePublisher,
                     DocumentSearchQuery& search, DocumentPageStatus& status,
-                    QWidget* parent = nullptr);
+                    LookupItemRepository& lookups, DocumentControlWrites& controlWrites,
+                    DocumentAppliesTo& appliesTo, DocumentRegisterReader& registerReader,
+                    VesselRepository& vessels, QWidget* parent = nullptr);
 
     // Out of line because the action objects hold types this header only
     // names.
@@ -111,7 +119,6 @@ private:
     void connectTree();
     void connectPageView();
     void connectFileView();
-    void connectAttachments();
 
     DocumentSpaceRepository& m_spaces;
 
@@ -132,6 +139,10 @@ private:
 
     // And the same for a File document's own buttons (§5).
     std::unique_ptr<DocumentFileActions> m_fileActions;
+
+    // The whole of the document control register, joined to this screen
+    // (document-control-register-spec.md §3.1, §3.5, §3.6, §3.7, §4).
+    std::unique_ptr<DocumentControlWiring> m_control;
 
     // §2.2: the search box lives in the window header; getting from one of
     // its results to a page is this screen's half of the job.

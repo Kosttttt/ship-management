@@ -1,6 +1,7 @@
 #include "modules/documents/ui/DocumentRevisionsDialog.h"
 
 #include "modules/documents/data/DocumentAttachmentSets.h"
+#include "modules/documents/domain/DocumentRevisionLine.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
 
@@ -21,6 +22,11 @@ namespace {
 constexpr int kRevisionIdRole = Qt::UserRole;
 constexpr int kIsChangedRole  = Qt::UserRole + 1;
 
+// Which manual revision a page row belongs to, so that opening it can say
+// whether that revision is still the current one
+// (document-control-register-spec.md §3.4).
+constexpr int kManualRevisionRole = Qt::UserRole + 2;
+
 QString shownDate(const QDateTime& utc)
 {
     return utc.toLocalTime().toString(QStringLiteral("dd MMM yyyy")); // CLAUDE.md §6.2
@@ -37,6 +43,21 @@ QString markOf(DocumentHistoryReader::RevisionPage::Kind kind)
         return DocumentRevisionsDialog::tr("withdrawn");
     }
     return QString();
+}
+
+// §3.4: "Superseded by Rev N · date", where the date is the current
+// revision's effective date, or the day it was published when it has none —
+// which every revision published before that step does.
+QString supersededMark(const QList<DocumentSpaceRevision>& revisions)
+{
+    if (revisions.isEmpty()) {
+        return QString();
+    }
+    const DocumentSpaceRevision& current = revisions.first();
+    const QDate when = current.effectiveDate.isValid()
+                           ? current.effectiveDate
+                           : current.publishedAtUtc.toLocalTime().date();
+    return DocumentRevisionLine::supersededBy(current.number, when);
 }
 
 } // namespace
@@ -56,8 +77,8 @@ DocumentRevisionsDialog::DocumentRevisionsDialog(DocumentHistoryReader&  history
 
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("recordOfRevisionsTree"));
-    m_tree->setColumnCount(3);
-    m_tree->setHeaderLabels({tr("Revision"), tr("What"), tr("Note")});
+    m_tree->setColumnCount(4);
+    m_tree->setHeaderLabels({tr("Revision"), tr("What"), tr("Status"), tr("Note")});
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
 
     m_openButton    = new QPushButton(tr("&Open page revision"), this);
@@ -100,12 +121,21 @@ bool DocumentRevisionsDialog::showFor(const DocumentSpace& space)
     }
 
     m_tree->clear();
+    m_currentRevision = revisions.isEmpty() ? std::optional<int>()
+                                            : std::optional<int>(revisions.first().number);
+
+    // document-control-register-spec.md §3.4: the first row is the current
+    // revision — the list is newest first — and every other one says it is
+    // superseded by that one.
+    const QString superseded = supersededMark(revisions);
 
     for (const DocumentSpaceRevision& revision : revisions) {
         auto* parent = new QTreeWidgetItem(m_tree);
-        parent->setText(0, tr("Rev %1").arg(revision.number));
+        parent->setText(0, DocumentRevisionLine::label(revision.number));
         parent->setText(1, shownDate(revision.publishedAtUtc));
-        parent->setText(2, revision.note);
+        parent->setText(2, revision.number == revisions.first().number ? tr("Current")
+                                                                       : superseded);
+        parent->setText(3, revision.note);
         parent->setFirstColumnSpanned(false);
 
         QList<DocumentHistoryReader::RevisionPage> pages;
@@ -119,6 +149,7 @@ bool DocumentRevisionsDialog::showFor(const DocumentSpace& space)
             child->setText(0, page.title);
             child->setText(1, markOf(page.kind));
             child->setData(0, kRevisionIdRole, page.pageRevisionId);
+            child->setData(0, kManualRevisionRole, revision.number);
             // Only a changed page has something before it to compare with: a
             // new page's revision is its first, and a withdrawal records what
             // the page said when it went.
@@ -141,6 +172,16 @@ QString DocumentRevisionsDialog::selectedPageRevisionId() const
         return QString();
     }
     return selected.first()->data(0, kRevisionIdRole).toString();
+}
+
+std::optional<int> DocumentRevisionsDialog::selectedManualRevision() const
+{
+    const QList<QTreeWidgetItem*> selected = m_tree->selectedItems();
+    if (selected.size() != 1) {
+        return std::nullopt;
+    }
+    const QVariant stored = selected.first()->data(0, kManualRevisionRole);
+    return stored.isValid() ? std::optional<int>(stored.toInt()) : std::nullopt;
 }
 
 bool DocumentRevisionsDialog::selectedIsChanged() const
@@ -178,12 +219,20 @@ void DocumentRevisionsDialog::openSelected()
         return;
     }
 
+    // §3.4: the red bar when the manual revision this page belongs to is no
+    // longer the one in force.
+    QString   banner;
+    const auto manualRevision = selectedManualRevision();
+    if (m_currentRevision.has_value() && manualRevision.has_value()
+        && *manualRevision != *m_currentRevision) {
+        banner = DocumentRevisionLine::supersededBanner(*m_currentRevision);
+    }
+
     DocumentRevisionDialog* dialog = DocumentRevisionDialog::view(
-        tr("%1 — Rev %2 of %3")
-            .arg(revision->title)
-            .arg(revision->number)
-            .arg(shownDate(revision->publishedAtUtc)),
-        revision->title, revision->content, m_images, this);
+        tr("%1 — %2 of %3")
+            .arg(revision->title, DocumentRevisionLine::label(revision->number),
+                 shownDate(revision->publishedAtUtc)),
+        revision->title, revision->content, m_images, this, banner);
     dialog->exec();
     dialog->deleteLater();
 }

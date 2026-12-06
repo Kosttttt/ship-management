@@ -1,8 +1,10 @@
 #pragma once
 
+#include "core/LookupItem.h"
 #include "core/Vessel.h"
 
 #include <QDialog>
+#include <QList>
 
 #include <optional>
 
@@ -20,8 +22,12 @@ class VesselEditDialog : public QDialog
     Q_OBJECT
 
 public:
+    // `vesselTypes` is what the form's **Vessel type** drop-down offers
+    // (document-control-register-spec.md §4), passed as plain data so no
+    // dialog holds SQL (CLAUDE.md §4 rule 2).
     VesselEditDialog(VesselRepository&             repository,
                      const std::optional<Vessel>&  existing,
+                     const QList<LookupItem>&      vesselTypes,
                      QWidget*                      parent = nullptr);
 
 protected:

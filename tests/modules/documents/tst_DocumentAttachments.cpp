@@ -88,7 +88,7 @@ void TestDocumentAttachments::publishingRecordsExactlyThatVersion()
 
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Form.docx"), QString(),
                               fileOf(QStringLiteral("v1")), QString(), nullptr));
-    QVERIFY2(s.publisher.publishPage(page.pageId, QStringLiteral("Form attached")),
+    QVERIFY2(s.publisher.publishPage(page.pageId, QStringLiteral("Form attached"), anyControl(s)),
              qPrintable(s.publisher.errorString()));
 
     // The revision records that version, and nothing else (§1.2).
@@ -127,7 +127,7 @@ void TestDocumentAttachments::aNewVersionIsNotPublishedUntilThePageIs()
     QString attachmentId;
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Form.docx"), QString(),
                               fileOf(QStringLiteral("version one")), QString(), &attachmentId));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     QVERIFY2(s.attachments.addVersion(attachmentId, QStringLiteral("Form.docx"),
                                       fileOf(QStringLiteral("version two")), QString(),
@@ -152,7 +152,7 @@ void TestDocumentAttachments::aNewVersionIsNotPublishedUntilThePageIs()
     QVERIFY(s.sets.listForRevision(history.at(0).revision.id, &set));
     QCOMPARE(set.first().sequence, 1);
 
-    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Form v2")));
+    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Form v2"), anyControl(s)));
     QVERIFY(s.attachments.listForPage(page.pageId, &attachments));
     QCOMPARE(attachments.first().published.sequence, 2);
     QCOMPARE(attachments.first().change(), Change::None);
@@ -168,7 +168,7 @@ void TestDocumentAttachments::removingAPublishedFileWaitsForThePublishThatRemove
     QString attachmentId;
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Old_form.doc"), QString(),
                               fileOf(QStringLiteral("old")), QString(), &attachmentId));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     QVERIFY2(s.attachmentRemovals.setRemovePending(attachmentId, true),
              qPrintable(s.attachmentRemovals.errorString()));
@@ -183,7 +183,7 @@ void TestDocumentAttachments::removingAPublishedFileWaitsForThePublishThatRemove
     QCOMPARE(attachments.first().change(), Change::Removed);
     QCOMPARE(attachments.first().published.sequence, 1);
 
-    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Old form withdrawn")));
+    QVERIFY(s.publisher.publishPage(page.pageId, QStringLiteral("Old form withdrawn"), anyControl(s)));
 
     // Now it is gone from the page, and the new revision does not list it.
     QVERIFY(s.attachments.listForPage(page.pageId, &attachments));
@@ -212,7 +212,7 @@ void TestDocumentAttachments::undoingARemovalBeforePublishKeepsTheFile()
     QString attachmentId;
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Form.docx"), QString(),
                               fileOf(QStringLiteral("keep me")), QString(), &attachmentId));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     QVERIFY(s.attachmentRemovals.setRemovePending(attachmentId, true));
     QVERIFY(s.attachmentRemovals.setRemovePending(attachmentId, false));
@@ -265,12 +265,12 @@ void TestDocumentAttachments::anOldRevisionKeepsTheVersionItWasPublishedWith()
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Form.docx"), QString(),
                               fileOf(QStringLiteral("THE FIRST FORM")), QString(),
                               &attachmentId));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     QVERIFY(s.attachments.addVersion(attachmentId, QStringLiteral("Form.docx"),
                                      fileOf(QStringLiteral("THE SECOND FORM")), QString(),
                                      QString(), nullptr));
-    QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+    QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
     QVERIFY(s.history.listPageHistory(page.pageId, &history));

@@ -48,8 +48,15 @@ bool DocumentSpaceWrites::create(const QString& vesselId, const QString& folderI
     insert.prepare(QStringLiteral(
         "INSERT INTO document_space"
         " (id, name, kind, vessel_id, description, position, folder_id,"
+        "  first_revision_number,"
         "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
+        // **first_revision_number 0** — Rev 0 for every document created from
+        // this step on (document-control-register-spec.md §6). Written here
+        // rather than left to the column's DEFAULT, which is 1 on purpose:
+        // the default is what keeps the documents that already existed
+        // starting at Rev 1, and renumbering their published history is not
+        // something this program may do.
+        " VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, 1)"));
     insert.addBindValue(id);
     insert.addBindValue(name.trimmed());
     insert.addBindValue(kindToCode(kind));

@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentDetailPresenter.h"
 
+#include "core/LookupItemRepository.h"
+
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
@@ -27,6 +29,7 @@ QString translated(const char* text)
 DocumentDetailPresenter::DocumentDetailPresenter(
     DocumentSpaceRepository& spaces, DocumentPageRepository& pages, DocumentPageStatus& status,
     DocumentFilePublisher& filePublisher, DocumentRevisionStore& revisions,
+    LookupItemRepository& lookups, DocumentRegisterReader& registerReader,
     DocumentLibraryTree* tree, DocumentDetailView* detail,
     DocumentAttachmentPanel* attachments, QWidget* dialogParent)
     : m_spaces(spaces)
@@ -34,6 +37,8 @@ DocumentDetailPresenter::DocumentDetailPresenter(
     , m_status(status)
     , m_filePublisher(filePublisher)
     , m_revisions(revisions)
+    , m_revisionLines(revisions, lookups)
+    , m_register(registerReader)
     , m_tree(tree)
     , m_detail(detail)
     , m_attachments(attachments)
@@ -169,15 +174,20 @@ void DocumentDetailPresenter::showDocument()
     // pages yet" whether or not it had any, because the only thing the
     // middle column could show was one page. It shows the document now, and
     // the "none yet" message belongs to the contents list, which can count.
-    QString revisionDate;
-    std::optional<DocumentSpaceRevision> latest;
-    if (m_revisions.latestSpaceRevision(m_document.id, &latest) && latest.has_value()) {
-        revisionDate = latest->publishedAtUtc.toLocalTime().toString(
-            QStringLiteral("dd MMM yyyy")); // stored UTC, shown local (CLAUDE.md §6.2)
+    // document-control-register-spec.md §3.2: the same revision line the page
+    // header and the file view show, composed in one place.
+    // §3.6: the next-review date and its colour, taken from the same row the
+    // register shows, so the two cannot disagree.
+    QString       reviewLine;
+    ReviewUrgency urgency = ReviewUrgency::None;
+    std::optional<DocumentRegisterReader::Row> row;
+    if (m_register.rowFor(m_document.id, QDate::currentDate(), &row) && row.has_value()) {
+        reviewLine = nextReviewPhrase(row->nextReviewDue, QDate::currentDate());
+        urgency    = row->reviewUrgency;
     }
 
     m_detail->showDocument(m_tree->trail(), m_document,
-                           m_tree->documentRevision(m_document.id), revisionDate,
+                           m_revisionLines.forDocument(m_document.id), reviewLine, urgency,
                            sectionsOf(m_document.id), m_spaces.mayEdit(m_document));
 }
 
@@ -193,7 +203,8 @@ void DocumentDetailPresenter::showFile()
 
     // §4: a vessel may read a company document and may not change it. The
     // repository is what refuses; this only greys the buttons.
-    m_detail->showFile(m_document, state, m_tree->trail(), m_spaces.mayEdit(m_document));
+    m_detail->showFile(m_document, state, m_revisionLines.forDocument(m_document.id),
+                       m_tree->trail(), m_spaces.mayEdit(m_document));
 }
 
 void DocumentDetailPresenter::showPage()
@@ -210,7 +221,8 @@ void DocumentDetailPresenter::showPage()
         return;
     }
 
-    m_detail->showPage(state, m_document, m_tree->trail(), editable);
+    m_detail->showPage(state, m_document, m_revisionLines.forPage(state), m_tree->trail(),
+                       editable);
     m_attachments->showFor(m_pageId, editable);
 }
 

@@ -65,6 +65,11 @@ QString DocumentLibrarySelector::selectedVesselId() const
     return index < 0 ? QString() : m_libraries->itemData(index, kVesselIdRole).toString();
 }
 
+QString DocumentLibrarySelector::selectedName() const
+{
+    return m_libraries->currentText();
+}
+
 void DocumentLibrarySelector::select(const QString& vesselId)
 {
     for (int i = 0; i < m_libraries->count(); ++i) {

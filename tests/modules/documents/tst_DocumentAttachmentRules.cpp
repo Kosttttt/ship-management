@@ -106,7 +106,7 @@ void TestDocumentAttachmentRules::aVesselCannotChangeACompanySpacesFiles()
         QVERIFY(office.attachments.add(pageId, QStringLiteral("Form.docx"), QString(),
                                        fileOf(QStringLiteral("company")), QString(),
                                        &attachmentId));
-        QVERIFY(office.publisher.publishPage(pageId, QString()));
+        QVERIFY(office.publisher.publishPage(pageId, QString(), anyControl(office)));
     }
 
     Stack ship(db, vesselContext(QStringLiteral("vessel-1"), QStringLiteral("9123456")));

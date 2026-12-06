@@ -1,6 +1,7 @@
 #include "modules/documents/ui/DocumentFileHistoryDialog.h"
 
 #include "modules/documents/domain/DocumentAttachment.h"
+#include "modules/documents/domain/DocumentRevisionLine.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/ui/DocumentFileActions.h"
 #include "modules/documents/ui/DocumentWidgetState.h"
@@ -12,11 +13,14 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include <optional>
+
 namespace {
 
 enum Column {
     VersionColumn,
     RevisionColumn,
+    StatusColumn,
     DateColumn,
     SizeColumn,
     LabelColumn,
@@ -40,8 +44,9 @@ DocumentFileHistoryDialog::DocumentFileHistoryDialog(DocumentFilePublisher& publ
     m_table = new QTableWidget(this);
     m_table->setObjectName(QStringLiteral("fileVersionTable"));
     m_table->setColumnCount(ColumnCount);
-    m_table->setHorizontalHeaderLabels({tr("Version"), tr("Revision"), tr("Uploaded"),
-                                        tr("Size"), tr("Label"), tr("What changed")});
+    m_table->setHorizontalHeaderLabels({tr("Version"), tr("Revision"), tr("Status"),
+                                        tr("Uploaded"), tr("Size"), tr("Label"),
+                                        tr("What changed")});
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -76,13 +81,27 @@ DocumentFileHistoryDialog::DocumentFileHistoryDialog(DocumentFilePublisher& publ
             [this] { m_actions.saveAs(selectedVersionId()); });
 }
 
-bool DocumentFileHistoryDialog::showFor(const QString& documentId, const QString& documentName)
+bool DocumentFileHistoryDialog::showFor(const QString& documentId,
+                                        const QString& documentName,
+                                        const QDate&   currentRevisionDate)
 {
     setWindowTitle(tr("History — %1").arg(documentName));
 
     if (!m_publisher.versionsOf(documentId, &m_loaded)) {
         m_errorString = m_publisher.errorString();
         return false;
+    }
+
+    // document-control-register-spec.md §3.4: which revision is current, so
+    // every older one can say it is superseded by it. The newest published
+    // version is the current one — anything above it in the list has not been
+    // published at all.
+    std::optional<int> currentRevision;
+    for (const DocumentFileVersion& version : m_loaded) {
+        if (version.isPublished()) {
+            currentRevision = *version.publishedAs;
+            break;
+        }
     }
 
     m_table->setRowCount(m_loaded.size());
@@ -99,6 +118,17 @@ bool DocumentFileHistoryDialog::showFor(const QString& documentId, const QString
                          new QTableWidgetItem(version.isPublished()
                                                   ? tr("Rev %1").arg(*version.publishedAs)
                                                   : tr("not published")));
+        // §3.3, §3.4: Current, superseded by which revision, or nothing to
+        // say because it was never published.
+        QString status;
+        if (version.isPublished() && currentRevision.has_value()) {
+            status = *version.publishedAs == *currentRevision
+                         ? tr("Current")
+                         : DocumentRevisionLine::supersededBy(*currentRevision,
+                                                              currentRevisionDate);
+        }
+        m_table->setItem(row, StatusColumn, new QTableWidgetItem(status));
+
         m_table->setItem(row, DateColumn,
                          new QTableWidgetItem(version.uploadedAt.toLocalTime().toString(
                              QStringLiteral("dd MMM yyyy")))); // stored UTC, shown local

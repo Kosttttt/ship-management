@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentPublishDialog.h"
 
+#include "modules/documents/domain/DocumentRevisionLine.h"
+#include "modules/documents/ui/DocumentRevisionLineFields.h"
 #include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QDialogButtonBox>
@@ -29,6 +31,8 @@ QString describe(DocumentPublisher::PendingChange::Kind kind)
 } // namespace
 
 DocumentPublishDialog::DocumentPublishDialog(const QString& heading, const QString& explanation,
+                                             const QString&          willBe,
+                                             const QList<LookupItem>& changeTypes,
                                              bool noteRequired, QWidget* parent)
     : QDialog(parent)
     , m_noteRequired(noteRequired)
@@ -45,6 +49,15 @@ DocumentPublishDialog::DocumentPublishDialog(const QString& heading, const QStri
     auto* explanationLabel = new QLabel(explanation, this);
     explanationLabel->setWordWrap(true);
 
+    // §3.2: the dialog says the number it will create, in so many words —
+    // "This will be Rev 0." for a first issue. In bold and on its own line
+    // because it is the one fact somebody publishing wants to be sure of.
+    auto* willBeLabel = new QLabel(willBe, this);
+    willBeLabel->setObjectName(QStringLiteral("publishWillBeLabel"));
+    willBeLabel->setFont(headingFont);
+
+    m_revisionLine = new DocumentRevisionLineFields(changeTypes, this);
+
     m_noteEdit = new QPlainTextEdit(this);
     m_noteEdit->setObjectName(QStringLiteral("publishNoteEdit"));
     m_noteEdit->setMaximumHeight(90);
@@ -54,6 +67,9 @@ DocumentPublishDialog::DocumentPublishDialog(const QString& heading, const QStri
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(headingLabel);
     layout->addWidget(explanationLabel);
+    layout->addWidget(willBeLabel);
+    layout->addSpacing(8);
+    layout->addWidget(m_revisionLine);
     layout->addSpacing(8);
     layout->addWidget(new QLabel(noteRequired ? tr("Note (required):") : tr("Note:"), this));
     layout->addWidget(m_noteEdit);
@@ -66,6 +82,8 @@ DocumentPublishDialog::DocumentPublishDialog(const QString& heading, const QStri
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_noteEdit, &QPlainTextEdit::textChanged, this,
+            &DocumentPublishDialog::updateOkState);
+    connect(m_revisionLine, &DocumentRevisionLineFields::changed, this,
             &DocumentPublishDialog::updateOkState);
 
     updateOkState();
@@ -80,10 +98,12 @@ DocumentPublishDialog::DocumentPublishDialog(const QString& heading, const QStri
 
 void DocumentPublishDialog::updateOkState()
 {
-    // §6.2: a manual revision needs a note. The publisher refuses one
-    // without, too; this is so nobody is told off after typing nothing.
-    m_okButton->setEnabled(!m_noteRequired
-                           || !m_noteEdit->toPlainText().trimmed().isEmpty());
+    // §6.2: a manual revision needs a note. §3.2 of the register spec: every
+    // revision needs a change type and an effective date — "Publish stays
+    // disabled until chosen". The publishers refuse all three as well; this
+    // is so nobody is told off after filling the dialog in.
+    const bool noteGiven = !m_noteRequired || !m_noteEdit->toPlainText().trimmed().isEmpty();
+    m_okButton->setEnabled(noteGiven && m_revisionLine->isComplete());
 }
 
 void DocumentPublishDialog::buildChangeList(
@@ -130,34 +150,70 @@ void DocumentPublishDialog::buildChangeList(
     boxLayout->insertWidget(3, list);
 }
 
-DocumentPublishDialog* DocumentPublishDialog::forPage(const QString& pageTitle, int nextNumber,
-                                                      QWidget* parent)
+namespace {
+
+// §3.2, word for word: "This will be Rev 0." for a first issue — and the
+// same sentence for every other, because the number it is about to create is
+// the one fact somebody publishing needs to be sure of.
+QString willBeSentence(int nextNumber)
+{
+    return DocumentPublishDialog::tr("This will be %1.")
+        .arg(DocumentRevisionLine::label(nextNumber));
+}
+
+} // namespace
+
+DocumentPublishDialog* DocumentPublishDialog::forPage(const QString&           pageTitle,
+                                                      int                      nextNumber,
+                                                      const QList<LookupItem>& changeTypes,
+                                                      QWidget*                 parent)
 {
     return new DocumentPublishDialog(
         tr("Publish page"),
-        tr("'%1' will be published as revision %2. The version it replaces is kept.")
-            .arg(pageTitle)
-            .arg(nextNumber),
+        tr("'%1' will be published. The version it replaces is kept.").arg(pageTitle),
+        willBeSentence(nextNumber), changeTypes,
         /*noteRequired=*/false, parent);
 }
 
 DocumentPublishDialog* DocumentPublishDialog::forManual(
-    const QString& spaceName, int nextNumber,
+    const QString& spaceName, int nextNumber, const QList<LookupItem>& changeTypes,
     const QList<DocumentPublisher::PendingChange>& changes, QWidget* parent)
 {
     auto* dialog = new DocumentPublishDialog(
         tr("Publish revision"),
-        tr("%1 will be published as Rev %2. Pages that have not changed keep the revision "
+        tr("%1 will be published. Pages that have not changed keep the revision "
            "they are at.")
-            .arg(spaceName)
-            .arg(nextNumber),
+            .arg(spaceName),
+        willBeSentence(nextNumber), changeTypes,
         /*noteRequired=*/true, parent);
 
     dialog->buildChangeList(changes);
     return dialog;
 }
 
+DocumentPublishDialog* DocumentPublishDialog::forFile(const QString&           documentName,
+                                                      int                      nextNumber,
+                                                      const QList<LookupItem>& changeTypes,
+                                                      QWidget*                 parent)
+{
+    // §3.2 gave the File document's Publish… the same two fields as the other
+    // two, because a drawing is a controlled document and its revisions go in
+    // the same table.
+    return new DocumentPublishDialog(
+        tr("Publish file"),
+        tr("The newest uploaded version of '%1' will become its current revision. "
+           "Earlier versions are kept.")
+            .arg(documentName),
+        willBeSentence(nextNumber), changeTypes,
+        /*noteRequired=*/false, parent);
+}
+
 QString DocumentPublishDialog::note() const
 {
     return m_noteEdit->toPlainText().trimmed();
+}
+
+DocumentRevisionControl DocumentPublishDialog::control() const
+{
+    return m_revisionLine->control();
 }

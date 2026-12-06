@@ -25,15 +25,48 @@ DocumentLibraryToolbar::DocumentLibraryToolbar(QWidget* parent)
     m_moreButton = new QToolButton(this);
     m_moreButton->setObjectName(QStringLiteral("libraryMoreButton"));
     m_moreButton->setText(QStringLiteral("⋯"));
-    m_moreButton->setToolTip(tr("Rename, move, delete, and the standard folders"));
+    m_moreButton->setToolTip(
+        tr("Properties, review, archive, the lists, and the standard folders"));
     m_moreButton->setPopupMode(QToolButton::InstantPopup);
     m_moreButton->setMenu(m_moreMenu);
+
+    // §3.7: "A Register button beside New ▾ and ⋯". Checkable, because it
+    // is a view the middle column is either showing or not — a button that
+    // opened something and then did nothing on a second press would leave
+    // somebody with no way back.
+    m_registerButton = new QToolButton(this);
+    m_registerButton->setObjectName(QStringLiteral("libraryRegisterButton"));
+    m_registerButton->setText(tr("Register"));
+    m_registerButton->setToolTip(
+        tr("Every document in this library, with its number, revision and review date"));
+    m_registerButton->setCheckable(true);
 
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
     row->addWidget(m_newButton);
     row->addWidget(m_moreButton);
+    row->addWidget(m_registerButton);
     row->addStretch();
+
+    // clicked rather than toggled, for the reason Show archived gives below:
+    // setChecked() from the screen must not read as a press.
+    connect(m_registerButton, &QToolButton::clicked, this,
+            [this](bool checked) { emit registerToggled(checked); });
+}
+
+void DocumentLibraryToolbar::setRegisterShown(bool shown)
+{
+    m_registerButton->setChecked(shown);
+}
+
+void DocumentLibraryToolbar::setShowArchived(bool shown)
+{
+    m_control.showArchived->setChecked(shown);
+}
+
+bool DocumentLibraryToolbar::showsArchived() const
+{
+    return m_control.showArchived->isChecked();
 }
 
 void DocumentLibraryToolbar::buildNewMenu()
@@ -88,6 +121,11 @@ void DocumentLibraryToolbar::buildMoreMenu()
     m_move   = m_moreMenu->addAction(tr("Move to…"));
     m_delete = m_moreMenu->addAction(tr("Delete…"));
     m_moreMenu->addSeparator();
+
+    // document-control-register-spec.md §3.1, §3.5, §3.6 and §4, in a
+    // struct of their own beside this file (CLAUDE.md §9).
+    m_control.addTo(m_moreMenu);
+    m_moreMenu->addSeparator();
     m_standardFolders      = m_moreMenu->addAction(tr("Standard vessel folders…"));
     m_applyStandardFolders = m_moreMenu->addAction(tr("Apply standard folders"));
     m_moreMenu->addSeparator();
@@ -114,6 +152,24 @@ void DocumentLibraryToolbar::buildMoreMenu()
             &DocumentLibraryToolbar::applyStandardFoldersRequested);
     connect(m_resetLayout, &QAction::triggered, this,
             &DocumentLibraryToolbar::resetLayoutRequested);
+
+    connect(m_control.properties, &QAction::triggered, this,
+            &DocumentLibraryToolbar::propertiesRequested);
+    connect(m_control.recordReview, &QAction::triggered, this,
+            &DocumentLibraryToolbar::recordReviewRequested);
+    connect(m_control.archive, &QAction::triggered, this,
+            &DocumentLibraryToolbar::archiveRequested);
+    connect(m_control.unarchive, &QAction::triggered, this,
+            &DocumentLibraryToolbar::unarchiveRequested);
+    connect(m_control.lists, &QAction::triggered, this,
+            &DocumentLibraryToolbar::listsRequested);
+
+    // **triggered, not toggled.** A checkable action fires toggled() when it
+    // is set from the remembered value as well, which would save the setting
+    // back and reload the tree before anybody had touched it — the same trap
+    // the fold buttons hit in step 3c.
+    connect(m_control.showArchived, &QAction::triggered, this,
+            [this](bool checked) { emit showArchivedToggled(checked); });
 }
 
 void DocumentLibraryToolbar::update(const DocumentLibraryNode&    node,
@@ -182,6 +238,10 @@ void DocumentLibraryToolbar::update(const DocumentLibraryNode&    node,
     // office's only.
     m_standardFolders->setVisible(isOffice && isCompanyLibrary);
     m_applyStandardFolders->setVisible(isOffice && !isCompanyLibrary);
+
+    // The register items (document-control-register-spec.md §3.1, §3.5,
+    // §3.6, §4), which decide what to grey from the same two answers.
+    m_control.update(targets, libraryEditable, readOnly);
 }
 
 QList<QAction*> DocumentLibraryToolbar::newItems() const
@@ -191,6 +251,8 @@ QList<QAction*> DocumentLibraryToolbar::newItems() const
 
 QList<QAction*> DocumentLibraryToolbar::moreItems() const
 {
-    return {m_rename,          m_move,                 m_delete,
-            m_standardFolders, m_applyStandardFolders, m_resetLayout};
+    QList<QAction*> items = {m_rename, m_move, m_delete};
+    items.append(m_control.all());
+    items.append({m_standardFolders, m_applyStandardFolders, m_resetLayout});
+    return items;
 }

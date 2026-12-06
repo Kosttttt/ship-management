@@ -1,5 +1,6 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentControl.h"
 #include "modules/documents/domain/DocumentPage.h"
 
 #include <QString>
@@ -45,8 +46,13 @@ public:
     // an empty one. Taken as an argument rather than set afterwards, because
     // document_page_revision is never updated — there is no UPDATE anywhere
     // in DocumentRevisionStore and this is not the place to add the first.
+    //
+    // `control` is §3.2's revision line, which every new revision carries.
+    // Checked by the publishers before they get here, not again: a second
+    // copy of a rule is how two answers start to disagree.
     bool write(const DocumentPage& page, const QString& spaceRevisionId, bool withdrawing,
-               const QString& note = QString(), QString* newRevisionId = nullptr);
+               const DocumentRevisionControl& control, const QString& note = QString(),
+               QString* newRevisionId = nullptr);
 
     QString errorString() const;
 

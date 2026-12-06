@@ -28,8 +28,8 @@ private slots:
     void cleanup();
 
     // Collection, page by page
-    void aCollectionPageGoesFromDraftToRevisionOne();
-    void editingAPublishedPageMakesRevisionTwo();
+    void aCollectionPageGoesFromDraftToRevisionZero();
+    void editingAPublishedPageMakesRevisionOne();
     void aCollectionPageWithNoChangesCannotBePublished();
 
     // Manual, the whole manual at once
@@ -75,7 +75,7 @@ int TestDocumentPublishing::revisionCountOf(const QString& pageId)
     return query.value(0).toInt();
 }
 
-void TestDocumentPublishing::aCollectionPageGoesFromDraftToRevisionOne()
+void TestDocumentPublishing::aCollectionPageGoesFromDraftToRevisionZero()
 {
     Stack s(database(), officeContext());
 
@@ -92,13 +92,15 @@ void TestDocumentPublishing::aCollectionPageGoesFromDraftToRevisionOne()
     QVERIFY(s.revisions.latestPageRevision(pageId, &beforePublish));
     QVERIFY(!beforePublish.has_value());
 
-    QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("First issue")),
+    QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("First issue"), anyControl(s)),
              qPrintable(s.publisher.errorString()));
 
     std::optional<DocumentPageRevision> published;
     QVERIFY(s.revisions.latestPageRevision(pageId, &published));
     QVERIFY(published.has_value());
-    QCOMPARE(published->number, 1);
+    // Rev 0, not Rev 1: a document created from this step on numbers its
+    // first issue 0 (document-control-register-spec.md §6).
+    QCOMPARE(published->number, 0);
     QCOMPARE(published->title, QStringLiteral("Circular 01 — Bunkering"));
     QVERIFY(published->content.contains(QStringLiteral("Sound the tanks")));
 
@@ -112,7 +114,7 @@ void TestDocumentPublishing::aCollectionPageGoesFromDraftToRevisionOne()
     QVERIFY(!afterPublish->hasDraft());
 }
 
-void TestDocumentPublishing::editingAPublishedPageMakesRevisionTwo()
+void TestDocumentPublishing::editingAPublishedPageMakesRevisionOne()
 {
     Stack s(database(), officeContext());
 
@@ -122,24 +124,24 @@ void TestDocumentPublishing::editingAPublishedPageMakesRevisionTwo()
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Circular 01"), QStringLiteral("<p>One</p>")));
-    QVERIFY(s.publisher.publishPage(pageId, QString()));
+    QVERIFY(s.publisher.publishPage(pageId, QString(), anyControl(s)));
 
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Circular 01"), QStringLiteral("<p>Two</p>")));
-    QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("Corrected the tank list")),
+    QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("Corrected the tank list"), anyControl(s)),
              qPrintable(s.publisher.errorString()));
 
     std::optional<DocumentPageRevision> current;
     QVERIFY(s.revisions.latestPageRevision(pageId, &current));
-    QCOMPARE(current->number, 2);
+    QCOMPARE(current->number, 1);
     QVERIFY(current->content.contains(QStringLiteral("Two")));
 
-    // Revision 1 is still there and still says what it said. Both tables are
+    // Rev 0 is still there and still says what it said. Both tables are
     // immutable (§4.2), which is the only reason a history is worth keeping.
     QList<DocumentPageRevision> all;
     QVERIFY(s.revisions.listPageRevisions(pageId, &all));
     QCOMPARE(all.size(), 2);
-    QCOMPARE(all.first().number, 2); // newest first
-    QCOMPARE(all.last().number, 1);
+    QCOMPARE(all.first().number, 1); // newest first
+    QCOMPARE(all.last().number, 0);
     QVERIFY(all.last().content.contains(QStringLiteral("One")));
 }
 
@@ -152,11 +154,11 @@ void TestDocumentPublishing::aCollectionPageWithNoChangesCannotBePublished()
 
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Circular 01"), &pageId));
-    QVERIFY(s.publisher.publishPage(pageId, QString()));
+    QVERIFY(s.publisher.publishPage(pageId, QString(), anyControl(s)));
 
     // A second revision identical to the first is noise in a document
     // register, and somebody has to read that register later.
-    QVERIFY(!s.publisher.publishPage(pageId, QString()));
+    QVERIFY(!s.publisher.publishPage(pageId, QString(), anyControl(s)));
     QCOMPARE(revisionCountOf(pageId), 1);
 }
 
@@ -173,7 +175,7 @@ void TestDocumentPublishing::aManualPageCannotBePublishedOnItsOwn()
 
     // §6.2: a controlled manual is issued as a whole, so that a page's
     // revision number means something against the manual's.
-    QVERIFY(!s.publisher.publishPage(pageId, QString()));
+    QVERIFY(!s.publisher.publishPage(pageId, QString(), anyControl(s)));
     QVERIFY2(s.publisher.errorString().contains(QStringLiteral("manual")),
              qPrintable(s.publisher.errorString()));
     QCOMPARE(revisionCountOf(pageId), 0);
@@ -188,11 +190,11 @@ void TestDocumentPublishing::aManualRevisionNeedsANote()
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), nullptr));
 
     // Blank, and blank-looking: a note of three spaces is no note.
-    QVERIFY(!s.publisher.publishManual(spaceId, QString(), nullptr));
-    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("   "), nullptr));
+    QVERIFY(!s.publisher.publishManual(spaceId, QString(), anyControl(s), nullptr));
+    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("   "), anyControl(s), nullptr));
     QCOMPARE(rowCountOf(s.db, QStringLiteral("document_space_revision")), 0);
 
-    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr),
+    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr),
              qPrintable(s.publisher.errorString()));
 }
 
@@ -214,9 +216,10 @@ void TestDocumentPublishing::aManualRevisionListsAndPublishesOnlyTheChangedPages
     }
 
     int firstNumber = 0;
-    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), &firstNumber),
+    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), &firstNumber),
              qPrintable(s.publisher.errorString()));
-    QCOMPARE(firstNumber, 1);
+    // The manual's first revision is Rev 0 (§6).
+    QCOMPARE(firstNumber, 0);
     QCOMPARE(revisionCountOf(five), 1);
     QCOMPARE(revisionCountOf(six), 1);
     QCOMPARE(revisionCountOf(seven), 1);
@@ -237,8 +240,9 @@ void TestDocumentPublishing::aManualRevisionListsAndPublishesOnlyTheChangedPages
 
     int secondNumber = 0;
     QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapters 5 and 6 revised"),
-                                    &secondNumber));
-    QCOMPARE(secondNumber, 2);
+                                    anyControl(s), &secondNumber));
+    // Rev 1: the manual's second revision, its first having been Rev 0 (§6).
+    QCOMPARE(secondNumber, 1);
 
     // Exactly the two changed pages gained a revision. **Chapter 7 keeps the
     // one it had**: the point of publishing a manual as a whole is not that
@@ -248,14 +252,15 @@ void TestDocumentPublishing::aManualRevisionListsAndPublishesOnlyTheChangedPages
     QCOMPARE(revisionCountOf(seven), 1);
     QCOMPARE(rowCountOf(s.db, QStringLiteral("document_space_revision")), 2);
 
-    // And Chapter 7 still reads as part of Rev 2, at the revision it was
-    // issued in.
+    // And Chapter 7 still reads as part of the current revision, at the
+    // revision it was issued in.
     DocumentPageState state;
     std::optional<DocumentPage> seventh;
     QVERIFY(s.pages.findById(seven, &seventh));
     QVERIFY(s.revisions.stateFor(*seventh, true, &state));
     QVERIFY(state.hasPublished);
-    QCOMPARE(state.displayNumber(), 1);
+    // Rev 0 — the revision Chapter 7 was issued in, which it keeps (§6).
+    QCOMPARE(state.displayNumber(), 0);
 }
 
 void TestDocumentPublishing::aFailedManualPublishLeavesNothingHalfWritten()
@@ -285,7 +290,7 @@ void TestDocumentPublishing::aFailedManualPublishLeavesNothingHalfWritten()
                  " BEGIN SELECT RAISE(ABORT, 'simulated failure'); END")),
              qPrintable(trigger.lastError().text()));
 
-    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr));
     QVERIFY(!s.publisher.errorString().isEmpty());
 
     // **Nothing.** Not the manual's revision, not Chapter 5's revision that
@@ -302,7 +307,7 @@ void TestDocumentPublishing::aFailedManualPublishLeavesNothingHalfWritten()
     // failure above was the trigger and not something broken for good.
     QSqlQuery drop(s.db);
     QVERIFY(drop.exec(QStringLiteral("DROP TRIGGER refuse_chapter_six")));
-    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr),
+    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr),
              qPrintable(s.publisher.errorString()));
     QCOMPARE(rowCountOf(s.db, QStringLiteral("document_page_revision")), 2);
 }
@@ -314,9 +319,9 @@ void TestDocumentPublishing::aManualWithNothingChangedCannotBePublished()
     QString spaceId;
     QVERIFY(addDocument(s, QStringLiteral("SMS Manual"), SpaceKind::Manual, &spaceId));
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), nullptr));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
-    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("Nothing, really"), nullptr));
+    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("Nothing, really"), anyControl(s), nullptr));
     QCOMPARE(rowCountOf(s.db, QStringLiteral("document_space_revision")), 1);
 }
 
@@ -334,7 +339,7 @@ void TestDocumentPublishing::aWithdrawnPageStaysUntilThePublishThatRemovesIt()
     QVERIFY(s.pages.saveDraft(keep, QStringLiteral("Chapter 5"), QStringLiteral("<p>Keep</p>")));
     QVERIFY(s.pages.saveDraft(withdraw, QStringLiteral("Chapter 6 — Towing"),
                             QStringLiteral("<p>Old practice</p>")));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     QVERIFY(s.pageRemovals.setWithdrawPending(withdraw, true));
 
@@ -354,20 +359,22 @@ void TestDocumentPublishing::aWithdrawnPageStaysUntilThePublishThatRemovesIt()
     QCOMPARE(changes.first().title, QStringLiteral("Chapter 6 — Towing"));
 
     int number = 0;
-    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 withdrawn"), &number),
+    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 withdrawn"), anyControl(s), &number),
              qPrintable(s.publisher.errorString()));
-    QCOMPARE(number, 2);
+    // Rev 1: the second revision of a manual whose first was Rev 0 (§6).
+    QCOMPARE(number, 1);
 
     // Gone from the tree now.
     QVERIFY(s.pages.listTree(spaceId, &tree));
     QCOMPARE(tree.size(), 1);
     QCOMPARE(tree.first().id, keep);
 
-    // And Rev 2 says it withdrew it, with the text it had when it went.
+    // And that revision says it withdrew it, with the text it had when it
+    // went.
     std::optional<DocumentSpaceRevision> revision;
     QVERIFY(s.revisions.latestSpaceRevision(spaceId, &revision));
     QVERIFY(revision.has_value());
-    QCOMPARE(revision->number, 2);
+    QCOMPARE(revision->number, 1);
 
     QStringList withdrawn;
     QVERIFY(s.publisher.listWithdrawnIn(revision->id, &withdrawn));
@@ -389,7 +396,7 @@ void TestDocumentPublishing::undoWithdrawBeforePublishRestoresThePage()
     QString pageId;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 6"), &pageId));
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Chapter 6"), QStringLiteral("<p>Text</p>")));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     QVERIFY(s.pageRemovals.setWithdrawPending(pageId, true));
     QVERIFY(s.pageRemovals.setWithdrawPending(pageId, false));
@@ -403,7 +410,7 @@ void TestDocumentPublishing::undoWithdrawBeforePublishRestoresThePage()
     QList<DocumentPublisher::PendingChange> changes;
     QVERIFY(s.publisher.pendingChanges(spaceId, &changes));
     QVERIFY(changes.isEmpty());
-    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("Never mind"), nullptr));
+    QVERIFY(!s.publisher.publishManual(spaceId, QStringLiteral("Never mind"), anyControl(s), nullptr));
 }
 
 QTEST_MAIN(TestDocumentPublishing)

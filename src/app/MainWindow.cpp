@@ -121,9 +121,9 @@ void MainWindow::buildHeaderAndPages(const InstallationContext& installation,
                             ? tr("%1").arg(installation.vesselName())
                             : tr("Vessels"));
     if (installation.mode() == InstallationMode::Vessel) {
-        m_pages->addWidget(new VesselDetailPage(vessels, installation, this));
+        m_pages->addWidget(new VesselDetailPage(vessels, installation, connection, this));
     } else {
-        m_vesselList = new VesselListWidget(vessels, this);
+        m_vesselList = new VesselListWidget(vessels, connection, installation, this);
         m_pages->addWidget(m_vesselList);
     }
 

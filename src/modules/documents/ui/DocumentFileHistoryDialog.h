@@ -2,6 +2,7 @@
 
 #include "modules/documents/domain/DocumentFileVersion.h"
 
+#include <QDate>
 #include <QDialog>
 #include <QList>
 #include <QString>
@@ -31,7 +32,13 @@ public:
 
     // Fills the list for one document. False when it could not be read, with
     // the reason in errorString().
-    bool showFor(const QString& documentId, const QString& documentName);
+    //
+    // `currentRevisionDate` is what §3.4's "Superseded by Rev N · date" names:
+    // the current revision's effective date, or the day it was published when
+    // it has none. Worked out by the caller, which is the one that has the
+    // revision in hand.
+    bool showFor(const QString& documentId, const QString& documentName,
+                 const QDate& currentRevisionDate);
 
     QString errorString() const { return m_errorString; }
 

@@ -12,6 +12,7 @@
 #include <memory>
 
 class DocumentFilePublisher;
+class LookupItemRepository;
 class DocumentFolderMoves;
 class DocumentFolderRemovals;
 class DocumentFolderRepository;
@@ -61,7 +62,8 @@ public:
                         DocumentPageRepository& pages, DocumentPageMoves& pageMoves,
                         DocumentPageRemovals& pageRemovals, DocumentRevisionStore& revisions,
                         DocumentPublisher& publisher, DocumentPageStatus& status,
-                        DocumentFilePublisher& filePublisher, QWidget* parent = nullptr);
+                        DocumentFilePublisher& filePublisher, LookupItemRepository& lookups,
+                        QWidget* parent = nullptr);
 
     // Out of line: the builder and the menus are types this header only
     // names.
@@ -73,6 +75,11 @@ public:
 
     // Re-reads everything, keeping the selection by id.
     void reload();
+
+    // §3.5: whether withdrawn documents are in the tree at all. Remembered
+    // by the toolbar that offers it, not here — this only shows what it is
+    // told to show, and reloads when told something different.
+    void setShowArchived(bool shown);
 
     DocumentLibraryNode selectedNode() const;
 
@@ -130,9 +137,14 @@ public:
     // What the middle column shows for a folder and for a document (§5).
     // Both read from what is already loaded, so neither costs a query.
     const DocumentLibraryTreeBuilder::Contents& contents() const { return m_contents; }
-    int documentRevision(const QString& documentId) const
+    // **Absent** when the document has published nothing, rather than 0:
+    // document-control-register-spec.md §6 makes Rev 0 the first revision of
+    // every new document, so the two are no longer the same answer.
+    std::optional<int> documentRevision(const QString& documentId) const
     {
-        return m_documentRevisions.value(documentId, 0);
+        const auto found = m_documentRevisions.constFind(documentId);
+        return found == m_documentRevisions.constEnd() ? std::nullopt
+                                                       : std::optional<int>(*found);
     }
     QString pageTitle(const QString& pageId) const { return m_pageTitles.value(pageId); }
 
@@ -176,6 +188,10 @@ private:
 
     QString m_vesselId; // empty = the Company library
 
+    // §3.5's "Show archived". Off by default: a library whose withdrawn
+    // documents are all in the tree is a library nobody can read.
+    bool m_showArchived = false;
+
     // Everything the tree is showing, in the shape the builder takes it:
     // this library's folders and documents, and the pages of the one
     // document being looked at.
@@ -186,7 +202,9 @@ private:
     QString m_documentId;
 
     QHash<QString, QString> m_pageTitles;       // page id → the title shown
-    QHash<QString, int>     m_documentRevisions; // document id → Rev N, 0 = none
+    // document id → Rev N. A document with nothing published is **not in the
+    // hash**, which is how "no revision" is said now that 0 is a revision.
+    QHash<QString, int> m_documentRevisions;
 
     // The two permission answers, refreshed with the tree rather than asked
     // again for every repaint of the toolbar (§4 of the library spec).

@@ -1,5 +1,6 @@
 #include "modules/documents/ui/DocumentOverviewView.h"
 
+#include "modules/documents/domain/DocumentRevisionLine.h"
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentKindIcons.h"
 
@@ -17,6 +18,22 @@ namespace {
 
 constexpr int kIdRole       = Qt::UserRole + 1;
 constexpr int kIsFolderRole = Qt::UserRole + 2;
+
+// §3.6's two colours. Plain text for a date that is neither close nor past,
+// because a document reviewed on time is not news.
+QString reviewStyle(ReviewUrgency urgency)
+{
+    switch (urgency) {
+    case ReviewUrgency::Overdue:
+        return QStringLiteral("QLabel { color: #C0392B; font-weight: bold; }");
+    case ReviewUrgency::DueSoon:
+        return QStringLiteral("QLabel { color: #B9770B; font-weight: bold; }");
+    case ReviewUrgency::Scheduled:
+    case ReviewUrgency::None:
+        break;
+    }
+    return QString();
+}
 
 } // namespace
 
@@ -39,6 +56,13 @@ DocumentOverviewView::DocumentOverviewView(QWidget* parent)
     m_subtitle = new QLabel(QString(), this);
     m_subtitle->setObjectName(QStringLiteral("overviewSubtitle"));
     m_subtitle->setWordWrap(true);
+
+    // §3.6. Hidden unless the document has a review date, so a drawing shows
+    // nothing rather than "no review".
+    m_review = new QLabel(QString(), this);
+    m_review->setObjectName(QStringLiteral("overviewReviewLine"));
+    m_review->setWordWrap(true);
+    m_review->setVisible(false);
 
     m_contents = new QTreeWidget(this);
     m_contents->setObjectName(QStringLiteral("overviewContents"));
@@ -110,6 +134,7 @@ DocumentOverviewView::DocumentOverviewView(QWidget* parent)
     layout->addWidget(m_breadcrumb);
     layout->addWidget(m_heading);
     layout->addWidget(m_subtitle);
+    layout->addWidget(m_review);
     layout->addWidget(m_empty);
     layout->addWidget(m_contents, 1);
     layout->addLayout(buttons);
@@ -202,32 +227,38 @@ void DocumentOverviewView::showFolder(const QStringList&                  trail,
     m_heading->setText(trail.isEmpty() ? QString() : trail.last());
     m_subtitle->setText(tr("Folder"));
     m_subtitle->setVisible(true);
+    m_review->setVisible(false);
 
     fill(contents, tr("This folder is empty."));
     setButtons(/*folderButtons=*/true, /*childButton=*/false, /*manualButtons=*/false);
 }
 
 void DocumentOverviewView::showDocument(const QStringList&   trail,
-                                        const DocumentSpace& document, int revision,
-                                        const QString&       revisionDate,
+                                        const DocumentSpace& document,
+                                        const QString& revisionLine,
+                                        const QString& reviewLine, ReviewUrgency urgency,
                                         const QList<DocumentOverviewEntry>& sections)
 {
     m_breadcrumb->setText(trail.join(QStringLiteral(" › ")));
     m_heading->setText(document.name);
 
-    // "Manual · Rev 4 · 12 May 2024", or "Manual · not published yet" — never
-    // "Rev 0", which would read as a revision somebody had made.
+    // "Manual · Rev 4 · Content · effective 12 May 2024", or "Manual · not
+    // published yet" — §3.2's line, with the kind in front of it. **Rev 0 is
+    // one of the former**: §6 makes it the first revision of every new
+    // document, and this subtitle used to report it as nothing published at
+    // all.
     QString subtitle = DocumentWords::kindCapitalised(document.kind);
-    if (revision > 0) {
-        subtitle += tr(" · Rev %1").arg(revision);
-        if (!revisionDate.isEmpty()) {
-            subtitle += tr(" · %1").arg(revisionDate);
-        }
-    } else {
-        subtitle += tr(" · not published yet");
-    }
+    subtitle += revisionLine.isEmpty() ? tr(" · not published yet")
+                                       : tr(" · %1").arg(revisionLine);
     m_subtitle->setText(subtitle);
     m_subtitle->setVisible(true);
+
+    // §3.6: amber within 30 days, red once the day has passed. The colours
+    // are the certificates module's, so one application does not warn in two
+    // palettes.
+    m_review->setText(reviewLine);
+    m_review->setVisible(!reviewLine.isEmpty());
+    m_review->setStyleSheet(reviewStyle(urgency));
 
     // §5, fixing §1's bug: this message appears **only** when there really
     // are none, and in the document's own word for them.
@@ -245,6 +276,7 @@ void DocumentOverviewView::showEmptyLibrary()
     m_breadcrumb->setText(QString());
     m_heading->setText(tr("This library is empty."));
     m_subtitle->setVisible(false);
+    m_review->setVisible(false);
 
     fill({}, tr("Start with a folder, or with a document at the top level."));
     setButtons(/*folderButtons=*/true, /*childButton=*/false, /*manualButtons=*/false);
@@ -255,6 +287,7 @@ void DocumentOverviewView::showMessage(const QString& message)
     m_breadcrumb->setText(QString());
     m_heading->setText(QString());
     m_subtitle->setVisible(false);
+    m_review->setVisible(false);
     fill({}, message);
     setButtons(/*folderButtons=*/false, /*childButton=*/false, /*manualButtons=*/false);
 }

@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentHistoryDialog.h"
 
+#include "modules/documents/domain/DocumentRevisionLine.h"
+
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
@@ -35,6 +37,7 @@ DocumentHistoryDialog::DocumentHistoryDialog(DocumentHistoryReader& history,
     , m_restorer(restorer)
     , m_images(images)
     , m_sets(sets)
+    , m_comparisons(sets, images, this)
 {
     setObjectName(QStringLiteral("documentHistoryDialog"));
     setModal(true);
@@ -81,10 +84,16 @@ DocumentHistoryDialog::DocumentHistoryDialog(DocumentHistoryReader& history,
             &DocumentHistoryDialog::updateButtons);
     connect(m_table, &QTableWidget::doubleClicked, this, &DocumentHistoryDialog::viewSelected);
     connect(m_viewButton, &QPushButton::clicked, this, &DocumentHistoryDialog::viewSelected);
-    connect(m_previousButton, &QPushButton::clicked, this,
-            &DocumentHistoryDialog::compareWithPrevious);
-    connect(m_compareButton, &QPushButton::clicked, this,
-            &DocumentHistoryDialog::compareWithAnother);
+    connect(m_previousButton, &QPushButton::clicked, this, [this] {
+        m_comparisons.compareWithPrevious(m_entries, selectedRows());
+    });
+    connect(m_compareButton, &QPushButton::clicked, this, [this] {
+        m_comparisons.compareWithAnother(
+            m_entries, selectedRows(),
+            [this](const DocumentHistoryReader::PageHistoryEntry& entry) {
+                return describe(entry);
+            });
+    });
     connect(m_restoreButton, &QPushButton::clicked, this,
             &DocumentHistoryDialog::restoreSelected);
 }
@@ -115,7 +124,7 @@ void DocumentHistoryDialog::fillTable()
     if (m_manualSpace) {
         headers.append(tr("Manual rev"));
     }
-    headers << tr("Date") << tr("By") << tr("Note");
+    headers << tr("Date") << tr("By") << tr("Status") << tr("Note");
 
     m_table->clear();
     m_table->setColumnCount(headers.size());
@@ -129,14 +138,29 @@ void DocumentHistoryDialog::fillTable()
         m_table->setItem(row, column++,
                          new QTableWidgetItem(QString::number(revision.number)));
         if (m_manualSpace) {
-            const int manual = m_entries.at(row).manualNumber;
+            // **Rev 0 is a revision** (document-control-register-spec.md §6):
+            // the cell is empty only when there is genuinely no manual
+            // revision behind this page, not when its number happens to be
+            // zero. Reading it as "nothing" left the first revision of every
+            // document created from that step on with a blank cell where its
+            // revision should be.
+            const std::optional<int>& manual = m_entries.at(row).manualNumber;
             m_table->setItem(row, column++,
-                             new QTableWidgetItem(manual > 0 ? tr("Rev %1").arg(manual)
-                                                             : QString()));
+                             new QTableWidgetItem(manual.has_value()
+                                                      ? DocumentRevisionLine::label(*manual)
+                                                      : QString()));
         }
         m_table->setItem(row, column++,
                          new QTableWidgetItem(formatDate(revision.publishedAtUtc)));
         m_table->setItem(row, column++, new QTableWidgetItem(revision.createdBy));
+
+        // document-control-register-spec.md §3.3, §3.4: a revision is either
+        // Current — the latest, which is row 0 — or superseded, and an older
+        // one says by which. Marked in words rather than left to the reader
+        // to work out from the order: an auditor looking at a printed history
+        // has no order to work from.
+        m_table->setItem(row, column++, new QTableWidgetItem(statusOf(row)));
+
         m_table->setItem(row, column++,
                          new QTableWidgetItem(m_entries.at(row).shownNote()));
     }
@@ -176,14 +200,34 @@ void DocumentHistoryDialog::updateButtons()
                    : tr("This space is managed at the office and is read-only here."));
 }
 
+QString DocumentHistoryDialog::statusOf(int row) const
+{
+    if (row <= 0) {
+        return tr("Current");
+    }
+
+    // The current revision is row 0, whatever its number; its effective date
+    // when it has one, and the day it was published otherwise (§3.4).
+    const DocumentHistoryReader::PageHistoryEntry& current = m_entries.first();
+    const int number = m_manualSpace && current.manualNumber.has_value()
+                           ? *current.manualNumber
+                           : current.revision.number;
+    const QDate when = current.revision.effectiveDate.isValid()
+                           ? current.revision.effectiveDate
+                           : current.revision.publishedAtUtc.toLocalTime().date();
+    return DocumentRevisionLine::supersededBy(number, when);
+}
+
 QString DocumentHistoryDialog::describe(
     const DocumentHistoryReader::PageHistoryEntry& entry) const
 {
     // "Rev 8" in a manual, "Rev 3" of the page in a collection — the number
     // the reader of that space recognises.
-    const int number = m_manualSpace && entry.manualNumber > 0 ? entry.manualNumber
-                                                               : entry.revision.number;
-    return tr("Rev %1 (%2)").arg(number).arg(formatDate(entry.revision.publishedAtUtc));
+    const int number = m_manualSpace && entry.manualNumber.has_value()
+                           ? *entry.manualNumber
+                           : entry.revision.number;
+    return tr("%1 (%2)")
+        .arg(DocumentRevisionLine::label(number), formatDate(entry.revision.publishedAtUtc));
 }
 
 void DocumentHistoryDialog::viewSelected()
@@ -194,83 +238,22 @@ void DocumentHistoryDialog::viewSelected()
     }
 
     const DocumentHistoryReader::PageHistoryEntry& entry = m_entries.at(rows.first());
+
+    // §3.4: the red bar on anything but the revision in force, which is
+    // row 0.
+    QString banner;
+    if (rows.first() > 0 && !m_entries.isEmpty()) {
+        const DocumentHistoryReader::PageHistoryEntry& current = m_entries.first();
+        banner = DocumentRevisionLine::supersededBanner(
+            m_manualSpace && current.manualNumber.has_value() ? *current.manualNumber
+                                                              : current.revision.number);
+    }
+
     DocumentRevisionDialog* dialog = DocumentRevisionDialog::view(
         tr("%1 — %2").arg(entry.revision.title, describe(entry)), entry.revision.title,
-        entry.revision.content, m_images, this);
+        entry.revision.content, m_images, this, banner);
     dialog->exec();
     dialog->deleteLater();
-}
-
-void DocumentHistoryDialog::compareRevisions(const DocumentPageRevision& older,
-                                             const DocumentPageRevision& newer)
-{
-    // Which files differ between the two, listed under the legend (§1.2).
-    QList<DocumentAttachmentSets::Change> attachmentChanges;
-    if (!m_sets.changesBetween(older.id, newer.id, &attachmentChanges)) {
-        QMessageBox::warning(this, tr("Could not read the revisions' files"),
-                             m_sets.errorString());
-        return;
-    }
-
-    // The legend's wording lives in the dialog that shows it, so the Record
-    // of Revisions says it the same way.
-    DocumentRevisionDialog* dialog = DocumentRevisionDialog::compareRevisions(
-        older, newer, m_images, this, attachmentChanges);
-    dialog->exec();
-    dialog->deleteLater();
-}
-
-void DocumentHistoryDialog::compareWithPrevious()
-{
-    const QList<int> rows = selectedRows();
-    if (rows.size() != 1 || rows.first() + 1 >= m_entries.size()) {
-        return;
-    }
-    // Newest first, so the one after it in the list is the one before it in
-    // time.
-    compareRevisions(m_entries.at(rows.first() + 1).revision,
-                     m_entries.at(rows.first()).revision);
-}
-
-void DocumentHistoryDialog::compareWithAnother()
-{
-    QList<int> rows = selectedRows();
-
-    if (rows.size() == 1) {
-        // One picked, so ask for the other (§2: "Compare… (pick any two)").
-        QStringList labels;
-        QList<int>  choices;
-        for (int row = 0; row < m_entries.size(); ++row) {
-            if (row == rows.first()) {
-                continue;
-            }
-            labels.append(describe(m_entries.at(row)));
-            choices.append(row);
-        }
-        if (labels.isEmpty()) {
-            return;
-        }
-
-        bool          accepted = false;
-        const QString chosen =
-            QInputDialog::getItem(this, tr("Compare"), tr("With which revision?"), labels, 0,
-                                  false, &accepted);
-        if (!accepted) {
-            return;
-        }
-        const int index = labels.indexOf(chosen);
-        if (index < 0) {
-            return;
-        }
-        rows.append(choices.at(index));
-        std::sort(rows.begin(), rows.end());
-    }
-
-    if (rows.size() != 2) {
-        return;
-    }
-    // The table is newest first, so the later row is the older revision.
-    compareRevisions(m_entries.at(rows.at(1)).revision, m_entries.at(rows.at(0)).revision);
 }
 
 void DocumentHistoryDialog::restoreSelected()

@@ -33,12 +33,17 @@ public:
     // Every document this installation may see, Company library first, each
     // library by position and then name. What search needs, which looks
     // across both libraries (§5).
-    bool list(QList<DocumentSpace>* documents);
+    //
+    // `includeArchived` false — the default — leaves out the documents §3.5
+    // withdrew from use. The tree, search and every drop-down want that;
+    // the register and the archive itself ask for true.
+    bool list(QList<DocumentSpace>* documents, bool includeArchived = false);
 
     // The documents of one library. What the tree needs, which shows one
     // library at a time. A library this installation may not see comes back
     // empty rather than as an error.
-    bool listIn(const QString& vesselId, QList<DocumentSpace>* documents);
+    bool listIn(const QString& vesselId, QList<DocumentSpace>* documents,
+                bool includeArchived = false);
 
     bool findById(const QString& id, std::optional<DocumentSpace>* document);
 
@@ -51,6 +56,9 @@ public:
     // §4's write rule for one document, for the screen to grey its menu items
     // with. The repository refuses regardless; this is so a person is not
     // told off after typing.
+    // False for an archived document as well as for a library this
+    // installation may not change (§3.5): a withdrawn document is read-only,
+    // and the screens read this to decide whether to offer editing.
     bool mayEdit(const DocumentSpace& document);
 
     // The same question about a whole library, for the menu items that are
@@ -64,7 +72,15 @@ public:
     // three lines that start rename, move and delete alike — public so
     // DocumentSpaceWrites asks §4's rule rather than deciding it a second
     // time.
+    // It also refuses an **archived** document, which §3.5 makes read-only:
+    // one place for that rule too, so no write in the module has to remember
+    // it and no screen can get round it by not greying a button.
     bool findEditable(const QString& documentId, DocumentSpace* document);
+
+    // The same permission question **without** the archived refusal, for
+    // Archive and Unarchive themselves (§3.5) — findEditable() would refuse
+    // the one write that has to work on an archived document.
+    bool findArchivable(const QString& documentId, DocumentSpace* document);
 
     // One past the last document of that folder in that library, so a new or
     // moved document lands at the end of its neighbours.

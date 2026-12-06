@@ -63,7 +63,7 @@ void TestDocumentHistory::aCollectionPagesHistoryComesBackNewestFirst()
     for (int number = 1; number <= 3; ++number) {
         QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Circular 01"),
                                   paragraph(QStringLiteral("Issue %1").arg(number))));
-        QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("Issue %1").arg(number)),
+        QVERIFY2(s.publisher.publishPage(pageId, QStringLiteral("Issue %1").arg(number), anyControl(s)),
                  qPrintable(s.publisher.errorString()));
     }
 
@@ -71,9 +71,12 @@ void TestDocumentHistory::aCollectionPagesHistoryComesBackNewestFirst()
     QVERIFY2(s.history.listPageHistory(pageId, &history), qPrintable(s.history.errorString()));
 
     QCOMPARE(history.size(), 3);
-    QCOMPARE(history.at(0).revision.number, 3);
-    QCOMPARE(history.at(1).revision.number, 2);
-    QCOMPARE(history.at(2).revision.number, 1);
+    // 2, 1, 0 and not 3, 2, 1 since Rev 0
+    // (document-control-register-spec.md §6): a document created from that
+    // step on numbers its first issue 0, so three publishes end at Rev 2.
+    QCOMPARE(history.at(0).revision.number, 2);
+    QCOMPARE(history.at(1).revision.number, 1);
+    QCOMPARE(history.at(2).revision.number, 0);
 
     // The note, and who published it — SYSTEM until users exist, and read
     // anyway so the column is already there when they do (§2).
@@ -86,8 +89,10 @@ void TestDocumentHistory::aCollectionPagesHistoryComesBackNewestFirst()
     QVERIFY(history.at(0).revision.content.contains(QStringLiteral("Issue 3")));
 
     // No manual revision in a Collection space, so no "Manual rev" column.
+    // Asked as "absent" rather than "0" since Rev 0 made 0 a real revision
+    // number (§6).
     for (const auto& entry : history) {
-        QCOMPARE(entry.manualNumber, 0);
+        QVERIFY(!entry.manualNumber.has_value());
     }
 }
 
@@ -100,12 +105,12 @@ void TestDocumentHistory::aManualPagesHistoryCarriesTheManualRevisionNumber()
     QString chapter;
     QVERIFY(s.pages.create(spaceId, QString(), QStringLiteral("Chapter 5"), &chapter));
     QVERIFY(s.pages.saveDraft(chapter, QStringLiteral("Chapter 5"), paragraph(QStringLiteral("First"))));
-    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr),
+    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr),
              qPrintable(s.publisher.errorString()));
 
     QVERIFY(s.pages.saveDraft(chapter, QStringLiteral("Chapter 5"),
                               paragraph(QStringLiteral("Second"))));
-    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Fire drill frequency"), nullptr),
+    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Fire drill frequency"), anyControl(s), nullptr),
              qPrintable(s.publisher.errorString()));
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
@@ -114,10 +119,12 @@ void TestDocumentHistory::aManualPagesHistoryCarriesTheManualRevisionNumber()
     QCOMPARE(history.size(), 2);
     // The page's own count, and the manual's — both, because "Rev 2 of this
     // page" and "Rev 2 of the manual" are different facts (§2).
-    QCOMPARE(history.at(0).revision.number, 2);
-    QCOMPARE(history.at(0).manualNumber, 2);
-    QCOMPARE(history.at(1).revision.number, 1);
-    QCOMPARE(history.at(1).manualNumber, 1);
+    // Rev 1 and Rev 0: the manual was created in this test, so its first
+    // revision is 0 (§6).
+    QCOMPARE(history.at(0).revision.number, 1);
+    QCOMPARE(history.at(0).manualNumber, 1);
+    QCOMPARE(history.at(1).revision.number, 0);
+    QCOMPARE(history.at(1).manualNumber, 0);
 
     // The note of a manual's page comes from the manual's revision, because
     // that is where a manual's one statement of what changed is written
@@ -145,7 +152,7 @@ void TestDocumentHistory::compareWithPublishedMarksExactlyTheDraftsChanges()
     const QString published = QStringLiteral("<p>Sound the tanks before bunkering.</p>"
                                              "<p>Record the figures in the log.</p>");
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Circular 01"), published));
-    QVERIFY(s.publisher.publishPage(pageId, QString()));
+    QVERIFY(s.publisher.publishPage(pageId, QString(), anyControl(s)));
 
     // One word of the first paragraph, and the second left alone.
     const QString draft = QStringLiteral("<p>Sound the tanks after bunkering.</p>"
@@ -193,7 +200,7 @@ void TestDocumentHistory::compareWithPreviousFindsTheRevisionBeforeIt()
     for (int number = 1; number <= 2; ++number) {
         QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Circular 01"),
                                   paragraph(QStringLiteral("Issue %1").arg(number))));
-        QVERIFY(s.publisher.publishPage(pageId, QString()));
+        QVERIFY(s.publisher.publishPage(pageId, QString(), anyControl(s)));
     }
 
     QList<DocumentHistoryReader::PageHistoryEntry> history;
@@ -202,7 +209,8 @@ void TestDocumentHistory::compareWithPreviousFindsTheRevisionBeforeIt()
     std::optional<DocumentPageRevision> previous;
     QVERIFY(s.history.previousPageRevision(history.at(0).revision, &previous));
     QVERIFY(previous.has_value());
-    QCOMPARE(previous->number, 1);
+    // The revision before Rev 1 is Rev 0, the first issue (§6).
+    QCOMPARE(previous->number, 0);
 
     // The first revision has nothing before it, which is what greys the
     // button rather than comparing it against an empty page.
@@ -232,15 +240,15 @@ void TestDocumentHistory::theRecordOfRevisionsMarksNewChangedAndWithdrawnPages()
         QVERIFY(s.pages.saveDraft(ids.at(index), titles.at(index),
                                   paragraph(QStringLiteral("First"))));
     }
-    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), nullptr),
+    QVERIFY2(s.publisher.publishManual(spaceId, QStringLiteral("Initial issue"), anyControl(s), nullptr),
              qPrintable(s.publisher.errorString()));
 
     QVERIFY(s.pages.saveDraft(six, QStringLiteral("Chapter 6"),
                               paragraph(QStringLiteral("Second"))));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 reworded"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 6 reworded"), anyControl(s), nullptr));
 
     QVERIFY(s.pageRemovals.setWithdrawPending(seven, true));
-    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 7 withdrawn"), nullptr));
+    QVERIFY(s.publisher.publishManual(spaceId, QStringLiteral("Chapter 7 withdrawn"), anyControl(s), nullptr));
 
     QList<DocumentSpaceRevision> spaceRevisions;
     QVERIFY2(s.history.listSpaceRevisions(spaceId, &spaceRevisions),
@@ -248,11 +256,12 @@ void TestDocumentHistory::theRecordOfRevisionsMarksNewChangedAndWithdrawnPages()
 
     // Newest first (§3).
     QCOMPARE(spaceRevisions.size(), 3);
-    QCOMPARE(spaceRevisions.at(0).number, 3);
+    // Rev 2 newest, Rev 0 first (§6).
+    QCOMPARE(spaceRevisions.at(0).number, 2);
     QCOMPARE(spaceRevisions.at(0).note, QStringLiteral("Chapter 7 withdrawn"));
-    QCOMPARE(spaceRevisions.at(2).number, 1);
+    QCOMPARE(spaceRevisions.at(2).number, 0);
 
-    // Rev 1: three pages, all new.
+    // The first revision, Rev 0: three pages, all new.
     QList<DocumentHistoryReader::RevisionPage> firstPages;
     QVERIFY(s.history.listRevisionPages(spaceRevisions.at(2).id, &firstPages));
     QCOMPARE(firstPages.size(), 3);
@@ -309,7 +318,7 @@ void TestDocumentHistory::anotherVesselsHistoryIsNotReadable()
                                     &otherPage));
         QVERIFY(office.pages.saveDraft(otherPage, QStringLiteral("Night orders"),
                                        paragraph(QStringLiteral("Call me at any time."))));
-        QVERIFY(office.publisher.publishPage(otherPage, QString()));
+        QVERIFY(office.publisher.publishPage(otherPage, QString(), anyControl(office)));
 
         QList<DocumentHistoryReader::PageHistoryEntry> history;
         QVERIFY(office.history.listPageHistory(otherPage, &history));

@@ -20,7 +20,8 @@ DocumentLibraryTree::DocumentLibraryTree(
     DocumentStandardFolders& standardStructure, DocumentPageRepository& pages,
     DocumentPageMoves& pageMoves, DocumentPageRemovals& pageRemovals,
     DocumentRevisionStore& revisions, DocumentPublisher& publisher,
-    DocumentPageStatus& status, DocumentFilePublisher& filePublisher, QWidget* parent)
+    DocumentPageStatus& status, DocumentFilePublisher& filePublisher,
+    LookupItemRepository& lookups, QWidget* parent)
     : QWidget(parent)
     , m_folders(folders)
     , m_documents(documents)
@@ -28,7 +29,8 @@ DocumentLibraryTree::DocumentLibraryTree(
     , m_builder(std::make_unique<DocumentLibraryTreeBuilder>(revisions, status, filePublisher))
     , m_menus(std::make_unique<DocumentLibraryTreeMenus>(
           folders, folderMoves, folderRemovals, documents, documentWrites, standardFolders,
-          standardStructure, pages, pageMoves, pageRemovals, revisions, publisher, this))
+          standardStructure, pages, pageMoves, pageRemovals, revisions, publisher, lookups,
+          this))
 {
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("documentLibraryTree"));
@@ -102,6 +104,15 @@ bool DocumentLibraryTree::isOffice()
     return m_documents.mayEditLibrary(QString(), &editable) && editable;
 }
 
+void DocumentLibraryTree::setShowArchived(bool shown)
+{
+    if (m_showArchived == shown) {
+        return;
+    }
+    m_showArchived = shown;
+    reload();
+}
+
 void DocumentLibraryTree::reload()
 {
     const DocumentLibraryNode previous = selectedNode();
@@ -117,7 +128,7 @@ void DocumentLibraryTree::reload()
     if (!m_folders.list(m_vesselId, &m_contents.folders)) {
         QMessageBox::warning(this, tr("Could not read the folders"), m_folders.errorString());
     }
-    if (!m_documents.listIn(m_vesselId, &m_contents.documents)) {
+    if (!m_documents.listIn(m_vesselId, &m_contents.documents, m_showArchived)) {
         QMessageBox::warning(this, tr("Could not read the documents"),
                              m_documents.errorString());
     }

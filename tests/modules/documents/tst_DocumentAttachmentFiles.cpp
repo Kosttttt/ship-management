@@ -216,7 +216,7 @@ void TestDocumentAttachmentFiles::anAttachmentSurvivesABackupByteForByte()
                                    QStringLiteral("General arrangement"), original,
                                    QStringLiteral("application/pdf"), &attachmentId),
                  qPrintable(s.attachments.errorString()));
-        QVERIFY(s.publisher.publishPage(page.pageId, QString()));
+        QVERIFY(s.publisher.publishPage(page.pageId, QString(), anyControl(s)));
 
         QList<DocumentAttachment> attachments;
         QVERIFY(s.attachments.listForPage(page.pageId, &attachments));

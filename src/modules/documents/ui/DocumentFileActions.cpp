@@ -1,5 +1,12 @@
 #include "modules/documents/ui/DocumentFileActions.h"
 
+#include "modules/documents/domain/DocumentRevisionLine.h"
+
+#include "core/LookupItemRepository.h"
+#include "modules/documents/data/DocumentRevisionStore.h"
+#include "modules/documents/domain/DocumentRevisionLine.h"
+#include "modules/documents/ui/DocumentPublishDialog.h"
+
 #include "modules/documents/data/DocumentFileVersions.h"
 #include "modules/documents/service/DocumentAttachmentFiles.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
@@ -33,10 +40,15 @@ void sayItIsGone(QWidget* parent)
 
 DocumentFileActions::DocumentFileActions(DocumentFilePublisher&   publisher,
                                          DocumentFileVersions&    versions,
-                                         DocumentAttachmentFiles& files, QWidget* dialogParent)
+                                         DocumentAttachmentFiles& files,
+                                         DocumentRevisionStore&   revisions,
+                                         LookupItemRepository&    lookups,
+                                         QWidget*                 dialogParent)
     : m_publisher(publisher)
     , m_versions(versions)
     , m_files(files)
+    , m_revisions(revisions)
+    , m_lookups(lookups)
     , m_parent(dialogParent)
 {
 }
@@ -109,23 +121,34 @@ bool DocumentFileActions::upload(const QString& documentId)
     return true;
 }
 
-bool DocumentFileActions::publish(const QString& documentId)
+bool DocumentFileActions::publish(const QString& documentId, const QString& documentName)
 {
     if (documentId.isEmpty()) {
         return false;
     }
 
-    bool          accepted = false;
-    const QString note =
-        QInputDialog::getText(m_parent, translated("Publish the document"),
-                              translated("What this revision changes (optional):"),
-                              QLineEdit::Normal, QString(), &accepted);
-    if (!accepted) {
+    int next = 0;
+    m_revisions.nextSpaceNumber(documentId, &next);
+
+    QList<LookupItem> changeTypes;
+    m_lookups.list(LookupList::documentChangeType(), &changeTypes);
+
+    // §3.2: the same dialog as a page and a manual, so a drawing is issued
+    // with a change type and an effective date like everything else. It
+    // replaced a one-line QInputDialog, which had nowhere to ask.
+    DocumentPublishDialog* dialog =
+        DocumentPublishDialog::forFile(documentName, next, changeTypes, m_parent);
+    const int                     answer  = dialog->exec();
+    const QString                 note    = dialog->note();
+    const DocumentRevisionControl control = dialog->control();
+    dialog->deleteLater();
+
+    if (answer != QDialog::Accepted) {
         return false;
     }
 
     int published = 0;
-    if (!m_publisher.publish(documentId, note, &published)) {
+    if (!m_publisher.publish(documentId, note, control, &published)) {
         // Including "there is nothing to publish", which is a refusal and
         // not an error: a revision that changed nothing is a line in the
         // Record of Revisions that means nothing.
@@ -134,8 +157,9 @@ bool DocumentFileActions::publish(const QString& documentId)
         return false;
     }
 
-    QMessageBox::information(m_parent, translated("Published"),
-                             translated("This document is now Rev %1.").arg(published));
+    QMessageBox::information(
+        m_parent, translated("Published"),
+        translated("This document is now %1.").arg(DocumentRevisionLine::label(published)));
     return true;
 }
 
@@ -158,9 +182,13 @@ void DocumentFileActions::open(const QString& versionId)
         return;
     }
 
+    // §3.4: the copy is named for what it is, the same as Save as… — the
+    // copy ends up in a temporary folder and may well be sent on from there.
+    const QString copyName = copyNameFor(versionId);
+
     // There is no file to open in place — the bytes are in the database — so
     // this opens a copy and says so, exactly as an attachment does.
-    if (!m_files.openCopy(versionId, version->originalFileName, data, nullptr)) {
+    if (!m_files.openCopy(versionId, copyName, data, nullptr)) {
         QMessageBox::warning(m_parent, translated("Could not open the file"),
                              m_files.errorString());
         return;
@@ -175,15 +203,19 @@ void DocumentFileActions::saveAs(const QString& versionId)
         return;
     }
 
-    std::optional<DocumentFileVersion> version;
-    if (!m_versions.find(versionId, &version) || !version.has_value()) {
+    // document-control-register-spec.md §3.4: saving an old version still
+    // works — an auditor may ask for it — but the name says what it is, so
+    // the file cannot be mistaken for the current one once it is off this
+    // machine.
+    const QString suggested = copyNameFor(versionId);
+    if (suggested.isEmpty()) {
         sayItIsGone(m_parent);
         return;
     }
 
-    const QString target =
-        QFileDialog::getSaveFileName(m_parent, translated("Save the document as"),
-                                     version->originalFileName, translated("All files (*)"));
+    const QString target = QFileDialog::getSaveFileName(
+        m_parent, translated("Save the document as"), suggested,
+        translated("All files (*)"));
     if (target.isEmpty()) {
         return;
     }
@@ -200,14 +232,53 @@ void DocumentFileActions::saveAs(const QString& versionId)
     }
 }
 
+QString DocumentFileActions::copyNameFor(const QString& versionId)
+{
+    std::optional<DocumentFileVersion> version;
+    if (!m_versions.find(versionId, &version) || !version.has_value()) {
+        return QString();
+    }
+    return isSuperseded(*version) ? DocumentRevisionLine::supersededFileName(
+                                        version->originalFileName)
+                                  : version->originalFileName;
+}
+
+bool DocumentFileActions::isSuperseded(const DocumentFileVersion& version)
+{
+    // A version nobody has published is not superseded — it is the one that
+    // has not been issued yet.
+    if (!version.isPublished()) {
+        return false;
+    }
+
+    std::optional<DocumentSpaceRevision> latest;
+    if (!m_revisions.latestSpaceRevision(version.spaceId, &latest) || !latest.has_value()) {
+        // Unreadable, so say nothing rather than mark a current file as
+        // withdrawn.
+        return false;
+    }
+    return *version.publishedAs != latest->number;
+}
+
 void DocumentFileActions::showHistory(const QString& documentId, const QString& documentName)
 {
     if (documentId.isEmpty()) {
         return;
     }
 
+    // §3.4: the date the superseded marks name — the current revision's
+    // effective date, or the day it was published when it has none (every
+    // revision published before that step).
+    QDate currentRevisionDate;
+    std::optional<DocumentSpaceRevision> latest;
+    if (m_revisions.latestSpaceRevision(documentId, &latest) && latest.has_value()) {
+        currentRevisionDate = latest->effectiveDate.isValid()
+                                  ? latest->effectiveDate
+                                  : latest->publishedAtUtc.toLocalTime().date();
+    }
+
     DocumentFileHistoryDialog dialog(m_publisher, *this, m_parent);
-    if (!dialog.showFor(documentId, documentName)) {
+    if (!dialog.showFor(documentId, documentName, currentRevisionDate)) {
         QMessageBox::warning(m_parent, translated("Could not read the versions"),
                              dialog.errorString());
         return;

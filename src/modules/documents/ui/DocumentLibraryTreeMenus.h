@@ -25,6 +25,7 @@ class DocumentSpaceWrites;
 class DocumentStandardFolderApplier;
 class DocumentStandardFolders;
 class DocumentTreeActions;
+class LookupItemRepository;
 class DocumentTreeMenu;
 class QWidget;
 
@@ -56,7 +57,7 @@ public:
                              DocumentPageRepository& pages, DocumentPageMoves& pageMoves,
                              DocumentPageRemovals&  pageRemovals,
                              DocumentRevisionStore& revisions, DocumentPublisher& publisher,
-                             QWidget* parent);
+                             LookupItemRepository& lookups, QWidget* parent);
 
     // Out of line: the two action objects are types this header only names.
     ~DocumentLibraryTreeMenus() override;

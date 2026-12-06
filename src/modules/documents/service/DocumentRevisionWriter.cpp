@@ -19,8 +19,9 @@ DocumentRevisionWriter::DocumentRevisionWriter(DocumentPageRepository& pages,
 }
 
 bool DocumentRevisionWriter::write(const DocumentPage& page, const QString& spaceRevisionId,
-                                   bool withdrawing, const QString& note,
-                                   QString* newRevisionId)
+                                   bool                           withdrawing,
+                                   const DocumentRevisionControl& control,
+                                   const QString& note, QString* newRevisionId)
 {
     m_errorString.clear();
 
@@ -46,7 +47,7 @@ bool DocumentRevisionWriter::write(const DocumentPage& page, const QString& spac
 
     QString revisionId;
     if (!m_revisions.insertPageRevision(page.id, number, spaceRevisionId, title, content, note,
-                                        &revisionId)) {
+                                        control, &revisionId)) {
         m_errorString = m_revisions.errorString();
         return false;
     }

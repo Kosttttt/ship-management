@@ -3,6 +3,7 @@
 #include <QString>
 
 class DocumentPageRepository;
+class LookupItemRepository;
 class DocumentPublisher;
 class DocumentRevisionStore;
 class QWidget;
@@ -21,8 +22,12 @@ class QWidget;
 class DocumentPageActions
 {
 public:
+    // `lookups` is the core editable lists — the change types §3.2 of
+    // document-control-register-spec.md made a required field of the publish
+    // dialog.
     DocumentPageActions(DocumentPageRepository& pages, DocumentRevisionStore& revisions,
-                        DocumentPublisher& publisher, QWidget* dialogParent);
+                        DocumentPublisher& publisher, LookupItemRepository& lookups,
+                        QWidget* dialogParent);
 
     bool saveDraft(const QString& pageId, const QString& title, const QString& content);
 
@@ -39,5 +44,6 @@ private:
     DocumentPageRepository& m_pages;
     DocumentRevisionStore&  m_revisions;
     DocumentPublisher&      m_publisher;
+    LookupItemRepository&   m_lookups;
     QWidget*                m_parent = nullptr;
 };

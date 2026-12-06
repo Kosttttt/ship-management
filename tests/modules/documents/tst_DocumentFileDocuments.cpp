@@ -102,7 +102,7 @@ void TestDocumentFileDocuments::anUploadedVersionIsPendingUntilItIsPublished()
     QVERIFY(s.filePublisher.hasUnpublishedChanges(document, &changed));
     QVERIFY(changed);
 
-    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Approved"), nullptr));
+    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Approved"), anyControl(s), nullptr));
 
     QVERIFY(s.filePublisher.stateOf(document, &state));
     QVERIFY(state.current.has_value());
@@ -117,7 +117,11 @@ void TestDocumentFileDocuments::publishingGivesTheVersionTheDocumentsNextRevisio
     const QString document = makeFileDocument(s, QStringLiteral("General Arrangement"));
     QVERIFY(!document.isEmpty());
 
-    for (int expected = 1; expected <= 3; ++expected) {
+    // Rev 0, Rev 1, Rev 2: a document created from this step on numbers its
+    // first issue 0 (document-control-register-spec.md §6). The label still
+    // reads "Rev N" of the sequence the yard gave the drawing, which is a
+    // different thing from this document's own revision number.
+    for (int expected = 0; expected <= 2; ++expected) {
         QVERIFY(s.filePublisher.upload(
             document, QStringLiteral("GA-1042.pdf"), QByteArray("bytes"),
             QStringLiteral("application/pdf"),
@@ -126,7 +130,7 @@ void TestDocumentFileDocuments::publishingGivesTheVersionTheDocumentsNextRevisio
 
         int published = 0;
         QVERIFY2(s.filePublisher.publish(document, QStringLiteral("Issue %1").arg(expected),
-                                         &published),
+                                         anyControl(s), &published),
                  qPrintable(s.filePublisher.errorString()));
         QCOMPARE(published, expected);
     }
@@ -137,19 +141,19 @@ void TestDocumentFileDocuments::publishingGivesTheVersionTheDocumentsNextRevisio
     std::optional<DocumentSpaceRevision> latest;
     QVERIFY(s.revisions.latestSpaceRevision(document, &latest));
     QVERIFY(latest.has_value());
-    QCOMPARE(latest->number, 3);
-    QCOMPARE(latest->note, QStringLiteral("Issue 3"));
+    QCOMPARE(latest->number, 2);
+    QCOMPARE(latest->note, QStringLiteral("Issue 2"));
 
     DocumentFileState state;
     QVERIFY(s.filePublisher.stateOf(document, &state));
     QVERIFY(state.current.has_value());
     QCOMPARE(state.current->sequence, 3);
     QVERIFY(state.current->isPublished());
-    QCOMPARE(*state.current->publishedAs, 3);
+    QCOMPARE(*state.current->publishedAs, 2);
 
     // The office's label, which is free text because what a class society
     // writes on an approved plan is not this program's to format (§2).
-    QCOMPARE(state.current->label, QStringLiteral("Rev 3 — approved DNV"));
+    QCOMPARE(state.current->label, QStringLiteral("Rev 2 — approved DNV"));
     QCOMPARE(state.current->note, QStringLiteral("Frames 12–18 redrawn"));
 }
 
@@ -162,11 +166,11 @@ void TestDocumentFileDocuments::olderVersionsAreKeptAndListedWithTheirRevisions(
     QVERIFY(s.filePublisher.upload(document, QStringLiteral("moor-v1.pdf"), QByteArray("one"),
                                    QStringLiteral("application/pdf"), QString(), QString(),
                                    nullptr));
-    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Initial issue"), anyControl(s), nullptr));
     QVERIFY(s.filePublisher.upload(document, QStringLiteral("moor-v2.pdf"), QByteArray("two"),
                                    QStringLiteral("application/pdf"), QString(), QString(),
                                    nullptr));
-    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Winch moved"), nullptr));
+    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Winch moved"), anyControl(s), nullptr));
 
     // A third, uploaded and left pending — which is what the office sees
     // while it waits for approval.
@@ -181,12 +185,15 @@ void TestDocumentFileDocuments::olderVersionsAreKeptAndListedWithTheirRevisions(
     // Newest first, so "the latest" is the first one rather than a search.
     QCOMPARE(versions.at(0).sequence, 3);
     QVERIFY(!versions.at(0).isPublished());
+    // The upload sequence still counts from 1 — it is how many files have
+    // been uploaded, not a revision number. The **revision** each was
+    // published as counts from 0 since Rev 0 (§6).
     QCOMPARE(versions.at(1).sequence, 2);
-    QCOMPARE(*versions.at(1).publishedAs, 2);
+    QCOMPARE(*versions.at(1).publishedAs, 1);
     QCOMPARE(versions.at(2).sequence, 1);
-    QCOMPARE(*versions.at(2).publishedAs, 1);
+    QCOMPARE(*versions.at(2).publishedAs, 0);
 
-    // **Rev 1 still hands out the file Rev 1 was approved with**, which is
+    // **The first issue still hands out the file it was approved with**, which is
     // the whole reason versions are immutable.
     QByteArray data;
     QVERIFY(s.fileVersions.data(versions.at(2).id, &data));
@@ -200,20 +207,21 @@ void TestDocumentFileDocuments::publishingIsRefusedWhenNothingIsPending()
     QVERIFY(!document.isEmpty());
 
     // Nothing uploaded at all.
-    QVERIFY(!s.filePublisher.publish(document, QString(), nullptr));
+    QVERIFY(!s.filePublisher.publish(document, QString(), anyControl(s), nullptr));
 
     QVERIFY(s.filePublisher.upload(document, QStringLiteral("GA.pdf"), QByteArray("v1"),
                                    QStringLiteral("application/pdf"), QString(), QString(),
                                    nullptr));
-    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     // And nothing new since: a revision that changed nothing is a line in
     // the Record of Revisions that means nothing.
-    QVERIFY(!s.filePublisher.publish(document, QStringLiteral("Again"), nullptr));
+    QVERIFY(!s.filePublisher.publish(document, QStringLiteral("Again"), anyControl(s), nullptr));
 
     std::optional<DocumentSpaceRevision> latest;
     QVERIFY(s.revisions.latestSpaceRevision(document, &latest));
-    QCOMPARE(latest->number, 1);
+    // The first issue is Rev 0 since §6.
+    QCOMPARE(latest->number, 0);
 }
 
 void TestDocumentFileDocuments::theSizeLimitIsRefusedBeforeAnythingIsStored()
@@ -250,7 +258,7 @@ void TestDocumentFileDocuments::openAndSaveAsHandOutTheStoredBytes()
                                    QByteArray("the drawing"),
                                    QStringLiteral("application/pdf"), QString(), QString(),
                                    nullptr));
-    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.filePublisher.publish(document, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     DocumentFileState state;
     QVERIFY(s.filePublisher.stateOf(document, &state));
@@ -294,7 +302,7 @@ void TestDocumentFileDocuments::aReadOnlyLibraryRefusesUploadAndPublish()
     QVERIFY(office.filePublisher.upload(company, QStringLiteral("GA.pdf"), QByteArray("v1"),
                                         QStringLiteral("application/pdf"), QString(), QString(),
                                         nullptr));
-    QVERIFY(office.filePublisher.publish(company, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(office.filePublisher.publish(company, QStringLiteral("Initial issue"), anyControl(office), nullptr));
 
     const InstallationContext context = vesselContext(m_vesselId, QStringLiteral("9074729"));
     Stack                     onBoard(db, context);
@@ -316,7 +324,7 @@ void TestDocumentFileDocuments::aReadOnlyLibraryRefusesUploadAndPublish()
                                           QByteArray("v2"),
                                           QStringLiteral("application/pdf"), QString(),
                                           QString(), nullptr));
-    QVERIFY(!onBoard.filePublisher.publish(company, QStringLiteral("On board"), nullptr));
+    QVERIFY(!onBoard.filePublisher.publish(company, QStringLiteral("On board"), anyControl(onBoard), nullptr));
     QCOMPARE(rowCountOf(db, QStringLiteral("document_file_version")), 1);
 
     // Its own library is another matter.
@@ -328,7 +336,7 @@ void TestDocumentFileDocuments::aReadOnlyLibraryRefusesUploadAndPublish()
                                           QStringLiteral("application/pdf"), QString(),
                                           QString(), nullptr),
              qPrintable(onBoard.filePublisher.errorString()));
-    QVERIFY(onBoard.filePublisher.publish(own, QStringLiteral("Rotterdam"), nullptr));
+    QVERIFY(onBoard.filePublisher.publish(own, QStringLiteral("Rotterdam"), anyControl(onBoard), nullptr));
 }
 
 QTEST_MAIN(TestDocumentFileDocuments)

@@ -10,7 +10,10 @@
 #include <QStringList>
 #include <QWidget>
 
+#include <optional>
+
 class DocumentFileView;
+class DocumentRegisterView;
 class DocumentImageStore;
 class DocumentPageView;
 class QStackedWidget;
@@ -35,10 +38,13 @@ class DocumentDetailView : public QWidget
 public:
     explicit DocumentDetailView(DocumentImageStore& images, QWidget* parent = nullptr);
 
+    // `revisionLine` is §3.2's `Rev 3 · Content · effective 15 Mar 2027`,
+    // composed once by DocumentRevisionLines and empty when the page has
+    // never been published.
     void showPage(const DocumentPageState& state, const DocumentSpace& document,
-                  const QStringList& trail, bool editable);
+                  const QString& revisionLine, const QStringList& trail, bool editable);
     void showFile(const DocumentSpace& document, const DocumentFileState& state,
-                  const QStringList& trail, bool editable);
+                  const QString& revisionLine, const QStringList& trail, bool editable);
 
     // §5: a folder shows what is in it and the next step, not two counts.
     void showFolder(const QStringList& trail, const QList<DocumentOverviewEntry>& contents,
@@ -46,20 +52,29 @@ public:
 
     // §5: a Manual or Collection selected shows its table of contents — and
     // says it has none **only when it has none**, which is §1's bug.
-    void showDocument(const QStringList& trail, const DocumentSpace& document, int revision,
-                      const QString&                      revisionDate,
+    void showDocument(const QStringList& trail, const DocumentSpace& document,
+                      const QString& revisionLine, const QString& reviewLine,
+                      ReviewUrgency urgency,
                       const QList<DocumentOverviewEntry>& sections, bool editable);
 
     void showEmptyLibrary(bool editable);
     void showNothing(const QString& message);
 
+    // document-control-register-spec.md §3.7: the Register button "replaces
+    // the middle column". A fourth page of the same stack rather than a
+    // window of its own, so the register is always the library the tree is
+    // pointing at and the two cannot drift apart.
+    void showRegister();
+
     DocumentPageView*     pageView() const { return m_pageView; }
     DocumentFileView*     fileView() const { return m_fileView; }
     DocumentOverviewView* overview() const { return m_overview; }
+    DocumentRegisterView* registerView() const { return m_register; }
 
 private:
     QStackedWidget*       m_stack    = nullptr;
     DocumentPageView*     m_pageView = nullptr;
     DocumentFileView*     m_fileView = nullptr;
     DocumentOverviewView* m_overview = nullptr;
+    DocumentRegisterView* m_register = nullptr;
 };

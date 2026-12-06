@@ -18,19 +18,6 @@ namespace {
 constexpr int kReadingPage = 0;
 constexpr int kEditingPage = 1;
 
-QString revisionLine(const DocumentPageState& state)
-{
-    if (!state.hasPublished) {
-        // §5: a never-published page shows its draft, marked as such — so
-        // nobody mistakes work in progress for the controlled document.
-        return DocumentPageView::tr("Draft — not published");
-    }
-    return DocumentPageView::tr("Rev %1 · %2")
-        .arg(state.displayNumber())
-        .arg(state.published.publishedAtUtc.toLocalTime().toString(
-            QStringLiteral("dd MMM yyyy")));
-}
-
 } // namespace
 
 DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
@@ -162,7 +149,8 @@ void DocumentPageView::showNothing(const QString& message)
 }
 
 void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSpace& space,
-                                const QStringList& trail, bool editable)
+                                const QString& revisionLine, const QStringList& trail,
+                                bool editable)
 {
     m_state    = state;
     m_space    = space;
@@ -170,7 +158,11 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
 
     // "SMS Manual › Chapter 5 › 5.2 Fire Drills" (§5).
     m_breadcrumb->setText(trail.join(QStringLiteral(" › ")));
-    m_revision->setText(revisionLine(state));
+    // §5: a never-published page shows its draft, marked as such — so nobody
+    // mistakes work in progress for the controlled document. Otherwise
+    // §3.2's line, composed by DocumentRevisionLines and the same one the
+    // overview and the file view show.
+    m_revision->setText(revisionLine.isEmpty() ? tr("Draft — not published") : revisionLine);
 
     m_editButton->setEnabled(editable);
     m_editButton->setToolTip(

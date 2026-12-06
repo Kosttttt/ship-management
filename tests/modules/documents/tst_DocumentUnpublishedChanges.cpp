@@ -96,7 +96,7 @@ bool makeFileOnlyChange(Stack& s, FileOnlyChange* made, const QString& fileName,
             return false;
         }
         if (!s.publisher.publishManual(made->spaceId, QStringLiteral("Initial issue"),
-                                       nullptr)) {
+                                       anyControl(s), nullptr)) {
             return false;
         }
     }
@@ -108,9 +108,9 @@ bool makeFileOnlyChange(Stack& s, FileOnlyChange* made, const QString& fileName,
     }
     const bool published =
         kind == SpaceKind::Collection
-            ? s.publisher.publishPage(made->pageId, QStringLiteral("Form attached"))
+            ? s.publisher.publishPage(made->pageId, QStringLiteral("Form attached"), anyControl(s))
             : s.publisher.publishManual(made->spaceId, QStringLiteral("Form attached"),
-                                        nullptr);
+                                        anyControl(s), nullptr);
     if (!published) {
         return false;
     }
@@ -149,7 +149,8 @@ void TestDocumentUnpublishedChanges::theBarIsShownForAFileOnlyChange()
     QVERIFY(s.spaces.findById(made.spaceId, &space));
 
     DocumentPageView view(s.images);
-    view.showPage(state, *space, {QStringLiteral("Circulars"), state.published.title},
+    view.showPage(state, *space, QStringLiteral("Rev 0"),
+                  {QStringLiteral("Circulars"), state.published.title},
                   /*editable=*/true);
 
     auto* bar = view.findChild<QFrame*>(QStringLiteral("unpublishedChangesBar"));
@@ -174,7 +175,7 @@ void TestDocumentUnpublishedChanges::theTreeMarkerIsShownForAFileOnlyChange()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, status,
-                             s.filePublisher);
+                             s.filePublisher, s.lookups);
     tree.setLibrary(QString());
     tree.selectPage(made.spaceId, made.pageId);
 
@@ -201,7 +202,7 @@ void TestDocumentUnpublishedChanges::aCollectionPagesPublishButtonIsEnabledForAF
     QVERIFY(s.spaces.findById(made.spaceId, &space));
 
     DocumentPageView view(s.images);
-    view.showPage(stateOf(s, made.pageId, false), *space,
+    view.showPage(stateOf(s, made.pageId, false), *space, QStringLiteral("Rev 0"),
                   {QStringLiteral("Circulars"), QStringLiteral("1.2 Fire Drills")},
                   /*editable=*/true);
 
@@ -212,7 +213,7 @@ void TestDocumentUnpublishedChanges::aCollectionPagesPublishButtonIsEnabledForAF
 
     // And it really does publish: the button being enabled is only half the
     // claim.
-    QVERIFY2(s.publisher.publishPage(made.pageId, QStringLiteral("Form v2")),
+    QVERIFY2(s.publisher.publishPage(made.pageId, QStringLiteral("Form v2"), anyControl(s)),
              qPrintable(s.publisher.errorString()));
 
     QList<DocumentAttachment> attachments;
@@ -290,7 +291,7 @@ void TestDocumentUnpublishedChanges::theDevelopersCase_compareFromThePublishRevi
     QCOMPARE(changes.first().kind, DocumentPublisher::PendingChange::Kind::Changed);
 
     DocumentPublishDialog* dialog =
-        DocumentPublishDialog::forManual(QStringLiteral("SMS Manual"), 3, changes, nullptr);
+        DocumentPublishDialog::forManual(QStringLiteral("SMS Manual"), 3, {}, changes, nullptr);
     QSignalSpy asked(dialog, &DocumentPublishDialog::compareRequested);
 
     // The Compare button on 1.2's row.

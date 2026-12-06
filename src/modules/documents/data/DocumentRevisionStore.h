@@ -1,5 +1,7 @@
 #pragma once
 
+#include "modules/documents/data/DocumentRevisionNumbering.h"
+#include "modules/documents/domain/DocumentControl.h"
 #include "modules/documents/domain/DocumentPage.h"
 
 #include <QList>
@@ -53,18 +55,28 @@ public:
     // (document-library-spec.md §3). Empty for a Manual, whose revision
     // covers a set of pages instead.
     bool insertSpaceRevision(const QString& spaceId, int number, const QString& note,
-                             QString* newId, const QString& fileVersionId = QString());
+                             const DocumentRevisionControl& control, QString* newId,
+                             const QString& fileVersionId = QString());
 
     // `spaceRevisionId` is empty in a Collection space, where a page's own
     // number is all there is.
+    // `control` is §3.2's revision line — why this revision was issued and
+    // when it takes effect. Required of every new revision by the service,
+    // which refuses a publish without it; this store writes what it is
+    // given.
     bool insertPageRevision(const QString& pageId, int number, const QString& spaceRevisionId,
                             const QString& title, const QString& content, const QString& note,
-                            QString* newId = nullptr);
+                            const DocumentRevisionControl& control, QString* newId = nullptr);
 
     QString errorString() const;
 
 private:
     QSqlDatabase& m_database;
     QString       m_nodeId;
+
+    // What number the next revision gets, which Rev 0 made a rule of its own
+    // (document-control-register-spec.md §6, CLAUDE.md §9).
+    DocumentRevisionNumbering m_numbering;
+
     QString       m_errorString;
 };

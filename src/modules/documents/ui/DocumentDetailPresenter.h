@@ -3,6 +3,8 @@
 #include "modules/documents/domain/DocumentPage.h"
 #include "modules/documents/domain/DocumentSpace.h"
 #include "modules/documents/ui/DocumentLibraryNode.h"
+#include "modules/documents/data/DocumentRegisterReader.h"
+#include "modules/documents/ui/DocumentRevisionLines.h"
 #include "modules/documents/ui/DocumentOverviewView.h"
 
 #include <QList>
@@ -15,6 +17,7 @@ class DocumentLibraryTree;
 class DocumentPageRepository;
 class DocumentPageStatus;
 class DocumentRevisionStore;
+class LookupItemRepository;
 class DocumentSpaceRepository;
 class QWidget;
 
@@ -37,7 +40,8 @@ class DocumentDetailPresenter
 public:
     DocumentDetailPresenter(DocumentSpaceRepository& spaces, DocumentPageRepository& pages,
                             DocumentPageStatus& status, DocumentFilePublisher& filePublisher,
-                            DocumentRevisionStore& revisions, DocumentLibraryTree* tree,
+                            DocumentRevisionStore& revisions, LookupItemRepository& lookups,
+                            DocumentRegisterReader& registerReader, DocumentLibraryTree* tree,
                             DocumentDetailView*      detail,
                             DocumentAttachmentPanel* attachments, QWidget* dialogParent);
 
@@ -80,6 +84,14 @@ private:
     DocumentPageStatus&      m_status;
     DocumentFilePublisher&   m_filePublisher;
     DocumentRevisionStore&   m_revisions;
+
+    // §3.2: the one place the revision line is composed, so the page header,
+    // the overview and the file view cannot word it differently.
+    DocumentRevisionLines    m_revisionLines;
+
+    // §3.6, §3.3: the status and the next-review date the middle column
+    // shows, read through exactly the same code as the register's.
+    DocumentRegisterReader&  m_register;
 
     DocumentLibraryTree*     m_tree        = nullptr;
     DocumentDetailView*      m_detail      = nullptr;

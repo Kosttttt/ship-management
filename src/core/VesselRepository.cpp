@@ -23,7 +23,7 @@ const QString kSystemUser = QStringLiteral("SYSTEM");
 // column to its right (vessel-archive-spec §6).
 const QString kSelectColumns = QStringLiteral(
     "id, name, imo_number, call_sign, gross_tonnage, port_of_registry, flag_state,"
-    " attachment_root_path, is_deleted");
+    " attachment_root_path, is_deleted, vessel_type_id");
 
 QString nowUtc()
 {
@@ -58,6 +58,9 @@ Vessel vesselFromRow(const QSqlQuery& query)
     vessel.attachmentRootPath = query.value(7).toString();
     // Appended last, so every index above keeps the column it always had.
     vessel.isArchived = query.value(8).toInt() != 0;
+    // And this one after it, for the same reason (§4 of the register spec).
+    // NULL reads back empty, which is "no type set".
+    vessel.vesselTypeId = query.value(9).toString();
     return vessel;
 }
 
@@ -220,9 +223,9 @@ bool VesselRepository::create(const Vessel& vessel, QString* newId)
     query.prepare(QStringLiteral(
         "INSERT INTO vessel"
         " (id, name, imo_number, call_sign, gross_tonnage, port_of_registry, flag_state,"
-        "  attachment_root_path,"
+        "  attachment_root_path, vessel_type_id,"
         "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
     query.addBindValue(id);
     query.addBindValue(vessel.name.trimmed());
     query.addBindValue(imoNumber);
@@ -234,6 +237,7 @@ bool VesselRepository::create(const Vessel& vessel, QString* newId)
     // where one is chosen. Carried through rather than hardcoded to NULL so
     // that a caller which does know the folder is not silently ignored.
     query.addBindValue(nullableText(vessel.attachmentRootPath.trimmed()));
+    query.addBindValue(nullableText(vessel.vesselTypeId));
     query.addBindValue(now);
     query.addBindValue(kSystemUser);
     query.addBindValue(now);
@@ -293,7 +297,7 @@ bool VesselRepository::update(const Vessel& vessel)
     query.prepare(QStringLiteral(
         "UPDATE vessel SET"
         "  name = ?, imo_number = ?, call_sign = ?, gross_tonnage = ?,"
-        "  port_of_registry = ?, flag_state = ?,"
+        "  port_of_registry = ?, flag_state = ?, vessel_type_id = ?,"
         "  updated_at = ?, updated_by = ?, revision = revision + 1"
         " WHERE id = ? AND is_deleted = 0"));
     query.addBindValue(vessel.name.trimmed());
@@ -302,6 +306,7 @@ bool VesselRepository::update(const Vessel& vessel)
     query.addBindValue(nullableTonnage(vessel.grossTonnage));
     query.addBindValue(nullableText(vessel.portOfRegistry.trimmed()));
     query.addBindValue(nullableText(vessel.flagState.trimmed()));
+    query.addBindValue(nullableText(vessel.vesselTypeId));
     query.addBindValue(nowUtc());
     query.addBindValue(kSystemUser);
     query.addBindValue(vessel.id);

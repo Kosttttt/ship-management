@@ -17,14 +17,15 @@ DocumentLibraryTreeMenus::DocumentLibraryTreeMenus(
     DocumentSpaceWrites& documentWrites, DocumentStandardFolderApplier& standardFolders,
     DocumentStandardFolders& standardStructure, DocumentPageRepository& pages,
     DocumentPageMoves& pageMoves, DocumentPageRemovals& pageRemovals,
-    DocumentRevisionStore& revisions, DocumentPublisher& publisher, QWidget* parent)
+    DocumentRevisionStore& revisions, DocumentPublisher& publisher,
+    LookupItemRepository& lookups, QWidget* parent)
     : QObject(parent)
     , m_pageMoves(pageMoves)
     , m_libraryActions(std::make_unique<DocumentLibraryActions>(
           folders, folderMoves, folderRemovals, documents, documentWrites, pages, pageRemovals,
           standardFolders, standardStructure, parent))
     , m_pageActions(std::make_unique<DocumentTreeActions>(
-          pages, pageMoves, pageRemovals, revisions, publisher, parent,
+          pages, pageMoves, pageRemovals, revisions, publisher, lookups, parent,
           // The Publish revision… dialog's per-page Compare. Passed straight
           // out as a signal, because reading a page to compare it is the
           // screen's job and not a menu's (document-history-spec §4.1).

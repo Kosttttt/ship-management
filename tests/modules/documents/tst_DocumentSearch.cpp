@@ -32,6 +32,10 @@ private slots:
     // §2.1 — and §4.3, which search must not quietly undo
     void aVesselNeverFindsAnotherVesselsPage();
 
+    // document-control-register-spec.md §3.8
+    void aDocumentIsFoundByItsNumber();
+    void aHitCarriesTheDocumentsNumber();
+
 private:
     QSqlDatabase database() { return QSqlDatabase::database(m_connectionName); }
 
@@ -52,7 +56,7 @@ QString publishPage(Stack& s, const QString& spaceId, const QString& title,
     if (!s.pages.saveDraft(pageId, title, paragraph(text))) {
         return QString();
     }
-    if (!s.publisher.publishPage(pageId, QString())) {
+    if (!s.publisher.publishPage(pageId, QString(), anyControl(s))) {
         return QString();
     }
     return pageId;
@@ -144,7 +148,7 @@ void TestDocumentSearch::draftTextIsNotSearchedButItsTitleIs()
     QVERIFY(foundPage(hits, pageId));
 
     // Once published, the words are findable.
-    QVERIFY(s.publisher.publishPage(pageId, QString()));
+    QVERIFY(s.publisher.publishPage(pageId, QString(), anyControl(s)));
     QVERIFY(s.search.run(QStringLiteral("bollard"), &hits));
     QVERIFY(foundPage(hits, pageId));
 }
@@ -293,6 +297,65 @@ void TestDocumentSearch::aVesselNeverFindsAnotherVesselsPage()
     // Nor by a word that is only in the other vessel's page.
     QVERIFY(ship.search.run(QStringLiteral("master"), &hits));
     QVERIFY(hits.isEmpty());
+}
+
+void TestDocumentSearch::aDocumentIsFoundByItsNumber()
+{
+    Stack   s(database(), officeContext());
+    QString spaceId;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Collection, &spaceId));
+
+    DocumentControlWrites::Properties properties;
+    properties.documentNumber = QStringLiteral("SMS-DM-02");
+    QVERIFY2(s.controlWrites.saveProperties(spaceId, properties),
+             qPrintable(s.controlWrites.errorString()));
+
+    // document-control-register-spec.md §3.8: the number is how the office
+    // refers to a document on the telephone, so it is how the box has to find
+    // it. There is no page to open — the hit is the document itself.
+    QList<DocumentSearchQuery::Hit> hits;
+    QVERIFY(s.search.run(QStringLiteral("SMS-DM-02"), &hits));
+    QCOMPARE(hits.size(), 1);
+    QCOMPARE(hits.first().kind, HitKind::Document);
+    QCOMPARE(hits.first().spaceId, spaceId);
+    QVERIFY(hits.first().pageId.isEmpty());
+    QCOMPARE(hits.first().title, QStringLiteral("Deck Manual"));
+
+    // Part of the number is enough, and the case does not matter: nobody
+    // types a document number the way the register prints it.
+    QVERIFY(s.search.run(QStringLiteral("dm-02"), &hits));
+    QCOMPARE(hits.size(), 1);
+    QCOMPARE(hits.first().spaceId, spaceId);
+
+    // And a number nothing carries finds nothing.
+    QVERIFY(s.search.run(QStringLiteral("SMS-EN-99"), &hits));
+    QVERIFY(hits.isEmpty());
+}
+
+void TestDocumentSearch::aHitCarriesTheDocumentsNumber()
+{
+    Stack   s(database(), officeContext());
+    QString spaceId;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Collection, &spaceId));
+
+    DocumentControlWrites::Properties properties;
+    properties.documentNumber = QStringLiteral("SMS-DM-02");
+    QVERIFY(s.controlWrites.saveProperties(spaceId, properties));
+
+    const QString pageId = publishPage(s, spaceId, QStringLiteral("5.2 Fire Drills"),
+                                       QStringLiteral("Weekly drills."));
+    QVERIFY(!pageId.isEmpty());
+
+    // §3.8: "its results show the number before the title". A page found by
+    // its own words still says which document it is in, which is the thing
+    // that tells two similarly named chapters apart.
+    QList<DocumentSearchQuery::Hit> hits;
+    QVERIFY(s.search.run(QStringLiteral("drills"), &hits));
+    QVERIFY(!hits.isEmpty());
+    QVERIFY(foundPage(hits, pageId));
+    for (const DocumentSearchQuery::Hit& hit : hits) {
+        QCOMPARE(hit.documentNumber, QStringLiteral("SMS-DM-02"));
+    }
 }
 
 QTEST_MAIN(TestDocumentSearch)

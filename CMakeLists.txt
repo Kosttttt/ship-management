@@ -51,6 +51,8 @@ set(SHIP_MIGRATION_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/014_create_document_spaces.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/015_create_document_attachments.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/016_create_document_library.sql
+    ${CMAKE_CURRENT_SOURCE_DIR}/migrations/017_create_lookup_item.sql
+    ${CMAKE_CURRENT_SOURCE_DIR}/migrations/018_document_control.sql
 )
 
 # Compiles the migrations into a target, reachable at ":/migrations/...".
@@ -83,6 +85,10 @@ qt_add_library(ShipCore STATIC
     src/core/VesselRepository.h       src/core/VesselRepository.cpp
     src/core/VesselImoNumberCheck.h   src/core/VesselImoNumberCheck.cpp
     src/core/VesselArchiveWriter.h    src/core/VesselArchiveWriter.cpp
+    src/core/LookupItem.h
+    src/core/LookupItemRepository.h   src/core/LookupItemRepository.cpp
+    src/core/LookupItemOrder.h        src/core/LookupItemOrder.cpp
+    src/core/LookupListDefaults.h
     src/core/AppSetting.h
     src/core/AppSettingRepository.h   src/core/AppSettingRepository.cpp
     src/core/CsvFile.h                src/core/CsvFile.cpp
@@ -218,6 +224,8 @@ target_link_libraries(ShipCertificates PUBLIC ShipCore Qt6::Widgets Qt6::PrintSu
 qt_add_library(ShipDocuments STATIC
     src/modules/documents/DocumentsModule.h
     src/modules/documents/DocumentsModule.cpp
+    src/modules/documents/DocumentReviewAlertProvider.h
+    src/modules/documents/DocumentReviewAlertProvider.cpp
     src/modules/documents/domain/DocumentSpace.h
     src/modules/documents/domain/DocumentSpace.cpp
     src/modules/documents/domain/DocumentWords.h
@@ -231,6 +239,10 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/domain/DocumentDiff.cpp
     src/modules/documents/domain/DocumentAttachment.h
     src/modules/documents/domain/DocumentAttachment.cpp
+    src/modules/documents/domain/DocumentControl.h
+    src/modules/documents/domain/DocumentControl.cpp
+    src/modules/documents/domain/DocumentRevisionLine.h
+    src/modules/documents/domain/DocumentRevisionLine.cpp
     src/modules/documents/data/DocumentSql.h
     src/modules/documents/data/DocumentSpaceRepository.h
     src/modules/documents/data/DocumentSpaceRepository.cpp
@@ -256,8 +268,12 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentPageMoves.cpp
     src/modules/documents/data/DocumentPageRemovals.h
     src/modules/documents/data/DocumentPageRemovals.cpp
+    src/modules/documents/data/DocumentRevisionRows.h
+    src/modules/documents/data/DocumentRevisionRows.cpp
     src/modules/documents/data/DocumentRevisionStore.h
     src/modules/documents/data/DocumentRevisionStore.cpp
+    src/modules/documents/data/DocumentRevisionNumbering.h
+    src/modules/documents/data/DocumentRevisionNumbering.cpp
     src/modules/documents/data/DocumentHistoryReader.h
     src/modules/documents/data/DocumentHistoryReader.cpp
     src/modules/documents/data/DocumentAttachmentVersions.h
@@ -272,8 +288,20 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentSearchIndex.cpp
     src/modules/documents/data/DocumentSearchQuery.h
     src/modules/documents/data/DocumentSearchQuery.cpp
+    src/modules/documents/data/DocumentSearchTerms.h
+    src/modules/documents/data/DocumentSearchTerms.cpp
+    src/modules/documents/data/DocumentNumberSearch.h
+    src/modules/documents/data/DocumentNumberSearch.cpp
     src/modules/documents/data/DocumentImageStore.h
     src/modules/documents/data/DocumentImageStore.cpp
+    src/modules/documents/data/DocumentAppliesTo.h
+    src/modules/documents/data/DocumentAppliesTo.cpp
+    src/modules/documents/data/DocumentReviews.h
+    src/modules/documents/data/DocumentReviews.cpp
+    src/modules/documents/data/DocumentControlWrites.h
+    src/modules/documents/data/DocumentControlWrites.cpp
+    src/modules/documents/data/DocumentRegisterReader.h
+    src/modules/documents/data/DocumentRegisterReader.cpp
     src/modules/documents/service/DocumentFilePublisher.h
     src/modules/documents/service/DocumentFilePublisher.cpp
     src/modules/documents/service/DocumentPublisher.h
@@ -294,6 +322,38 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentEditorToolbar.cpp
     src/modules/documents/ui/DocumentPublishDialog.h
     src/modules/documents/ui/DocumentPublishDialog.cpp
+    src/modules/documents/ui/DocumentRevisionLineFields.h
+    src/modules/documents/ui/DocumentRevisionLineFields.cpp
+    src/modules/documents/ui/DocumentListsDialog.h
+    src/modules/documents/ui/DocumentListsDialog.cpp
+    src/modules/documents/ui/DocumentPropertiesDialog.h
+    src/modules/documents/ui/DocumentPropertiesDialog.cpp
+    src/modules/documents/ui/DocumentReviewDialog.h
+    src/modules/documents/ui/DocumentReviewDialog.cpp
+    src/modules/documents/ui/DocumentControlActions.h
+    src/modules/documents/ui/DocumentControlActions.cpp
+    src/modules/documents/ui/DocumentRegisterModel.h
+    src/modules/documents/ui/DocumentRegisterModel.cpp
+    src/modules/documents/ui/DocumentRegisterFilter.h
+    src/modules/documents/ui/DocumentRegisterFilter.cpp
+    src/modules/documents/ui/DocumentRegisterView.h
+    src/modules/documents/ui/DocumentRegisterView.cpp
+    src/modules/documents/ui/DocumentRegisterActions.h
+    src/modules/documents/ui/DocumentRegisterActions.cpp
+    src/modules/documents/ui/DocumentControlWiring.h
+    src/modules/documents/ui/DocumentControlWiring.cpp
+    src/modules/documents/ui/DocumentAttachmentWiring.h
+    src/modules/documents/ui/DocumentAttachmentWiring.cpp
+    src/modules/documents/ui/DocumentControlToolbarItems.h
+    src/modules/documents/ui/DocumentControlToolbarItems.cpp
+    src/modules/documents/ui/DocumentRevisionLines.h
+    src/modules/documents/ui/DocumentRevisionLines.cpp
+    src/modules/documents/ui/DocumentHistoryComparisons.h
+    src/modules/documents/ui/DocumentHistoryComparisons.cpp
+    # Core owns the editable lists, but ShipCore links Qt6::Core and Qt6::Sql
+    # rather than Qt6::Widgets, so this header-only widget is compiled by the
+    # UI layers that include it — here and in ShipApp (see the header).
+    src/core/LookupListEditor.h
     src/modules/documents/ui/DocumentDiffMarks.h
     src/modules/documents/ui/DocumentDiffMarks.cpp
     src/modules/documents/ui/DocumentDiffRenderer.h
@@ -412,6 +472,8 @@ qt_add_library(ShipApp STATIC
     src/app/RestoreFromBackup.h src/app/RestoreFromBackup.cpp
     src/app/VesselDetailPage.h     src/app/VesselDetailPage.cpp
     src/app/SettingsPage.h         src/app/SettingsPage.cpp
+    src/app/VesselTypeSettings.h   src/app/VesselTypeSettings.cpp
+    src/core/LookupListEditor.h
     src/app/StartupNoticeBar.h     src/app/StartupNoticeBar.cpp
     src/app/AttachmentFolderSettings.h src/app/AttachmentFolderSettings.cpp
 )

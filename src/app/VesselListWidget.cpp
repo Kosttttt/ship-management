@@ -2,6 +2,7 @@
 
 #include "app/VesselArchiveActions.h"
 #include "app/VesselEditDialog.h"
+#include "core/InstallationContext.h"
 #include "core/Vessel.h"
 #include "core/VesselRepository.h"
 
@@ -39,9 +40,11 @@ enum class Column {
 
 } // namespace
 
-VesselListWidget::VesselListWidget(VesselRepository& repository, QWidget* parent)
+VesselListWidget::VesselListWidget(VesselRepository& repository, QSqlDatabase& connection,
+                                   const InstallationContext& installation, QWidget* parent)
     : QWidget(parent)
     , m_repository(repository)
+    , m_lookups(connection, installation)
 {
     auto* addButton = new QPushButton(tr("&Add Vessel"), this);
 
@@ -165,7 +168,7 @@ void VesselListWidget::reload()
 
 void VesselListWidget::addVessel()
 {
-    VesselEditDialog dialog(m_repository, std::nullopt, this);
+    VesselEditDialog dialog(m_repository, std::nullopt, vesselTypes(), this);
     if (dialog.exec() == QDialog::Accepted) {
         reload();
         emit vesselsChanged();
@@ -210,11 +213,26 @@ void VesselListWidget::editVessel(QTableWidgetItem* item)
         return;
     }
 
-    VesselEditDialog dialog(m_repository, vessel, this);
+    VesselEditDialog dialog(m_repository, vessel, vesselTypes(), this);
     if (dialog.exec() == QDialog::Accepted) {
         reload();
         // An edit can rename a vessel, which changes how it reads in the
         // selector and where it sorts, so this fires for edits too.
         emit vesselsChanged();
     }
+}
+
+QList<LookupItem> VesselListWidget::vesselTypes()
+{
+    // Read each time a dialog opens rather than once at start-up: the list is
+    // edited in Settings, in the same running program, and a drop-down built
+    // from a snapshot would go on offering yesterday's types (§4).
+    QList<LookupItem> types;
+    if (!m_lookups.list(LookupList::vesselType(), &types)) {
+        // Not fatal, and deliberately not a dialog: the vessel type is
+        // optional, so a list that could not be read costs the user one
+        // optional field and nothing else.
+        qWarning() << "Could not read the vessel types:" << m_lookups.errorString();
+    }
+    return types;
 }

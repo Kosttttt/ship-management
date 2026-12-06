@@ -12,10 +12,11 @@ namespace {
 // Positional, and read back positionally below. Anything new goes on the END
 // of each list, never into the middle.
 const QString kPageColumns = QStringLiteral(
-    "id, page_id, number, space_revision_id, title, content, note, created_at, created_by");
+    "id, page_id, number, space_revision_id, title, content, note, created_at, created_by,"
+    " change_type_id, effective_date");
 
-const QString kSpaceColumns =
-    QStringLiteral("id, space_id, number, note, created_at, created_by");
+const QString kSpaceColumns = QStringLiteral(
+    "id, space_id, number, note, created_at, created_by, change_type_id, effective_date");
 
 DocumentPageRevision pageRevisionFromRow(const QSqlQuery& query)
 {
@@ -30,6 +31,10 @@ DocumentPageRevision pageRevisionFromRow(const QSqlQuery& query)
     revision.note            = query.value(6).toString();
     revision.publishedAtUtc  = DocumentSql::fromUtcText(query.value(7).toString());
     revision.createdBy       = query.value(8).toString();
+    // The revision line of document-control-register-spec.md §3.2. Both NULL
+    // on every revision published before that step, which reads as "—".
+    revision.changeTypeId  = query.value(9).toString();
+    revision.effectiveDate = DocumentSql::fromDateText(query.value(10).toString());
     return revision;
 }
 
@@ -42,6 +47,8 @@ DocumentSpaceRevision spaceRevisionFromRow(const QSqlQuery& query)
     revision.note           = query.value(3).toString();
     revision.publishedAtUtc = DocumentSql::fromUtcText(query.value(4).toString());
     revision.createdBy      = query.value(5).toString();
+    revision.changeTypeId   = query.value(6).toString();
+    revision.effectiveDate  = DocumentSql::fromDateText(query.value(7).toString());
     return revision;
 }
 
@@ -50,6 +57,7 @@ DocumentSpaceRevision spaceRevisionFromRow(const QSqlQuery& query)
 DocumentRevisionStore::DocumentRevisionStore(QSqlDatabase& database, const QString& nodeId)
     : m_database(database)
     , m_nodeId(nodeId)
+    , m_numbering(m_database)
 {
 }
 
@@ -162,44 +170,27 @@ bool DocumentRevisionStore::stateFor(const DocumentPage& page, bool spaceIsManua
 bool DocumentRevisionStore::nextPageNumber(const QString& pageId, int* number)
 {
     m_errorString.clear();
-
-    QSqlQuery query(m_database);
-    // Deleted revisions counted, so a number is never reused: two revisions
-    // claiming to be "Rev 3" of one page is not a thing a record can survive.
-    query.prepare(QStringLiteral(
-        "SELECT COALESCE(MAX(number), 0) + 1 FROM document_page_revision WHERE page_id = ?"));
-    query.addBindValue(pageId);
-
-    if (!query.exec() || !query.next()) {
-        m_errorString = QStringLiteral("Could not work out the next revision number:\n%1")
-                            .arg(query.lastError().text());
+    if (!m_numbering.nextForPage(pageId, number)) {
+        m_errorString = m_numbering.errorString();
         return false;
     }
-    *number = query.value(0).toInt();
     return true;
 }
 
 bool DocumentRevisionStore::nextSpaceNumber(const QString& spaceId, int* number)
 {
     m_errorString.clear();
-
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "SELECT COALESCE(MAX(number), 0) + 1 FROM document_space_revision WHERE space_id = ?"));
-    query.addBindValue(spaceId);
-
-    if (!query.exec() || !query.next()) {
-        m_errorString = QStringLiteral("Could not work out the next revision number:\n%1")
-                            .arg(query.lastError().text());
+    if (!m_numbering.nextForDocument(spaceId, number)) {
+        m_errorString = m_numbering.errorString();
         return false;
     }
-    *number = query.value(0).toInt();
     return true;
 }
 
 bool DocumentRevisionStore::insertSpaceRevision(const QString& spaceId, int number,
-                                                const QString& note, QString* newId,
-                                                const QString& fileVersionId)
+                                                const QString&              note,
+                                                const DocumentRevisionControl& control,
+                                                QString* newId, const QString& fileVersionId)
 {
     m_errorString.clear();
 
@@ -209,14 +200,16 @@ bool DocumentRevisionStore::insertSpaceRevision(const QString& spaceId, int numb
     QSqlQuery query(m_database);
     query.prepare(QStringLiteral(
         "INSERT INTO document_space_revision"
-        " (id, space_id, number, note, file_version_id,"
+        " (id, space_id, number, note, file_version_id, change_type_id, effective_date,"
         "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
     query.addBindValue(id);
     query.addBindValue(spaceId);
     query.addBindValue(number);
     query.addBindValue(DocumentSql::nullableText(note.trimmed()));
     query.addBindValue(DocumentSql::nullableText(fileVersionId));
+    query.addBindValue(DocumentSql::nullableText(control.changeTypeId));
+    query.addBindValue(DocumentSql::nullableDate(control.effectiveDate));
     query.addBindValue(now);
     query.addBindValue(DocumentSql::systemUser());
     query.addBindValue(now);
@@ -241,7 +234,9 @@ bool DocumentRevisionStore::insertSpaceRevision(const QString& spaceId, int numb
 bool DocumentRevisionStore::insertPageRevision(const QString& pageId, int number,
                                                const QString& spaceRevisionId,
                                                const QString& title, const QString& content,
-                                               const QString& note, QString* newId)
+                                               const QString&              note,
+                                               const DocumentRevisionControl& control,
+                                               QString* newId)
 {
     m_errorString.clear();
 
@@ -252,8 +247,9 @@ bool DocumentRevisionStore::insertPageRevision(const QString& pageId, int number
     query.prepare(QStringLiteral(
         "INSERT INTO document_page_revision"
         " (id, page_id, number, space_revision_id, title, content, note,"
+        "  change_type_id, effective_date,"
         "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 1)"));
     query.addBindValue(id);
     query.addBindValue(pageId);
     query.addBindValue(number);
@@ -261,6 +257,8 @@ bool DocumentRevisionStore::insertPageRevision(const QString& pageId, int number
     query.addBindValue(title);
     query.addBindValue(content);
     query.addBindValue(DocumentSql::nullableText(note.trimmed()));
+    query.addBindValue(DocumentSql::nullableText(control.changeTypeId));
+    query.addBindValue(DocumentSql::nullableDate(control.effectiveDate));
     query.addBindValue(now);
     query.addBindValue(DocumentSql::systemUser());
     query.addBindValue(now);

@@ -2,6 +2,7 @@
 
 #include "modules/documents/domain/DocumentSpace.h"
 #include "modules/documents/ui/DocumentLibraryNode.h"
+#include "modules/documents/ui/DocumentControlToolbarItems.h"
 #include "modules/documents/ui/DocumentLibraryTargets.h"
 
 #include <QWidget>
@@ -44,6 +45,14 @@ public:
     QList<QAction*> newItems() const;
     QList<QAction*> moreItems() const;
 
+    // §3.7: so the screen can put the button back up when the register is
+    // closed from somewhere else, without that looking like a press.
+    void setRegisterShown(bool shown);
+
+    // §3.5: the remembered setting, applied without re-emitting it.
+    void setShowArchived(bool shown);
+    bool showsArchived() const;
+
 signals:
     void newFolderRequested();
     void newDocumentRequested(SpaceKind kind);
@@ -59,6 +68,23 @@ signals:
 
     void standardFoldersRequested();
     void applyStandardFoldersRequested();
+
+    // The document control register (document-control-register-spec.md).
+    // §3.1, §3.5 and §3.6 act on the selected document; §4's Lists… and
+    // §3.5's Show archived are about the library as a whole.
+    void propertiesRequested();
+    void archiveRequested();
+    void unarchiveRequested();
+    void recordReviewRequested();
+    void listsRequested();
+
+    // §3.7: the register replaces the middle column, and the button toggles
+    // back to the document that was open.
+    void registerToggled(bool shown);
+
+    // §3.5: remembered, so a library somebody is tidying stays as they left
+    // it.
+    void showArchivedToggled(bool shown);
 
     // §6: back to the default widths, both side panels unfolded.
     void resetLayoutRequested();
@@ -86,6 +112,15 @@ private:
     QAction* m_standardFolders      = nullptr;
     QAction* m_applyStandardFolders = nullptr;
     QAction* m_resetLayout          = nullptr;
+
+    // document-control-register-spec.md §3.1, §3.5, §3.6, §4. By value:
+    // it is six action pointers and two functions over them, not a widget.
+    DocumentControlToolbarItems m_control;
+
+    // §3.7, a button of its own beside New ▾ and ⋯ rather than a menu item:
+    // it is the screen the whole step is for, and it stays pressed while the
+    // register is showing.
+    QToolButton* m_registerButton = nullptr;
 
     // The separator above the section items, hidden with them so a menu with
     // no section items has no line hanging at the bottom.

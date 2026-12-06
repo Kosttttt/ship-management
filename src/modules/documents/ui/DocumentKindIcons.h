@@ -3,6 +3,8 @@
 #include "modules/documents/domain/DocumentSpace.h"
 
 #include <QIcon>
+
+#include <optional>
 #include <QString>
 
 // **Icons for the four kinds of thing in the library tree**
@@ -25,10 +27,13 @@ QIcon folder();
 QIcon forKind(SpaceKind kind);
 
 // What the icon's tooltip says: "Manual · Rev 4", "Collection", "File
-// document · Rev 2", "Folder" (§4). The revision is left out when there is
-// none, rather than shown as "Rev 0", because a document that has never been
-// published has no revision to name.
-QString tooltipFor(SpaceKind kind, int revision);
+// document · Rev 2", "Folder" (§4).
+//
+// The revision is **absent**, not zero, when the document has published
+// nothing: from document-control-register-spec.md §6 on, Rev 0 is the first
+// revision of every new document, so a 0 here names a real revision and the
+// two cases can no longer be told apart by a number alone.
+QString tooltipFor(SpaceKind kind, std::optional<int> revision);
 QString folderTooltip();
 
 } // namespace DocumentKindIcons

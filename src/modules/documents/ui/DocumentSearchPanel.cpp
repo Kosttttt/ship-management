@@ -92,9 +92,17 @@ void DocumentSearchPanel::runSearch()
     for (const DocumentSearchQuery::Hit& hit : m_hits) {
         // "5.2 Fire Drills" over "SMS Manual › Chapter 5", with the matching
         // words underneath — §2.1's shape.
-        QString label = hit.kind == DocumentSearchQuery::Hit::Kind::Attachment
-                            ? tr("%1  (attachment)").arg(hit.title)
-                            : hit.title;
+        // document-control-register-spec.md §3.8: "its results show the
+        // number before the title" — so a reader scanning the list sees which
+        // controlled document each result is part of.
+        QString label = hit.documentNumber.isEmpty()
+                            ? hit.title
+                            : tr("%1 · %2").arg(hit.documentNumber, hit.title);
+        if (hit.kind == DocumentSearchQuery::Hit::Kind::Attachment) {
+            label = tr("%1  (attachment)").arg(label);
+        } else if (hit.kind == DocumentSearchQuery::Hit::Kind::Document) {
+            label = tr("%1  (document)").arg(label);
+        }
 
         const QString trail = m_trail ? m_trail(hit) : QString();
         if (!trail.isEmpty()) {

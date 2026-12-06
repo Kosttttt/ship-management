@@ -169,7 +169,7 @@ void TestDocumentLayout::theManualButtonsAreInTheToolbarAboveThePage()
     QVERIFY(s.pages.create(manual, QString(), QStringLiteral("Chapter 5"), &pageId));
     QVERIFY(s.pages.saveDraft(pageId, QStringLiteral("Chapter 5"),
                               paragraph(QStringLiteral("Text"))));
-    QVERIFY(s.publisher.publishManual(manual, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.publisher.publishManual(manual, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     DocumentPageStatus          status(s.revisions, s.attachments);
     std::optional<DocumentPage> page;
@@ -184,7 +184,8 @@ void TestDocumentLayout::theManualButtonsAreInTheToolbarAboveThePage()
     // widget and gave it a column of its own, so it no longer takes an
     // attachments repository.
     DocumentPageView view(s.images);
-    view.showPage(state, *space, {QStringLiteral("SMS Manual")}, /*editable=*/true);
+    view.showPage(state, *space, QStringLiteral("Rev 1"), {QStringLiteral("SMS Manual")},
+                  /*editable=*/true);
 
     auto* publishRevision =
         view.findChild<QPushButton*>(QStringLiteral("publishRevisionButton"));

@@ -144,8 +144,16 @@ bool DocumentFilePublisher::upload(const QString& documentId, const QString& fil
 }
 
 bool DocumentFilePublisher::publish(const QString& documentId, const QString& note,
+                                    const DocumentRevisionControl& control,
                                     int* publishedNumber)
 {
+    // §3.2's revision line, refused in the service exactly as for a page and
+    // a manual (§8). A drawing is a controlled document too.
+    m_errorString = revisionControlRefusal(control);
+    if (!m_errorString.isEmpty()) {
+        return false;
+    }
+
     if (!findEditableFile(documentId)) {
         return false;
     }
@@ -182,7 +190,7 @@ bool DocumentFilePublisher::publish(const QString& documentId, const QString& no
     }
 
     QString revisionId;
-    if (!m_revisions.insertSpaceRevision(documentId, number, note, &revisionId,
+    if (!m_revisions.insertSpaceRevision(documentId, number, note, control, &revisionId,
                                          toPublish.id)) {
         m_errorString = m_revisions.errorString();
         return false;

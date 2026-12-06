@@ -14,6 +14,7 @@ class DocumentPageRemovals;
 class DocumentPageRepository;
 class DocumentPublisher;
 class DocumentRevisionStore;
+class LookupItemRepository;
 class QWidget;
 
 // The page tree's buttons, each of which asks the user something before it
@@ -39,7 +40,8 @@ public:
     // history actions and answers it.
     DocumentTreeActions(DocumentPageRepository& pages, DocumentPageMoves& moves,
                         DocumentPageRemovals& removals, DocumentRevisionStore& revisions,
-                        DocumentPublisher& publisher, QWidget* dialogParent,
+                        DocumentPublisher& publisher, LookupItemRepository& lookups,
+                        QWidget*                            dialogParent,
                         std::function<void(const QString&)> onCompare = {});
 
     // A child of `parentId`, or a top-level page when it is empty — which is
@@ -72,6 +74,7 @@ private:
     DocumentPageRemovals&   m_removals;
     DocumentRevisionStore&  m_revisions;
     DocumentPublisher&      m_publisher;
+    LookupItemRepository&   m_lookups;
 
     // Where the dialogs appear. The panel, so they are centred on the screen
     // the user is looking at.

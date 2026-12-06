@@ -3,6 +3,8 @@
 #include "modules/documents/domain/DocumentSpace.h"
 
 #include <QDialog>
+
+#include <optional>
 #include <QString>
 
 class DocumentAttachmentSets;
@@ -45,7 +47,13 @@ private:
     // The selected page's revision, or an empty string when a Rev row — or
     // nothing — is selected.
     QString selectedPageRevisionId() const;
-    bool    selectedIsChanged() const;
+
+    // Which manual revision the selected page row belongs to, so §3.4 can
+    // tell an older one from the one in force. Absent when a revision row
+    // rather than a page row is selected.
+    std::optional<int> selectedManualRevision() const;
+
+    bool selectedIsChanged() const;
 
     DocumentHistoryReader&  m_history;
     DocumentImageStore&     m_images;
@@ -56,5 +64,10 @@ private:
     QPushButton* m_compareButton = nullptr;
 
     DocumentSpace m_space;
-    QString       m_errorString;
+
+    // §3.4: the revision in force, which every other row is superseded by.
+    // Absent only when nothing has been published.
+    std::optional<int> m_currentRevision;
+
+    QString m_errorString;
 };

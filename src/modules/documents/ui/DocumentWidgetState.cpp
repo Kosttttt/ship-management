@@ -85,6 +85,18 @@ void DocumentWidgetState::setFoldedState(const QString& key, bool folded)
     settings->setValue(QStringLiteral("documents/fold/") + key, folded);
 }
 
+bool DocumentWidgetState::tickedState(const QString& key, bool defaultTicked)
+{
+    std::unique_ptr<QSettings> settings(openSettings(nullptr));
+    return settings->value(QStringLiteral("documents/ticked/") + key, defaultTicked).toBool();
+}
+
+void DocumentWidgetState::setTickedState(const QString& key, bool ticked)
+{
+    std::unique_ptr<QSettings> settings(openSettings(nullptr));
+    settings->setValue(QStringLiteral("documents/ticked/") + key, ticked);
+}
+
 void DocumentWidgetState::setSettingsFileOverride(const QString& filePath)
 {
     g_settingsFileOverride = filePath;

@@ -36,6 +36,11 @@ public:
     // only ever holds libraries this installation may see.
     QString selectedVesselId() const;
 
+    // What that library is called, for a heading that has to name it — the
+    // register's (document-control-register-spec.md §3.7). Taken from the
+    // drop-down rather than looked up again, so the two always agree.
+    QString selectedName() const;
+
     // Chooses one by vessel id, as a search result in another library does.
     // Does nothing when it is not one of the entries.
     void select(const QString& vesselId);

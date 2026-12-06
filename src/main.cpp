@@ -8,6 +8,8 @@
 #include "core/InstallationContext.h"
 #include "core/InstallationRepository.h"
 #include "core/AppSettingRepository.h"
+#include "core/LookupItemRepository.h"
+#include "core/LookupListDefaults.h"
 #include "core/Logger.h"
 #include "core/MigrationRunner.h"
 #include "core/RestoreSwap.h"
@@ -235,6 +237,22 @@ int main(int argc, char* argv[])
     // its own repositories.
     VesselRepository     vessels(database.connection(), installation);
     AppSettingRepository appSettings(database.connection());
+
+    // document-control-register-spec.md §4: the vessel types, seeded **into an
+    // empty list only** — once, at the office, and never again, so that an
+    // office which renamed or retired a type does not find the defaults back
+    // the next morning. Here rather than inside Documents, because the vessel
+    // form uses the list too and must not depend on anybody having opened
+    // that module. Nothing happens on a vessel installation, which has no
+    // business inventing the office's list.
+    {
+        LookupItemRepository lookups(database.connection(), installation);
+        if (!lookups.ensureSeeded(LookupList::vesselType(), LookupListDefaults::vesselTypes())) {
+            // Not fatal: every screen reads the list and an empty one simply
+            // offers no choice, which is better than refusing to start.
+            qWarning() << "Could not write the vessel types:" << lookups.errorString();
+        }
+    }
     ModuleRegistry       modules(database.connection(), installation);
 
     MainWindow window(installation, vessels, appSettings, modules, database.connection(),

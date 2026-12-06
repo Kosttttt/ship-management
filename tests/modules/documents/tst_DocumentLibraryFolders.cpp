@@ -293,10 +293,10 @@ void TestDocumentLibraryFolders::twoDocumentsKeepSeparateRevisionNumbering()
         QVERIFY(s.pages.saveDraft(firstPage, QStringLiteral("Chapter 1"),
                                   paragraph(QStringLiteral("Deck %1").arg(number))));
         QVERIFY2(s.publisher.publishManual(first, QStringLiteral("Issue %1").arg(number),
-                                           nullptr),
+                                           anyControl(s), nullptr),
                  qPrintable(s.publisher.errorString()));
     }
-    QVERIFY(s.publisher.publishManual(second, QStringLiteral("Initial issue"), nullptr));
+    QVERIFY(s.publisher.publishManual(second, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
     std::optional<DocumentSpaceRevision> firstLatest;
     std::optional<DocumentSpaceRevision> secondLatest;
@@ -304,8 +304,12 @@ void TestDocumentLibraryFolders::twoDocumentsKeepSeparateRevisionNumbering()
     QVERIFY(s.revisions.latestSpaceRevision(second, &secondLatest));
     QVERIFY(firstLatest.has_value());
     QVERIFY(secondLatest.has_value());
-    QCOMPARE(firstLatest->number, 3);
-    QCOMPARE(secondLatest->number, 1);
+    // Three publishes end at Rev 2, one publish at Rev 0 — each document
+    // starts its own count at 0 since Rev 0
+    // (document-control-register-spec.md §6), which is the point of the case:
+    // the two counts are separate.
+    QCOMPARE(firstLatest->number, 2);
+    QCOMPARE(secondLatest->number, 0);
 }
 
 QTEST_MAIN(TestDocumentLibraryFolders)

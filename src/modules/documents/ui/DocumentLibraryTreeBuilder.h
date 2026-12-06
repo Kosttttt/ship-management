@@ -5,6 +5,7 @@
 #include "modules/documents/domain/DocumentSpace.h"
 #include "modules/documents/ui/DocumentLibraryNode.h"
 
+#include <QCoreApplication>
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -29,6 +30,10 @@ class QTreeWidgetItem;
 // wrong kind of id.
 class DocumentLibraryTreeBuilder
 {
+    // No Q_OBJECT — it is not a widget and owns no signals — but it does put
+    // two or three words on screen, so it needs tr().
+    Q_DECLARE_TR_FUNCTIONS(DocumentLibraryTreeBuilder)
+
 public:
     DocumentLibraryTreeBuilder(DocumentRevisionStore& revisions, DocumentPageStatus& status,
                               DocumentFilePublisher& filePublisher);
@@ -59,7 +64,9 @@ public:
     // are drawn, so the panel can name a page without reading it again, and
     // `documentRevisions` the same way for "Rev 4" — asked once here and
     // read by the icon tooltips and by the middle column
-    // (documents-discoverability-spec.md §4, §5).
+    // (documents-discoverability-spec.md §4, §5). A document with nothing
+    // published is **left out** of that hash rather than entered as 0, since
+    // Rev 0 is now a revision (document-control-register-spec.md §6).
     void fill(QTreeWidget* tree, const Contents& contents,
               QHash<QString, QString>* pageTitles, QHash<QString, int>* documentRevisions);
 

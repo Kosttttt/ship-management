@@ -1,5 +1,7 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentControl.h"
+
 #include "modules/documents/domain/DocumentFileVersion.h"
 
 #include <QByteArray>
@@ -54,7 +56,10 @@ public:
     //
     // `publishedNumber` gets the Rev N it was given, for the message
     // afterwards.
-    bool publish(const QString& documentId, const QString& note, int* publishedNumber = nullptr);
+    // `control` is §3.2's revision line, required of every new revision and
+    // refused here rather than only in the dialog (§8).
+    bool publish(const QString& documentId, const QString& note,
+                 const DocumentRevisionControl& control, int* publishedNumber = nullptr);
 
     // Whether the document has a version nobody has published yet — the
     // tree's marker, and the same question DocumentPageStatus answers for a

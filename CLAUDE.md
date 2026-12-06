@@ -95,7 +95,14 @@ database.
 ## 5. Which layer owns which table
 
 - **Core owns things that exist independently of any module:** `installation`,
-  `vessel`, `audit_log`, `app_setting`, `schema_version`.
+  `vessel`, `audit_log`, `app_setting`, `schema_version`, and `lookup_item`
+  — the short editable lists (vessel types, document owner departments,
+  document change types) in one generic table whose `list_key` says which
+  list a row belongs to. It is core's because the vessel type belongs on the
+  vessel record, which is core's; a module asks for its own list by key and
+  so never reaches into another module's tables. `list_key` is free text on
+  purpose, so a later module adds a list of its own by writing rows rather
+  than a migration.
 - **The certificates module owns:** `certificate`, `endorsement`,
   `certificate_extension`, `certificate_attachment` (named with the
   `certificate_` prefix, unlike `endorsement`, on purpose: this is one
@@ -107,9 +114,18 @@ database.
   from the library step on, holds *documents* — Manual, Collection or File —
   not "spaces"; the name was kept to avoid renaming tables), `document_page`,
   `document_page_revision`, `document_space_revision`, `document_image`,
-  and the tables its later steps add (attachments, packages) — see
-  `docs/document-management-spec.md`. (`document` and `document_version`
-  from that spec's version 1.0 were dropped by a later migration.)
+  `document_attachment` and its versions and revision links,
+  `document_file_version`, `document_revision_text` (the search index), and
+  from the document control register step `document_applies_to` (which
+  vessels or vessel types a document is issued to) and `document_review` (a
+  review that found no change needed) — see
+  `docs/document-management-spec.md`, `docs/document-library-spec.md` and
+  `docs/document-control-register-spec.md`. (`document` and
+  `document_version` from the first spec's version 1.0 were dropped by a
+  later migration.) The control data on the document itself — its number,
+  owner department, applies-to mode, review interval, first revision number
+  and archive mark — are columns on `document_space`; the change type and
+  effective date of a revision are columns on the two revision tables.
 
 There is **no equipment registry in this project**. Equipment and planned
 maintenance belong to a future PMS module and are not this module's concern.
@@ -317,11 +333,22 @@ Rules going forward:
       side panels that cannot get lost, and a checked copy of the
       database before any migration
       (`docs/documents-discoverability-spec.md`)
-  4. Links between pages + templates
-  5. Printed output — PDF/`.odt`, change bars, Record of Revisions, List of
-     Effective Pages, "Print changed pages"
-  6. Office → vessel packages, master's receipt confirmation
-  Steps 2–6 get their own specs when they come up.
+  4. The document control register — document number and owner department,
+     change type and effective date on every revision, status, superseded
+     marks, archive, review dates and alerts, the register with filters and
+     CSV, which vessels a document applies to, Rev 0, three editable lists
+     (`docs/document-control-register-spec.md`) — **done**
+  5. People & sign-in + approval workflow — who you are, Under Review and
+     Approved. Identity arrives here; roles and permissions still stay last.
+  6. Printed output — PDF/`.odt`, change bars, Record of Revisions, List of
+     Effective Pages, "Print changed pages", and the printed register
+  7. Office → vessel distribution & acknowledgement — packages, the
+     master's receipt, and the first use of "applies to" and the effective
+     date to decide what goes where
+  8. Forms, checklists & records
+  9. Audit reports & dashboard
+  Links between pages + templates come after 7, unless the developer asks
+  sooner. Steps 5–9 get their own specs when they come up.
 - **Not yet started:** ship-to-shore sync, role-based access control
   (deliberately last), the remaining future modules (PMS, spares, purchasing,
   vessel life monitoring, budget, crew), the audit trail viewer.

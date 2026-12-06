@@ -1,5 +1,7 @@
 #include "modules/documents/data/DocumentHistoryReader.h"
 
+#include "modules/documents/data/DocumentRevisionRows.h"
+
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/data/DocumentSql.h"
@@ -7,34 +9,6 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
-
-namespace {
-
-// Positional, read back positionally below. Anything new goes on the END.
-//
-// Spelled with the `r.` prefix because every query here joins: the same
-// columns, named unambiguously, rather than a helper that glues a prefix on
-// at run time.
-const QString kPageRevisionColumns =
-    QStringLiteral("r.id, r.page_id, r.number, r.space_revision_id, r.title, r.content,"
-                   " r.note, r.created_at, r.created_by");
-
-DocumentPageRevision pageRevisionFromRow(const QSqlQuery& query)
-{
-    DocumentPageRevision revision;
-    revision.id              = query.value(0).toString();
-    revision.pageId          = query.value(1).toString();
-    revision.number          = query.value(2).toInt();
-    revision.spaceRevisionId = query.value(3).toString();
-    revision.title           = query.value(4).toString();
-    revision.content         = query.value(5).toString();
-    revision.note            = query.value(6).toString();
-    revision.publishedAtUtc  = DocumentSql::fromUtcText(query.value(7).toString());
-    revision.createdBy       = query.value(8).toString();
-    return revision;
-}
-
-} // namespace
 
 DocumentHistoryReader::DocumentHistoryReader(QSqlDatabase&            database,
                                              DocumentSpaceRepository& spaces,
@@ -84,7 +58,7 @@ bool DocumentHistoryReader::listPageHistory(const QString&            pageId,
                                  "    ON s.id = r.space_revision_id AND s.is_deleted = 0"
                                  " WHERE r.page_id = ? AND r.is_deleted = 0"
                                  " ORDER BY r.number DESC")
-                      .arg(kPageRevisionColumns));
+                      .arg(DocumentRevisionRows::pageColumns()));
     query.addBindValue(pageId);
 
     if (!query.exec()) {
@@ -95,9 +69,16 @@ bool DocumentHistoryReader::listPageHistory(const QString&            pageId,
 
     while (query.next()) {
         PageHistoryEntry entry;
-        entry.revision     = pageRevisionFromRow(query);
-        entry.manualNumber = query.value(9).toInt();
-        entry.manualNote   = query.value(10).toString();
+        entry.revision     = DocumentRevisionRows::pageFrom(query);
+        // **A manual revision of 0 is a manual revision** (§6). Left absent
+        // only when the join found none at all, which is what a Collection
+        // page has; the plain int this used to be could not tell the two
+        // apart, so Rev 0 of a manual read as "not in a manual".
+        if (!query.value(DocumentRevisionRows::kAfterPageColumns).isNull()) {
+            entry.manualNumber =
+                query.value(DocumentRevisionRows::kAfterPageColumns).toInt();
+        }
+        entry.manualNote = query.value(DocumentRevisionRows::kAfterPageColumns + 1).toString();
         entries->append(entry);
     }
     return true;
@@ -116,7 +97,7 @@ bool DocumentHistoryReader::findPageRevision(const QString&                     
     query.prepare(QStringLiteral("SELECT %1, p.space_id FROM document_page_revision r"
                                  "  JOIN document_page p ON p.id = r.page_id"
                                  " WHERE r.id = ? AND r.is_deleted = 0")
-                      .arg(kPageRevisionColumns));
+                      .arg(DocumentRevisionRows::pageColumns()));
     query.addBindValue(revisionId);
 
     if (!query.exec()) {
@@ -128,8 +109,9 @@ bool DocumentHistoryReader::findPageRevision(const QString&                     
         return true;
     }
 
-    const DocumentPageRevision found   = pageRevisionFromRow(query);
-    const QString              spaceId = query.value(9).toString();
+    const DocumentPageRevision found   = DocumentRevisionRows::pageFrom(query);
+    const QString              spaceId =
+        query.value(DocumentRevisionRows::kAfterPageColumns).toString();
 
     bool visible = false;
     if (!spaceIsVisible(spaceId, &visible)) {
@@ -182,10 +164,10 @@ bool DocumentHistoryReader::listSpaceRevisions(const QString&                 sp
     }
 
     QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "SELECT id, space_id, number, note, created_at, created_by"
-        " FROM document_space_revision WHERE space_id = ? AND is_deleted = 0"
-        " ORDER BY number DESC"));
+    query.prepare(QStringLiteral("SELECT %1 FROM document_space_revision"
+                                 " WHERE space_id = ? AND is_deleted = 0"
+                                 " ORDER BY number DESC")
+                      .arg(DocumentRevisionRows::spaceColumns()));
     query.addBindValue(spaceId);
 
     if (!query.exec()) {
@@ -195,14 +177,7 @@ bool DocumentHistoryReader::listSpaceRevisions(const QString&                 sp
     }
 
     while (query.next()) {
-        DocumentSpaceRevision revision;
-        revision.id             = query.value(0).toString();
-        revision.spaceId        = query.value(1).toString();
-        revision.number         = query.value(2).toInt();
-        revision.note           = query.value(3).toString();
-        revision.publishedAtUtc = DocumentSql::fromUtcText(query.value(4).toString());
-        revision.createdBy      = query.value(5).toString();
-        revisions->append(revision);
+        revisions->append(DocumentRevisionRows::spaceFrom(query));
     }
     return true;
 }
@@ -242,6 +217,14 @@ bool DocumentHistoryReader::listRevisionPages(const QString&        spaceRevisio
     query.prepare(QStringLiteral(
         "SELECT r.id, r.page_id, r.title, r.number, p.is_deleted,"
         "  (SELECT MAX(number) FROM document_page_revision"
+        "    WHERE page_id = r.page_id AND is_deleted = 0),"
+        // **Its earliest revision, not the number 1.** Which revision first
+        // carried a page is what "new" means, and since Rev 0
+        // (document-control-register-spec.md §6) the first one is numbered 0
+        // in every document created from that step on — so a test for 1 read
+        // every first issue as a change to something that was never there,
+        // and the second issue as new.
+        "  (SELECT MIN(number) FROM document_page_revision"
         "    WHERE page_id = r.page_id AND is_deleted = 0)"
         " FROM document_page_revision r"
         "  JOIN document_page p ON p.id = r.page_id"
@@ -264,10 +247,11 @@ bool DocumentHistoryReader::listRevisionPages(const QString&        spaceRevisio
         const int  number      = query.value(3).toInt();
         const bool pageIsGone  = query.value(4).toInt() != 0;
         const int  highest     = query.value(5).toInt();
+        const int  earliest    = query.value(6).toInt();
 
         if (pageIsGone && number == highest) {
             page.kind = RevisionPage::Kind::Withdrawn;
-        } else if (number == 1) {
+        } else if (number == earliest) {
             page.kind = RevisionPage::Kind::New;
         } else {
             page.kind = RevisionPage::Kind::Changed;

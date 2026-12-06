@@ -18,6 +18,16 @@ struct Vessel {
     QString portOfRegistry;
     QString flagState;
 
+    // The ship's type, from the core VESSEL_TYPE list
+    // (document-control-register-spec.md §4). Empty = not set yet, which is
+    // every vessel until the developer fills it in; such a vessel matches
+    // only "All vessels" and "named vessels" when a document says which
+    // ships it applies to (§5).
+    //
+    // An id rather than a name, because the office may rename "Gas carrier
+    // (LPG/LNG)" to fix its spelling and every vessel must follow.
+    QString vesselTypeId;
+
     // Where this vessel's own documents are kept on this machine, chosen by
     // whoever runs the installation; empty means "not configured yet", which
     // refuses an attachment rather than falling back anywhere

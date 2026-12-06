@@ -12,6 +12,7 @@ class QLabel;
 class QPushButton;
 class QSpinBox;
 class VesselRepository;
+class VesselTypeSettings;
 
 // The Settings screen (settings-app-setting-spec §6).
 //
@@ -76,6 +77,10 @@ private:
     // Its own widget for the same reason, and because nothing about a backup
     // belongs to the Save button either (database-backup-spec §3).
     DatabaseBackupSettings*   m_databaseBackup    = nullptr;
+
+    // document-control-register-spec.md §4. Edits itself as they are made,
+    // like the two above, so the Save button has nothing to do with it.
+    VesselTypeSettings*       m_vesselTypes       = nullptr;
 
 
     QString m_settingId;

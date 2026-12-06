@@ -81,6 +81,7 @@ DocumentFileView::DocumentFileView(QWidget* parent)
 }
 
 void DocumentFileView::showFor(const DocumentSpace& document, const DocumentFileState& state,
+                               const QString& revisionLine,
                                const QStringList& trail, bool editable)
 {
     m_breadcrumb->setText(trail.join(QStringLiteral(" › ")));
@@ -98,12 +99,10 @@ void DocumentFileView::showFor(const DocumentSpace& document, const DocumentFile
         m_note->clear();
         m_pending->clear();
     } else {
-        m_revision->setText(state.current.has_value()
-                                ? tr("Rev %1 · %2")
-                                      .arg(*state.current->publishedAs)
-                                      .arg(state.current->uploadedAt.toLocalTime().toString(
-                                          QStringLiteral("dd MMM yyyy")))
-                                : tr("Not published"));
+        // §3.2's line, composed by DocumentRevisionLines — the same one the
+        // page header and the overview show. Empty means the document has
+        // published nothing, even though a file has been uploaded.
+        m_revision->setText(revisionLine.isEmpty() ? tr("Not published") : revisionLine);
 
         // Name, size and the office's label, on one line, because that is
         // how a drawing register reads: "GA-1042.pdf · 2.4 MB · Rev 3 —

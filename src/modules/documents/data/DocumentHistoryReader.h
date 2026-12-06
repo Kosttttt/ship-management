@@ -33,9 +33,15 @@ public:
     struct PageHistoryEntry {
         DocumentPageRevision revision;
 
-        // The manual's number for this revision, in a Manual space; 0 in a
-        // Collection space, where a page's own count is all there is.
-        int manualNumber = 0;
+        // The manual's number for this revision, in a Manual space, and
+        // **absent** in a Collection space, where a page's own count is all
+        // there is.
+        //
+        // An optional rather than a 0 meaning "none", since
+        // document-control-register-spec.md §6 made 0 a real revision number:
+        // the sentinel left the first revision of every document created from
+        // that step on looking like a page that is not in a manual at all.
+        std::optional<int> manualNumber;
 
         // The manual revision's note, in a Manual space.
         //

@@ -6,7 +6,9 @@
 #include "modules/documents/ui/DocumentKindIcons.h"
 #include "modules/documents/ui/DocumentTreeRow.h"
 
+#include <QApplication>
 #include <QFont>
+#include <QPalette>
 #include <QTreeWidget>
 
 #include <optional>
@@ -145,14 +147,19 @@ void DocumentLibraryTreeBuilder::addDocuments(
         // once here for three readers: the icon's tooltip, the middle
         // column's contents list, and anything else that wants to say
         // "Rev 4" without asking again.
-        int revision = 0;
+        // Absent when there is no revision at all. **Not 0**: Rev 0 is the
+        // first revision of every document created from
+        // document-control-register-spec.md §6 on, so a document at Rev 0 and
+        // a document that has published nothing are two different things and
+        // cannot share a number.
+        std::optional<int>                   revision;
         std::optional<DocumentSpaceRevision> latest;
         if (!m_revisions.latestSpaceRevision(document.id, &latest)) {
             m_errorString = m_revisions.errorString();
         } else if (latest.has_value()) {
             revision = latest->number;
+            documentRevisions->insert(document.id, *revision);
         }
-        documentRevisions->insert(document.id, revision);
 
         // documents-discoverability-spec.md §4: an icon and a tooltip
         // instead of the `[M]` `[C]` `[F]` prefixes, which were read before
@@ -164,6 +171,18 @@ void DocumentLibraryTreeBuilder::addDocuments(
         QFont font = item->font(0);
         font.setBold(true);
         item->setFont(0, font);
+
+        // §3.5: "greyed in the tree with an 'Archived' mark". The mark is in
+        // words rather than only a colour, because a grey row on its own
+        // reads as "disabled" and says nothing about why.
+        if (document.isArchived()) {
+            item->setText(0, tr("%1  · Archived").arg(document.name));
+            item->setForeground(0, QApplication::palette().brush(QPalette::Disabled,
+                                                                 QPalette::WindowText));
+            font.setBold(false);
+            font.setItalic(true);
+            item->setFont(0, font);
+        }
 
         if (document.id == contents.currentDocumentId && document.hasPages()) {
             addPages(item, contents, pageTitles);

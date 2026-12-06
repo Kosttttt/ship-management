@@ -3,6 +3,7 @@
 #include "app/ImoNumberMessages.h"
 #include "core/ImoNumberValidator.h"
 
+#include <QComboBox>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -45,6 +46,16 @@ VesselEditForm::VesselEditForm(QWidget* parent)
     m_portOfRegistryEdit = new QLineEdit(this);
     m_flagStateEdit      = new QLineEdit(this);
 
+    // document-control-register-spec.md §4: optional, which is why "Not
+    // entered" is the first choice and not a prompt to pick something. A
+    // vessel whose type nobody has filled in is a real state, and §5 is
+    // careful about what it means — such a vessel matches a document issued
+    // to the whole fleet and one issued to it by name, and no document issued
+    // "to every chemical tanker".
+    m_vesselTypeCombo = new QComboBox(this);
+    m_vesselTypeCombo->setObjectName(QStringLiteral("vesselTypeCombo"));
+    rebuildTypeChoices(QString());
+
     auto* form = new QFormLayout;
     form->addRow(tr("Vessel &name:"), m_nameEdit);
     form->addRow(tr("&IMO number:"), m_imoEdit);
@@ -53,6 +64,7 @@ VesselEditForm::VesselEditForm(QWidget* parent)
     form->addRow(tr("&Gross tonnage:"), m_grossTonnageSpin);
     form->addRow(tr("&Port of registry:"), m_portOfRegistryEdit);
     form->addRow(tr("&Flag state:"), m_flagStateEdit);
+    form->addRow(tr("Vessel &type:"), m_vesselTypeCombo);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -93,6 +105,7 @@ void VesselEditForm::setVessel(const Vessel& vessel)
     m_grossTonnageSpin->setValue(vessel.grossTonnage);
     m_portOfRegistryEdit->setText(vessel.portOfRegistry);
     m_flagStateEdit->setText(vessel.flagState);
+    rebuildTypeChoices(vessel.vesselTypeId);
 
     updateImoFeedback();
     announceValidity();
@@ -108,6 +121,7 @@ Vessel VesselEditForm::vessel() const
     vessel.grossTonnage   = m_grossTonnageSpin->value();
     vessel.portOfRegistry = m_portOfRegistryEdit->text().trimmed();
     vessel.flagState      = m_flagStateEdit->text().trimmed();
+    vessel.vesselTypeId   = m_vesselTypeCombo->currentData().toString();
     return vessel;
 }
 
@@ -122,4 +136,31 @@ bool VesselEditForm::isValid() const
 void VesselEditForm::setFocusOnFirstField()
 {
     m_nameEdit->setFocus();
+}
+
+void VesselEditForm::setVesselTypes(const QList<LookupItem>& types)
+{
+    m_types = types;
+
+    // Whatever is chosen right now, which is the stored type after
+    // setVessel() and the user's own half-finished choice if they got there
+    // first.
+    rebuildTypeChoices(m_vesselTypeCombo->currentData().toString());
+}
+
+void VesselEditForm::rebuildTypeChoices(const QString& selectedId)
+{
+    m_vesselTypeCombo->clear();
+    m_vesselTypeCombo->addItem(tr("Not entered"), QString());
+    for (const LookupItem& type : m_types) {
+        m_vesselTypeCombo->addItem(type.name, type.id);
+    }
+
+    // A type that has since been retired is still this vessel's type, so it
+    // is added back on its own rather than dropped — the same courtesy the
+    // document properties dialog pays a retired department (§4).
+    if (!selectedId.isEmpty() && m_vesselTypeCombo->findData(selectedId) < 0) {
+        m_vesselTypeCombo->addItem(tr("(retired)"), selectedId);
+    }
+    m_vesselTypeCombo->setCurrentIndex(qMax(0, m_vesselTypeCombo->findData(selectedId)));
 }
