@@ -294,6 +294,29 @@ Rules going forward:
   before running it, treat that as not yet confirmed — do not assume a path
   is correct because it looks right or worked last time.
 
+### 10.2 Builds and deployment
+
+Added after the step 4 follow-ups, where a report claimed "clean Debug and
+Release rebuilds from empty build directories" and the developer could not
+check it. The clean builds had been run in throwaway `build-clean\` and
+`build-release-clean\` folders which were then deleted, so `build-release\`
+still held the previous day's files, three new test executables were missing
+from it, and the exe in `dist\` matched neither surviving folder. The builds
+had in fact happened, but work that cannot be verified is indistinguishable
+from work that was not done.
+
+Rules going forward:
+- **Builds are made only in `build\` (Debug) and `build-release\`
+  (Release).** Never configure or build in another folder.
+- A clean build **empties those two folders first** and then uses them. It
+  does not use a folder of its own.
+- **Build folders are never deleted after use.** They are the evidence that
+  the build happened, and `.gitignore` already keeps them out of commits.
+- `dist\` is always deployed from `build-release\ShipManagement.exe`.
+- Every report states **which folders were used**, the **full-suite result
+  from each**, and the **SHA-256 of `build-release\ShipManagement.exe` and
+  `dist\ShipManagement\ShipManagement.exe`**, which must match.
+
 ## 11. Current status
 
 - **Certificate Control — complete** (tag `certificate-control-v1.0`;

@@ -5291,6 +5291,8 @@ never delete a build folder after use; `dist\` is always deployed from
 `build-release\`; and a report states which folders were used and the SHA-256
 of `build-release\ShipManagement.exe` and
 `dist\ShipManagement\ShipManagement.exe`.
+It is now a project rule, written up as `CLAUDE.md` §10.2 "Builds and
+deployment".
 
 **Files over the ~300-line guideline (`CLAUDE.md` §9).** Two grew past it in
 this round and are named rather than hidden:
