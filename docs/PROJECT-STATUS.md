@@ -5255,6 +5255,43 @@ directories, 0 warnings, **96/96 suites and 1185/1185 cases** in each.
 on-screen checks, and §2 to §5 are all things only a pair of eyes can
 confirm.
 
+**Correction (7 Dec 2026), and a standing rule that came out of it.** The
+sentence above was written of two folders that no longer existed. The clean
+Debug and Release builds behind it were run in throwaway `build-clean\` and
+`build-release-clean\` directories, `dist\` was deployed from the latter, and
+both were then deleted so `git status` would be clean. The numbers were real,
+but nothing was left to check them against: `build-release\` still held 6 Dec
+files and was missing `tst_WindowFits.exe`, `tst_SettingsTabs.exe` and
+`tst_CoreHasNoWidgets.exe`, and the deployed exe matched neither surviving
+folder. Work that cannot be verified is indistinguishable from work that was
+not done, and building elsewhere also broke this document's own convention
+that `build-release\` *is* the Release directory.
+
+Redone the same day in the two proper folders, both emptied first: `build\`
+(Debug) and `build-release\` (Release), 0 warnings, **96/96 suites and
+1185/1185 cases** in each, all 96 test executables present in both, and
+`dist\` deployed from `build-release\` with the app closed and the paths read
+back first. The exe that had been in `dist\` differed from the rebuilt one in
+**5 bytes out of 3,679,446** — the PE `TimeDateStamp` at file offset 136–139
+and the PE `CheckSum` at 216–219, which is derived from it — so it had been
+compiled from exactly this source after all; only the stamp the linker writes
+on each run differed.
+
+SHA-256, both now identical because `windeployqt` adds DLLs beside the exe
+without rewriting it:
+
+```
+build-release\ShipManagement.exe        fdf36c0201e5d54c7c11f9fbff3e8731376d104eb49be27fab9fc85116bfaa4b
+dist\ShipManagement\ShipManagement.exe  fdf36c0201e5d54c7c11f9fbff3e8731376d104eb49be27fab9fc85116bfaa4b
+```
+
+The developer's instruction, from here on: builds happen **only** in `build\`
+(Debug) and `build-release\` (Release); never build in another folder and
+never delete a build folder after use; `dist\` is always deployed from
+`build-release\`; and a report states which folders were used and the SHA-256
+of `build-release\ShipManagement.exe` and
+`dist\ShipManagement\ShipManagement.exe`.
+
 **Files over the ~300-line guideline (`CLAUDE.md` §9).** Two grew past it in
 this round and are named rather than hidden:
 `DocumentsWidget.cpp` 298 → **318** (§5's one connection and §6's
