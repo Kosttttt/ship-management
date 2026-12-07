@@ -10,6 +10,7 @@
 class DocumentFolderMoves;
 class DocumentFolderRemovals;
 class DocumentFolderRepository;
+class DocumentCreation;
 class DocumentPageRemovals;
 class DocumentPageRepository;
 class DocumentSpaceRepository;
@@ -40,14 +41,21 @@ public:
                            DocumentPageRepository&        pages,
                            DocumentPageRemovals&          pageRemovals,
                            DocumentStandardFolderApplier& standardFolders,
-                           DocumentStandardFolders& standardStructure, QWidget* parent);
+                           DocumentStandardFolders& standardStructure,
+                           DocumentCreation& creation, QWidget* parent);
 
     // New folder… inside the selected folder, or at the top level of the
     // library when nothing is selected.
     bool createFolder(const QString& vesselId, const QString& parentFolderId);
 
     // New document… of one of the three kinds (§2), in the same place.
-    bool createDocument(const QString& vesselId, const QString& folderId, SpaceKind kind);
+    //
+    // step4-followups-spec.md §5: a Manual arrives with its first section and
+    // a Collection with its first page, so the two ids come back — the
+    // caller selects that section and opens it for editing. `newPageId` is
+    // empty for a File document, which has no children.
+    bool createDocument(const QString& vesselId, const QString& folderId, SpaceKind kind,
+                        QString* newDocumentId = nullptr, QString* newPageId = nullptr);
 
     // Rename…, on whichever of the two the node is.
     bool rename(const DocumentLibraryNode& node, const QString& currentName);
@@ -83,5 +91,9 @@ private:
     DocumentPageRemovals&          m_pageRemovals;
     DocumentStandardFolderApplier& m_standardFolders;
     DocumentStandardFolders&       m_standardStructure;
+
+    // §5: creating a document and its first section in one transaction. The
+    // rule lives in the service layer; this asks it.
+    DocumentCreation&              m_creation;
     QWidget*                       m_parent = nullptr;
 };

@@ -10,19 +10,20 @@
 class DocumentDraftBar;
 class DocumentImageStore;
 class DocumentPageEditor;
+class DocumentPageToolbar;
 class DocumentRichEdit;
 class QLabel;
-class QLineEdit;
-class QPushButton;
 class QStackedWidget;
 
-// The right-hand side of the Documents screen (document-management-spec.md
-// §5): a breadcrumb, the page's revision line, and then the page — read, or
-// being edited.
+// The middle column of the Documents screen (document-management-spec.md
+// §5): a breadcrumb, the row of actions above the page, and then the page —
+// read, or being edited.
 //
 // It decides nothing about what may be edited or what publishing means. It
 // shows a page, reports that Save was pressed, and leaves the rest to the
-// screen that owns it.
+// screen that owns it. The row of buttons is DocumentPageToolbar's and the
+// editor is DocumentPageEditor's, both beside this class rather than in it
+// (CLAUDE.md §9).
 class DocumentPageView : public QWidget
 {
     Q_OBJECT
@@ -34,15 +35,20 @@ public:
     explicit DocumentPageView(DocumentImageStore& images, QWidget* parent = nullptr);
 
     // Shows one page. `trail` is the breadcrumb, ancestors first, ending with
-    // this page's own title. `editable` greys Edit for a space this
+    // this page's own title. `editable` greys Edit for a library this
     // installation may only read (§4.3).
     void showPage(const DocumentPageState& state, const DocumentSpace& space,
                   const QString& revisionLine, const QStringList& trail, bool editable);
 
-    // Back to nothing — no space or page selected.
+    // Back to nothing — no document or page selected.
     void showNothing(const QString& message);
 
     bool isEditing() const;
+
+    // step4-followups-spec.md §5: open straight into edit mode with the
+    // title selected, so a brand-new section can be typed over at once
+    // instead of being read, then edited, then renamed.
+    void startEditingWithTitleSelected();
 
     // §6: what the Attachments toggle should read and show — the column's own
     // answer, pushed in rather than guessed here.
@@ -59,8 +65,8 @@ signals:
     // The unpublished-changes bar's Discard draft (§5).
     void draftDiscardRequested();
 
-    // Publish… on a Collection page. A Manual space's pages have no Publish
-    // of their own (§6.2), so this is only ever emitted for a Collection.
+    // Publish… on a Collection page. A Manual's pages have no Publish of
+    // their own (§6.2), so this is only ever emitted for a Collection.
     void publishRequested();
 
     // History… — every published revision of this page
@@ -71,9 +77,9 @@ signals:
     // (document-history-spec.md §4.1).
     void compareWithPublishedRequested();
 
-    // Publish revision… and Revisions… for a Manual space, which
+    // Publish revision… and Revisions… for a Manual, which
     // documents-layout-spec.md §2.3 moves into this toolbar. The screen
-    // routes them: publishing a manual covers every page of the space, so
+    // routes them: publishing a manual covers every page of the document, so
     // it stays the tree's to carry out.
     void publishRevisionRequested();
     void revisionsRequested();
@@ -89,23 +95,18 @@ private:
 
     DocumentImageStore& m_images;
 
-    QLabel*         m_breadcrumb  = nullptr;
-    QLabel*         m_revision    = nullptr;
-    QPushButton*    m_editButton  = nullptr;
-    QPushButton*    m_historyButton = nullptr;
-    QPushButton*    m_publishButton = nullptr;
-    QPushButton*    m_publishRevisionButton = nullptr;
-    QPushButton*    m_revisionsButton       = nullptr;
-    QPushButton*    m_attachmentsButton     = nullptr;
+    QLabel* m_breadcrumb = nullptr;
+
+    // §2.3's row of actions, and §4's Save / Cancel in Edit's place.
+    DocumentPageToolbar* m_toolbar = nullptr;
 
     // The "This section has unpublished changes" strip, with Compare,
-    // Continue editing and Discard draft (§5) — its own widget since §6 made
-    // this toolbar busier (CLAUDE.md §9).
+    // Continue editing and Discard draft (§5).
     DocumentDraftBar* m_draftBar = nullptr;
 
     // Page 0 reads, page 1 edits. A stack rather than hiding widgets, so
     // there is never a moment when both are visible.
-    QStackedWidget*        m_stack   = nullptr;
+    QStackedWidget*     m_stack      = nullptr;
     DocumentRichEdit*   m_reader     = nullptr;
     DocumentPageEditor* m_editorPage = nullptr;
 

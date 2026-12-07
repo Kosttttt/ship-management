@@ -42,6 +42,12 @@ public:
     // Fills the table and the filter choices.
     void refresh(const QString& libraryName);
 
+    // **Opened already narrowed to what is due**
+    // (step4-followups-spec.md §6): the attention line's View button on a
+    // document row opens the register showing only the reviews that are due
+    // or overdue, which is the list the reader pressed View to see.
+    void showReviewsDue();
+
 signals:
     // Double-click opens the document (§3.7).
     void documentChosen(const QString& documentId);

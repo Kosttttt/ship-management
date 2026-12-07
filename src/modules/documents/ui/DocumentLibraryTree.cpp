@@ -21,7 +21,7 @@ DocumentLibraryTree::DocumentLibraryTree(
     DocumentPageMoves& pageMoves, DocumentPageRemovals& pageRemovals,
     DocumentRevisionStore& revisions, DocumentPublisher& publisher,
     DocumentPageStatus& status, DocumentFilePublisher& filePublisher,
-    LookupItemRepository& lookups, QWidget* parent)
+    LookupItemRepository& lookups, DocumentCreation& creation, QWidget* parent)
     : QWidget(parent)
     , m_folders(folders)
     , m_documents(documents)
@@ -30,7 +30,7 @@ DocumentLibraryTree::DocumentLibraryTree(
     , m_menus(std::make_unique<DocumentLibraryTreeMenus>(
           folders, folderMoves, folderRemovals, documents, documentWrites, standardFolders,
           standardStructure, pages, pageMoves, pageRemovals, revisions, publisher, lookups,
-          this))
+          creation, this))
 {
     m_tree = new QTreeWidget(this);
     m_tree->setObjectName(QStringLiteral("documentLibraryTree"));
@@ -64,6 +64,14 @@ DocumentLibraryTree::DocumentLibraryTree(
             &DocumentLibraryTree::compareWithPublishedRequested);
     connect(m_menus.get(), &DocumentLibraryTreeMenus::libraryChanged, this,
             &DocumentLibraryTree::libraryChanged);
+
+    // §5: only remembered here. The menus report the new section's id before
+    // anything has reloaded, so the row is not on screen yet.
+    connect(m_menus.get(), &DocumentLibraryTreeMenus::openForEditingRequested, this,
+            [this](const QString& documentId, const QString& pageId) {
+                m_pendingOpenDocumentId = documentId;
+                m_pendingOpenPageId     = pageId;
+            });
 
     // §3's buttons and the middle column connect to this directly; its two
     // signals are passed on as the tree's own, so nothing outside has to know
@@ -178,6 +186,36 @@ void DocumentLibraryTree::reload()
     }
 
     emit nodeSelected(now);
+
+    // §5, last of all: the tree is drawn and the selection settled, so a
+    // section created a moment ago can now be selected and opened.
+    flushPendingOpen();
+}
+
+// §5: "after creating, the tree selects that section/page and it opens in
+// edit mode with the title selected."
+//
+// Cleared **before** selecting: selectPage() reloads when the document being
+// opened is not the one already loaded, and a request still sitting here
+// would be flushed again by that reload, once per recursion, for ever.
+void DocumentLibraryTree::flushPendingOpen()
+{
+    if (m_pendingOpenPageId.isEmpty()) {
+        return;
+    }
+
+    const QString documentId = m_pendingOpenDocumentId;
+    const QString pageId     = m_pendingOpenPageId;
+    m_pendingOpenDocumentId.clear();
+    m_pendingOpenPageId.clear();
+
+    selectPage(documentId, pageId);
+
+    // Only when the row really is there: a section deleted between the
+    // create and the reload would otherwise open an editor on nothing.
+    if (selectedNode().id == pageId) {
+        emit openForEditing(pageId);
+    }
 }
 
 DocumentLibraryTreeMenus* DocumentLibraryTree::menus() const

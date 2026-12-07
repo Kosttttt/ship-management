@@ -291,7 +291,7 @@ void TestDocumentArchive::theTreeHidesAnArchivedDocument()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, s.status,
-                             s.filePublisher, s.lookups);
+                             s.filePublisher, s.lookups, s.creation);
     tree.setLibrary(QString());
 
     // §3.5: hidden unless "Show archived" is ticked. The document in use is
@@ -311,7 +311,7 @@ void TestDocumentArchive::theTreeShowsItWhenShowArchivedIsTicked()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, s.status,
-                             s.filePublisher, s.lookups);
+                             s.filePublisher, s.lookups, s.creation);
     tree.setShowArchived(true);
     tree.setLibrary(QString());
 
@@ -330,7 +330,7 @@ void TestDocumentArchive::theTreeMarksItArchivedAndGreysIt()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, s.status,
-                             s.filePublisher, s.lookups);
+                             s.filePublisher, s.lookups, s.creation);
     tree.setShowArchived(true);
     tree.setLibrary(QString());
 

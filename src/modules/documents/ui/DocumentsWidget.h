@@ -18,6 +18,7 @@ class DocumentAttachmentSets;
 class DocumentAttachmentVersions;
 class DocumentAppliesTo;
 class DocumentColumnLayout;
+class DocumentCreation;
 class DocumentControlWiring;
 class DocumentControlWrites;
 class DocumentDetailPresenter;
@@ -88,7 +89,8 @@ public:
                     DocumentSearchQuery& search, DocumentPageStatus& status,
                     LookupItemRepository& lookups, DocumentControlWrites& controlWrites,
                     DocumentAppliesTo& appliesTo, DocumentRegisterReader& registerReader,
-                    VesselRepository& vessels, QWidget* parent = nullptr);
+                    VesselRepository& vessels, DocumentCreation& creation,
+                    QWidget* parent = nullptr);
 
     // Out of line because the action objects hold types this header only
     // names.
@@ -98,6 +100,12 @@ public:
     // (documents-layout-spec.md §2.2). Given rather than owned, because the
     // box is not on this screen any more — but what a result means still is.
     void useSearchPanel(DocumentSearchPanel* panel);
+
+    // **What the attention line's View button asks for**
+    // (step4-followups-spec.md §6): the given library, with the register
+    // open and narrowed to the reviews that are due or overdue. An empty
+    // vessel id is the Company library, as everywhere else in this module.
+    void showReviewsDue(const QString& vesselId);
 
 private:
     void saveDraft();

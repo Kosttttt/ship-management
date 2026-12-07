@@ -109,6 +109,25 @@ target_include_directories(ShipCore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(ShipCore PUBLIC Qt6::Core Qt6::Sql)
 
 # ---------------------------------------------------------------------------
+# ShipWidgets — shared UI-layer pieces (step4-followups-spec.md §1).
+#
+# Widgets that both the shell and a module need. It links ShipCore and
+# Qt6::Widgets and nothing else: no business rules and no SQL live here
+# (CLAUDE.md §4), only screens.
+#
+# It exists because step 4 needed one — LookupListEditor is used by Settings
+# and by Documents, and the only library both linked was ShipCore, which must
+# stay usable without a window. A header-only widget in core/ was the
+# stop-gap; this is the answer. A module linking this is not reaching into
+# another module: src/widgets/ is shared ground, like core/.
+# ---------------------------------------------------------------------------
+qt_add_library(ShipWidgets STATIC
+    src/widgets/LookupListEditor.h  src/widgets/LookupListEditor.cpp
+)
+
+target_link_libraries(ShipWidgets PUBLIC ShipCore Qt6::Widgets)
+
+# ---------------------------------------------------------------------------
 # ShipCertificates — the Certificate Control module.
 #
 # Its own library, mirroring the folder split in CLAUDE.md §8. It depends on
@@ -302,6 +321,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentControlWrites.cpp
     src/modules/documents/data/DocumentRegisterReader.h
     src/modules/documents/data/DocumentRegisterReader.cpp
+    src/modules/documents/service/DocumentCreation.h
+    src/modules/documents/service/DocumentCreation.cpp
     src/modules/documents/service/DocumentFilePublisher.h
     src/modules/documents/service/DocumentFilePublisher.cpp
     src/modules/documents/service/DocumentPublisher.h
@@ -350,10 +371,6 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentRevisionLines.cpp
     src/modules/documents/ui/DocumentHistoryComparisons.h
     src/modules/documents/ui/DocumentHistoryComparisons.cpp
-    # Core owns the editable lists, but ShipCore links Qt6::Core and Qt6::Sql
-    # rather than Qt6::Widgets, so this header-only widget is compiled by the
-    # UI layers that include it — here and in ShipApp (see the header).
-    src/core/LookupListEditor.h
     src/modules/documents/ui/DocumentDiffMarks.h
     src/modules/documents/ui/DocumentDiffMarks.cpp
     src/modules/documents/ui/DocumentDiffRenderer.h
@@ -382,6 +399,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentSearchNavigation.cpp
     src/modules/documents/ui/DocumentPageEditor.h
     src/modules/documents/ui/DocumentPageEditor.cpp
+    src/modules/documents/ui/DocumentPageToolbar.h
+    src/modules/documents/ui/DocumentPageToolbar.cpp
     src/modules/documents/ui/DocumentPageView.h
     src/modules/documents/ui/DocumentPageView.cpp
     src/modules/documents/ui/DocumentTreeActions.h
@@ -441,7 +460,7 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentsWidget.cpp
 )
 
-target_link_libraries(ShipDocuments PUBLIC ShipCore Qt6::Widgets)
+target_link_libraries(ShipDocuments PUBLIC ShipCore ShipWidgets Qt6::Widgets)
 
 # ---------------------------------------------------------------------------
 # ShipApp — the shell: MainWindow, the module registry, the wizard, vessels.
@@ -455,6 +474,7 @@ qt_add_library(ShipApp STATIC
     src/app/AlertProvider.h
     src/app/AlertBanner.h            src/app/AlertBanner.cpp
     src/app/AttentionCounts.h        src/app/AttentionCounts.cpp
+    src/app/AttentionNavigation.h    src/app/AttentionNavigation.cpp
     src/app/AttentionLine.h          src/app/AttentionLine.cpp
     src/app/VesselSelectorBar.h      src/app/VesselSelectorBar.cpp
     src/app/ModuleRegistry.h        src/app/ModuleRegistry.cpp
@@ -472,13 +492,13 @@ qt_add_library(ShipApp STATIC
     src/app/RestoreFromBackup.h src/app/RestoreFromBackup.cpp
     src/app/VesselDetailPage.h     src/app/VesselDetailPage.cpp
     src/app/SettingsPage.h         src/app/SettingsPage.cpp
+    src/app/AlertThresholdSettings.h src/app/AlertThresholdSettings.cpp
     src/app/VesselTypeSettings.h   src/app/VesselTypeSettings.cpp
-    src/core/LookupListEditor.h
     src/app/StartupNoticeBar.h     src/app/StartupNoticeBar.cpp
     src/app/AttachmentFolderSettings.h src/app/AttachmentFolderSettings.cpp
 )
 
-target_link_libraries(ShipApp PUBLIC ShipCore ShipCertificates ShipDocuments Qt6::Widgets)
+target_link_libraries(ShipApp PUBLIC ShipCore ShipWidgets ShipCertificates ShipDocuments Qt6::Widgets)
 
 # ---------------------------------------------------------------------------
 # The application.

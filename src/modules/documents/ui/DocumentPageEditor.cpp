@@ -3,9 +3,8 @@
 #include "modules/documents/ui/DocumentEditorToolbar.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 
-#include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLineEdit>
-#include <QPushButton>
 #include <QToolBar>
 #include <QVBoxLayout>
 
@@ -19,33 +18,34 @@ DocumentPageEditor::DocumentPageEditor(DocumentImageStore& images, QWidget* pare
     m_editor->setObjectName(QStringLiteral("documentEditor"));
     m_toolbar = new DocumentEditorToolbar(m_editor, this);
 
-    auto* saveButton = new QPushButton(tr("&Save"), this);
-    saveButton->setObjectName(QStringLiteral("savePageButton"));
-    auto* cancelButton = new QPushButton(tr("Cancel"), this);
-    cancelButton->setObjectName(QStringLiteral("cancelEditButton"));
-
-    auto* buttons = new QHBoxLayout;
-    buttons->setContentsMargins(0, 0, 0, 0);
-    buttons->addStretch();
-    buttons->addWidget(saveButton);
-    buttons->addWidget(cancelButton);
-
+    // §4: no Save / Cancel row at the bottom. The editor gets that space, and
+    // the two buttons live in the header row above the page.
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_titleEdit);
     layout->addWidget(m_toolbar->bar());
     layout->addWidget(m_editor, 1);
-    layout->addLayout(buttons);
-
-    connect(saveButton, &QPushButton::clicked, this, &DocumentPageEditor::saveRequested);
-    connect(cancelButton, &QPushButton::clicked, this, &DocumentPageEditor::cancelled);
 }
 
 void DocumentPageEditor::startFrom(const QString& title, const QString& content)
 {
     m_titleEdit->setText(title);
     m_editor->setHtml(content);
+
+    // Read back rather than kept from the arguments: the rich-text editor
+    // rewrites the HTML it is given, so comparing the caller's string against
+    // what the editor holds would report a change on every page that was
+    // merely opened.
+    m_openedTitle   = m_titleEdit->text();
+    m_openedContent = m_editor->toHtml();
+
     m_editor->setFocus();
+}
+
+void DocumentPageEditor::selectTitle()
+{
+    m_titleEdit->setFocus();
+    m_titleEdit->selectAll();
 }
 
 QString DocumentPageEditor::title() const
@@ -56,4 +56,26 @@ QString DocumentPageEditor::title() const
 QString DocumentPageEditor::content() const
 {
     return m_editor->toHtml();
+}
+
+bool DocumentPageEditor::hasUnsavedEdits() const
+{
+    return m_titleEdit->text() != m_openedTitle || m_editor->toHtml() != m_openedContent;
+}
+
+void DocumentPageEditor::keyPressEvent(QKeyEvent* event)
+{
+    if (event->matches(QKeySequence::Save)) {
+        emit saveRequested();
+        event->accept();
+        return;
+    }
+    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+        // Only reported. Whether anything is thrown away is the view's
+        // question to ask (§4).
+        emit cancelled();
+        event->accept();
+        return;
+    }
+    QWidget::keyPressEvent(event);
 }

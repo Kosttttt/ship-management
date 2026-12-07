@@ -184,3 +184,15 @@ void DocumentRegisterView::applyFilters()
     m_filter->setReview(static_cast<DocumentRegisterFilter::ReviewFilter>(
         m_review->currentData().toInt()));
 }
+
+// step4-followups-spec.md §6. The drop-down is moved rather than the proxy
+// set behind its back, so the filter row shows what the table is showing —
+// and the reader can widen it again by changing the same box.
+void DocumentRegisterView::showReviewsDue()
+{
+    const int index = m_review->findData(
+        static_cast<int>(DocumentRegisterFilter::ReviewFilter::DueOrOverdue));
+    if (index >= 0) {
+        m_review->setCurrentIndex(index); // which applies the filters itself
+    }
+}

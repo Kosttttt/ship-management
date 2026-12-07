@@ -31,6 +31,7 @@
 #include "modules/documents/data/DocumentStandardFolders.h"
 #include "modules/documents/DocumentReviewAlertProvider.h"
 #include "modules/documents/service/DocumentAttachmentFiles.h"
+#include "modules/documents/service/DocumentCreation.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
@@ -125,6 +126,11 @@ private:
     DocumentPageRemovals    m_removals;
     DocumentRevisionStore   m_revisions;
     DocumentImageStore      m_images;
+
+    // step4-followups-spec.md §5: a new Manual or Collection arrives with
+    // its first section. After the documents and the pages, which it writes
+    // to in one transaction.
+    DocumentCreation        m_creation;
 
     // Step 3 (document-attachments-search-spec.md): the files on a page, and
     // search. In dependency order — the versions hold the bytes, the sets

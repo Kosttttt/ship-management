@@ -58,6 +58,12 @@ public:
     // §3.5: the remembered "Show archived", applied to the tree at startup.
     void applyRememberedShowArchived();
 
+    // **Opens the register, narrowed to the reviews that are due**
+    // (step4-followups-spec.md §6): what the attention line's View button
+    // asks for on a document row. The button on the toolbar is pressed in
+    // too, so the screen does not show the register with the button up.
+    void showReviewsDue();
+
     // Puts the Register button back up without asking the screen to redraw:
     // for the callers that are about to redraw anyway, which is every
     // selection in the tree.

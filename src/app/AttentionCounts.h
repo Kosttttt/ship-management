@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QList>
+#include <QStringList>
 
 class IModule;
 
@@ -23,6 +24,14 @@ struct Totals {
 
     // What each module's section says: "Certificates (90)".
     QHash<IModule*, int> perModule;
+
+    // **One phrase per provider that reported anything**, in its own words
+    // and in the order the modules were swept: "93 certificates",
+    // "2 document reviews" (step4-followups-spec.md §6).
+    //
+    // Built here rather than in the attention line, because this is where
+    // the providers are: the line is handed the words and joins them.
+    QStringList phrases;
 };
 
 // A module with no providers, or a null one, simply contributes nothing — a

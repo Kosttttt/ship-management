@@ -102,7 +102,9 @@ database.
   vessel record, which is core's; a module asks for its own list by key and
   so never reaches into another module's tables. `list_key` is free text on
   purpose, so a later module adds a list of its own by writing rows rather
-  than a migration.
+  than a migration. The **screen** for editing one of those lists is not
+  core's: `LookupListEditor` lives in `src/widgets/` (section 8), because
+  core has no screens.
 - **The certificates module owns:** `certificate`, `endorsement`,
   `certificate_extension`, `certificate_attachment` (named with the
   `certificate_` prefix, unlike `endorsement`, on purpose: this is one
@@ -210,7 +212,10 @@ src/
   main.cpp
   app/                    shell: MainWindow, ModuleRegistry, navigation, badges
   core/                   Database, MigrationRunner, Logger, AuditTrail,
-                          Config, InstallationContext, Vessel
+                          Config, InstallationContext, Vessel.
+                          No screens: core must be usable without a window
+  widgets/                shared UI pieces used by the shell and modules;
+                          no business rules, no SQL
   modules/
     certificates/
       domain/             entities + rules; no widgets, no SQL
@@ -338,6 +343,11 @@ Rules going forward:
      marks, archive, review dates and alerts, the register with filters and
      CSV, which vessels a document applies to, Rev 0, three editable lists
      (`docs/document-control-register-spec.md`) — **done**
+  4b. Follow-ups after the on-screen check — the shared `src/widgets/`
+     library, a window that fits the screen, Settings in tabs, Save and
+     Cancel in the header while editing, a new Manual that starts with a
+     section to write in, and an attention line that names each module's
+     count in its own words (`docs/step4-followups-spec.md`) — **done**
   5. People & sign-in + approval workflow — who you are, Under Review and
      Approved. Identity arrives here; roles and permissions still stay last.
   6. Printed output — PDF/`.odt`, change bars, Record of Revisions, List of

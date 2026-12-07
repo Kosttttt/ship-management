@@ -18,12 +18,12 @@ DocumentLibraryTreeMenus::DocumentLibraryTreeMenus(
     DocumentStandardFolders& standardStructure, DocumentPageRepository& pages,
     DocumentPageMoves& pageMoves, DocumentPageRemovals& pageRemovals,
     DocumentRevisionStore& revisions, DocumentPublisher& publisher,
-    LookupItemRepository& lookups, QWidget* parent)
+    LookupItemRepository& lookups, DocumentCreation& creation, QWidget* parent)
     : QObject(parent)
     , m_pageMoves(pageMoves)
     , m_libraryActions(std::make_unique<DocumentLibraryActions>(
           folders, folderMoves, folderRemovals, documents, documentWrites, pages, pageRemovals,
-          standardFolders, standardStructure, parent))
+          standardFolders, standardStructure, creation, parent))
     , m_pageActions(std::make_unique<DocumentTreeActions>(
           pages, pageMoves, pageRemovals, revisions, publisher, lookups, parent,
           // The Publish revision… dialog's per-page Compare. Passed straight
@@ -180,7 +180,16 @@ bool DocumentLibraryTreeMenus::createPage(const Context& context, bool asChild)
         }
     }
 
-    return m_pageActions->createPage(context.currentDocument, parentId);
+    // §5: "the same happens for New section / New page from the toolbar and
+    // the menu: the new item opens in edit mode with the title selected."
+    QString pageId;
+    if (!m_pageActions->createPage(context.currentDocument, parentId, &pageId)) {
+        return false;
+    }
+    if (!pageId.isEmpty()) {
+        emit openForEditingRequested(context.currentDocument.id, pageId);
+    }
+    return true;
 }
 
 bool DocumentLibraryTreeMenus::publishRevision(const DocumentSpace& document)
@@ -199,7 +208,21 @@ bool DocumentLibraryTreeMenus::createDocument(const Context& context, SpaceKind 
 {
     const DocumentLibraryTargets targets = DocumentLibraryTargets::forSelection(
         context.node, context.contents, context.pageTitles);
-    return m_libraryActions->createDocument(context.vesselId, targets.folderId, kind);
+
+    QString documentId;
+    QString pageId;
+    if (!m_libraryActions->createDocument(context.vesselId, targets.folderId, kind, &documentId,
+                                          &pageId)) {
+        return false;
+    }
+
+    // §5: a Manual or a Collection arrives with one section, which is then
+    // opened for editing with its title selected. A File document has none,
+    // and is unchanged — it opens its upload as before.
+    if (!pageId.isEmpty()) {
+        emit openForEditingRequested(documentId, pageId);
+    }
+    return true;
 }
 
 bool DocumentLibraryTreeMenus::rename(const Context& context)

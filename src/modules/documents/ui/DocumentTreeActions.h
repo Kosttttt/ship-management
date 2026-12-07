@@ -46,7 +46,11 @@ public:
 
     // A child of `parentId`, or a top-level page when it is empty — which is
     // how a space's first page gets made (§5).
-    bool createPage(const DocumentSpace& space, const QString& parentId);
+    //
+    // step4-followups-spec.md §5: the new id comes back, so the caller can
+    // select the section and open it for editing with its title selected.
+    bool createPage(const DocumentSpace& space, const QString& parentId,
+                    QString* newPageId = nullptr);
 
     // Offers the other pages of the space as the new parent. `pages` and
     // `titles` are the tree as the panel has it, because the panel is what

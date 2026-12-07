@@ -30,6 +30,12 @@ public:
 
     QList<VesselAttentionCount> attentionByVessel() const override;
 
+    // step4-followups-spec.md §6: "1 document review" / "2 document
+    // reviews". Before it, step 4's reviews were counted in the attention
+    // line as certificates, which is why the developer "did not see" the
+    // review alert.
+    QString itemNoun(int count) const override;
+
 private:
     // Which libraries this installation may see — the whole fleet plus
     // Company at the office, one vessel plus Company at sea (§4 of the

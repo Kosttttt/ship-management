@@ -27,6 +27,10 @@ public:
 
     QList<VesselAttentionCount> attentionByVessel() const override;
 
+    // step4-followups-spec.md §6: "1 certificate" / "93 certificates", so
+    // the attention line names this module's count in this module's words.
+    QString itemNoun(int count) const override;
+
 private:
     VesselRepository&      m_vessels;
     CertificateRepository& m_certificates;

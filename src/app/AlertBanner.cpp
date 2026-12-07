@@ -98,10 +98,18 @@ void AlertBanner::populate(const QList<AlertBannerEntry>& entries)
         // is — and phrasing it this way sidesteps subject-verb agreement,
         // which cannot be got right for an arbitrary module's display name
         // (there is no way to singularise "Certificates" generically).
+        // step4-followups-spec.md §6: the module's own words for its own
+        // count — "2 document reviews", not "documents needing attention: 2",
+        // which named the module and not what was counted. The old wording is
+        // the fallback for a provider that names nothing.
         const QString what =
             entry.module == nullptr ? tr("items") : entry.module->displayName().toLower();
-        auto* countLabel =
-            new QLabel(tr("%1 needing attention: %2").arg(what, QString::number(entry.count)), row);
+        const QString text =
+            entry.phrase.isEmpty()
+                ? tr("%1 needing attention: %2").arg(what, QString::number(entry.count))
+                : entry.phrase;
+        auto* countLabel = new QLabel(text, row);
+        countLabel->setObjectName(QStringLiteral("alertBannerCount"));
 
         auto* viewButton = new QPushButton(tr("View"), row);
         viewButton->setObjectName(QStringLiteral("alertBannerView"));

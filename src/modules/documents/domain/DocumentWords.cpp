@@ -84,3 +84,19 @@ QString DocumentWords::kindCapitalised(SpaceKind kind)
     }
     return translated("Document");
 }
+
+QString DocumentWords::firstChildTitle(SpaceKind kind)
+{
+    switch (kind) {
+    case SpaceKind::Manual:
+        return translated("1 General");
+    case SpaceKind::Collection:
+        return translated("New page");
+    case SpaceKind::File:
+    case SpaceKind::Unset:
+        break;
+    }
+    // A File document is the file itself and has no children (§5: "File
+    // documents are unchanged").
+    return QString();
+}

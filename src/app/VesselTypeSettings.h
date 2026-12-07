@@ -37,8 +37,10 @@ public:
 private:
     LookupItemRepository m_lookups;
 
-    // Kept by pointer rather than found with findChild(), because
-    // LookupListEditor is deliberately header-only and has no Q_OBJECT — so
-    // there is no metaobject for findChild() to match it by.
+    // Kept by pointer because this section's one job is to hold it. It now
+    // lives in ShipWidgets and has a Q_OBJECT of its own
+    // (step4-followups-spec.md §1), so findChild() would work too — but a
+    // member that is always there says so more plainly than a search that
+    // might return nullptr.
     LookupListEditor* m_editor = nullptr;
 };

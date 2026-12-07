@@ -129,3 +129,17 @@ void DocumentControlWiring::refreshRegister()
     m_register->refresh(m_selector->selectedVesselId(), m_selector->selectedName(),
                         m_toolbar->showsArchived());
 }
+
+// step4-followups-spec.md §6: the register, already narrowed to what is due.
+//
+// Shown first, then narrowed: the filter lives in the register's own filter
+// row, so there has to be a register for it to be set on. The toolbar button
+// is put down afterwards so the screen does not show the register with the
+// button up — its own signal asks for the register again, which re-reads it
+// and changes nothing else.
+void DocumentControlWiring::showReviewsDue()
+{
+    setRegisterShown(true);
+    m_toolbar->setRegisterShown(true);
+    m_detail->registerView()->showReviewsDue();
+}

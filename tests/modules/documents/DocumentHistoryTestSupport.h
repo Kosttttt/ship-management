@@ -30,6 +30,7 @@
 #include "modules/documents/data/DocumentSpaceWrites.h"
 #include "modules/documents/data/DocumentStandardFolderApplier.h"
 #include "modules/documents/data/DocumentStandardFolders.h"
+#include "modules/documents/service/DocumentCreation.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
@@ -105,6 +106,10 @@ struct Stack {
     DocumentControlWrites  controlWrites;
     DocumentRegisterReader registerReader;
 
+    // step4-followups-spec.md §5: creating a document and its first section
+    // together, which the library tree now does.
+    DocumentCreation       creation;
+
     Stack(QSqlDatabase database, const InstallationContext& installation)
         : db(database)
         , vessels(db, installation)
@@ -139,6 +144,7 @@ struct Stack {
         , reviews(db, installation.nodeId())
         , controlWrites(db, spaces, appliesTo, reviews)
         , registerReader(db, spaces, appliesTo, reviews, lookups)
+        , creation(db, spaceWrites, pages)
     {
         // The same seed the module does when its screen opens (§4): into an
         // empty list only, so a suite that writes its own entries keeps them.

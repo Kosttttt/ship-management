@@ -113,7 +113,7 @@ void TestDocumentLibraryScreen::theTreeShowsFoldersThenDocumentsThenPages()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, s.status,
-                             s.filePublisher, s.lookups);
+                             s.filePublisher, s.lookups, s.creation);
     tree.setLibrary(QString());
 
     auto* widget = tree.findChild<QTreeWidget*>(QStringLiteral("documentLibraryTree"));
@@ -164,7 +164,7 @@ void TestDocumentLibraryScreen::selectingADocumentLoadsItsPagesAndNothingElses()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, s.status,
-                             s.filePublisher, s.lookups);
+                             s.filePublisher, s.lookups, s.creation);
     tree.setLibrary(QString());
     tree.selectPage(first, firstPage);
 
@@ -324,7 +324,7 @@ void TestDocumentLibraryScreen::bothSidePanelsFoldAndAreRemembered()
         auto* tree     = new DocumentLibraryTree(
             s.folders, s.folderMoves, s.folderRemovals, s.spaces, s.spaceWrites,
             s.standardApplier, s.standardFolders, s.pages, s.moves, s.pageRemovals,
-            s.revisions, s.publisher, s.status, s.filePublisher, s.lookups);
+            s.revisions, s.publisher, s.status, s.filePublisher, s.lookups, s.creation);
         DocumentLibraryPanel panel(selector, tree);
 
         auto* fold = panel.findChild<QToolButton*>(QStringLiteral("foldLibraryButton"));
@@ -344,7 +344,7 @@ void TestDocumentLibraryScreen::bothSidePanelsFoldAndAreRemembered()
         auto* tree     = new DocumentLibraryTree(
             s.folders, s.folderMoves, s.folderRemovals, s.spaces, s.spaceWrites,
             s.standardApplier, s.standardFolders, s.pages, s.moves, s.pageRemovals,
-            s.revisions, s.publisher, s.status, s.filePublisher, s.lookups);
+            s.revisions, s.publisher, s.status, s.filePublisher, s.lookups, s.creation);
         DocumentLibraryPanel panel(selector, tree);
         QVERIFY2(panel.isFolded(), "the fold state must come back after a restart");
     }

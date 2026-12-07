@@ -84,7 +84,7 @@ private:
                                              s.spaces, s.spaceWrites, s.standardApplier,
                                              s.standardFolders, s.pages, s.moves,
                                              s.pageRemovals, s.revisions, s.publisher,
-                                             s.status, s.filePublisher, s.lookups);
+                                             s.status, s.filePublisher, s.lookups, s.creation);
         tree->setLibrary(QString());
         return tree;
     }

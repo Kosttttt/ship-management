@@ -53,7 +53,8 @@ DocumentsWidget::DocumentsWidget(
     DocumentFilePublisher& filePublisher, DocumentSearchQuery& search,
     DocumentPageStatus& status, LookupItemRepository& lookups,
     DocumentControlWrites& controlWrites, DocumentAppliesTo& appliesTo,
-    DocumentRegisterReader& registerReader, VesselRepository& vessels, QWidget* parent)
+    DocumentRegisterReader& registerReader, VesselRepository& vessels,
+    DocumentCreation& creation, QWidget* parent)
     : QWidget(parent)
     , m_spaces(spaces)
     , m_historyActions(std::make_unique<DocumentHistoryActions>(
@@ -70,7 +71,7 @@ DocumentsWidget::DocumentsWidget(
     m_tree     = new DocumentLibraryTree(folders, folderMoves, folderRemovals, spaces,
                                          spaceWrites, standardFolders, standardStructure, pages,
                                          moves, removals, revisions, publisher, status,
-                                         filePublisher, lookups, this);
+                                         filePublisher, lookups, creation, this);
     m_libraryPanel    = new DocumentLibraryPanel(m_selector, m_tree, this);
     m_detail          = new DocumentDetailView(images, this);
     m_attachmentPanel = new DocumentAttachmentPanel(attachments, this);
@@ -156,6 +157,15 @@ void DocumentsWidget::connectTree()
     // A folder or a document was created, renamed, moved or deleted, so the
     // breadcrumb and the heading in the middle are stale.
     connect(m_tree, &DocumentLibraryTree::libraryChanged, this, [this] { m_presenter->refresh(); });
+
+    // step4-followups-spec.md §5: a brand-new section is already selected by
+    // the time this arrives, so all that is left is to open the editor on it.
+    // The presenter is refreshed first, so the editor opens on the page the
+    // middle column is showing rather than on whatever it held before.
+    connect(m_tree, &DocumentLibraryTree::openForEditing, this, [this](const QString&) {
+        m_presenter->refresh();
+        m_detail->pageView()->startEditingWithTitleSelected();
+    });
 
     connect(m_tree, &DocumentLibraryTree::compareWithPublishedRequested, this,
             [this](const QString& pageId) {
@@ -295,4 +305,14 @@ void DocumentsWidget::showHistory()
 void DocumentsWidget::useSearchPanel(DocumentSearchPanel* panel)
 {
     m_searchNavigation->use(panel);
+}
+
+// step4-followups-spec.md §6: "a View button that opens Documents → Register
+// filtered to 'Review due'." The library is chosen first, because the
+// register is always the library the drop-down points at — which is also why
+// an empty id needs no special case: it is this module's word for Company.
+void DocumentsWidget::showReviewsDue(const QString& vesselId)
+{
+    m_selector->select(vesselId);
+    m_control->showReviewsDue();
 }

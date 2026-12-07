@@ -11,6 +11,7 @@
 
 #include <memory>
 
+class DocumentCreation;
 class DocumentFilePublisher;
 class LookupItemRepository;
 class DocumentFolderMoves;
@@ -63,7 +64,7 @@ public:
                         DocumentPageRemovals& pageRemovals, DocumentRevisionStore& revisions,
                         DocumentPublisher& publisher, DocumentPageStatus& status,
                         DocumentFilePublisher& filePublisher, LookupItemRepository& lookups,
-                        QWidget* parent = nullptr);
+                        DocumentCreation& creation, QWidget* parent = nullptr);
 
     // Out of line: the builder and the menus are types this header only
     // names.
@@ -160,8 +161,19 @@ signals:
     // renamed, moved or deleted — so anything showing a name is stale.
     void libraryChanged();
 
+    // **A brand-new section is selected and should open for editing**
+    // (step4-followups-spec.md §5). Emitted only once the tree has reloaded
+    // and the row really is selected, so the screen can simply open the
+    // editor on it.
+    void openForEditing(const QString& pageId);
+
 private:
     void showContextMenu(const QPoint& where);
+
+    // §5: selects the brand-new section and asks the screen to open it.
+    // Called at the end of reload(), because a row that is not on screen
+    // yet cannot be selected.
+    void flushPendingOpen();
 
     // Which menu applies to what was clicked.
     DocumentLibraryTreeMenus* menus() const;
@@ -196,6 +208,12 @@ private:
     // this library's folders and documents, and the pages of the one
     // document being looked at.
     DocumentLibraryTreeBuilder::Contents m_contents;
+
+    // §5: a section just created, waiting for the next reload to put it on
+    // screen. Held rather than acted on at once because the menus report the
+    // new id *before* the tree is rebuilt — the row does not exist yet.
+    QString m_pendingOpenDocumentId;
+    QString m_pendingOpenPageId;
 
     // Which document's pages are loaded. Selecting a document is what opens
     // it, so this follows the selection rather than a second click.

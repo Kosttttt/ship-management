@@ -24,6 +24,12 @@ add_ship_test(tst_InstallationRepository core/tst_InstallationRepository.cpp)
 add_ship_test(tst_VesselRepositoryScope  core/tst_VesselRepositoryScope.cpp)
 add_ship_test(tst_VesselRepositoryWrites core/tst_VesselRepositoryWrites.cpp)
 add_ship_test(tst_LookupItemRepository  core/tst_LookupItemRepository.cpp)
+
+# step4-followups-spec.md §1: core has no screens. It reads the source files,
+# so it needs to know where they are.
+add_ship_test(tst_CoreHasNoWidgets      core/tst_CoreHasNoWidgets.cpp)
+target_compile_definitions(tst_CoreHasNoWidgets PRIVATE
+    SHIP_CORE_DIR="${CMAKE_SOURCE_DIR}/src/core")
 add_ship_test(tst_VesselEditForm         app/tst_VesselEditForm.cpp ShipApp)
 add_ship_test(tst_FirstRunRestore        app/tst_FirstRunRestore.cpp ShipApp)
 
@@ -46,6 +52,8 @@ add_ship_test(tst_StartupNotice         app/tst_StartupNotice.cpp ShipApp)
 
 add_ship_test(tst_ModuleRegistry        app/tst_ModuleRegistry.cpp ShipApp)
 add_ship_test(tst_ShellLayout           app/tst_ShellLayout.cpp ShipApp)
+add_ship_test(tst_WindowFits            app/tst_WindowFits.cpp ShipApp)
+add_ship_test(tst_SettingsTabs           app/tst_SettingsTabs.cpp ShipApp)
 add_ship_test(tst_Alerts                app/tst_Alerts.cpp ShipApp ShipCertificates)
 add_ship_test(tst_VesselSelectorRefresh app/tst_VesselSelectorRefresh.cpp ShipApp)
 
@@ -116,6 +124,8 @@ ship_add_migrations(tst_StartupNotice)
 ship_add_migrations(tst_SettingsPage)
 ship_add_migrations(tst_ModuleRegistry)
 ship_add_migrations(tst_ShellLayout)
+ship_add_migrations(tst_WindowFits)
+ship_add_migrations(tst_SettingsTabs)
 ship_add_migrations(tst_Alerts)
 ship_add_migrations(tst_VesselSelectorRefresh)
 ship_add_migrations(tst_CertificateRepositoryScope)
@@ -280,6 +290,22 @@ ship_add_migrations(tst_DocumentLibraryScreen)
 add_ship_test(tst_DocumentDiscoverability
     modules/documents/tst_DocumentDiscoverability.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentDiscoverability)
+
+# step4-followups-spec.md §5: a new Manual or Collection starts with
+# something to write in.
+add_ship_test(tst_DocumentFirstSection
+    modules/documents/tst_DocumentFirstSection.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentFirstSection)
+
+# step4-followups-spec.md §6: the attention line, which is app/'s, naming
+# this module's count in this module's words — so it links both.
+add_ship_test(tst_DocumentAttentionLine
+    modules/documents/tst_DocumentAttentionLine.cpp ShipDocuments ShipApp)
+ship_add_migrations(tst_DocumentAttentionLine)
+
+add_ship_test(tst_DocumentEditHeader
+    modules/documents/tst_DocumentEditHeader.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentEditHeader)
 
 add_ship_test(tst_CertificateImportPlaceholder
     modules/certificates/tst_CertificateImportPlaceholder.cpp ShipCertificates)

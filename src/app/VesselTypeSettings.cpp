@@ -1,7 +1,7 @@
 #include "app/VesselTypeSettings.h"
 
 #include "core/InstallationContext.h"
-#include "core/LookupListEditor.h"
+#include "widgets/LookupListEditor.h"
 
 #include <QFont>
 #include <QGroupBox>

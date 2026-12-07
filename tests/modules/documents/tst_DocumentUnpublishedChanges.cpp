@@ -175,7 +175,7 @@ void TestDocumentUnpublishedChanges::theTreeMarkerIsShownForAFileOnlyChange()
     DocumentLibraryTree tree(s.folders, s.folderMoves, s.folderRemovals, s.spaces,
                              s.spaceWrites, s.standardApplier, s.standardFolders, s.pages,
                              s.moves, s.pageRemovals, s.revisions, s.publisher, status,
-                             s.filePublisher, s.lookups);
+                             s.filePublisher, s.lookups, s.creation);
     tree.setLibrary(QString());
     tree.selectPage(made.spaceId, made.pageId);
 

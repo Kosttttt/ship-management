@@ -311,7 +311,12 @@ void TestDocumentReview::theAlertProviderReportsCompanyDocumentsUnderCompany()
 
     QCOMPARE(counts.size(), 1);
     QVERIFY(counts.first().vesselId.isEmpty());
-    QCOMPARE(counts.first().vesselName, QStringLiteral("Company"));
+
+    // **"Company library", not "Company"** (step4-followups-spec.md §6):
+    // the attention panel lists this beside vessel names, where a bare
+    // "Company" reads as the name of a ship. The Library drop-down still
+    // says "Company", which is DocumentLibraryScope's word and unchanged.
+    QCOMPARE(counts.first().vesselName, QStringLiteral("Company library"));
 }
 
 void TestDocumentReview::theAlertProviderIgnoresWhatIsNotDue()

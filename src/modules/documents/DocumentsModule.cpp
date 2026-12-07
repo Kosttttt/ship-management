@@ -26,6 +26,7 @@ DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationConte
     , m_removals(database, m_pages)
     , m_revisions(database, installation.nodeId())
     , m_images(database, installation.nodeId())
+    , m_creation(database, m_spaceWrites, m_pages)
     , m_attachmentVersions(database, installation.nodeId())
     , m_attachmentSets(database, installation.nodeId())
     , m_attachments(database, m_pages, m_attachmentSets, m_attachmentVersions,
@@ -138,7 +139,7 @@ QWidget* DocumentsModule::createMainWidget(QWidget* parent)
         m_publisher, m_history, m_restorer, m_images, m_attachments, m_attachmentVersions,
         m_attachmentRemovals, m_attachmentSets, m_files, m_fileVersions, m_filePublisher,
         m_search, m_status, m_lookups, m_controlWrites, m_appliesTo, m_registerReader,
-        m_vessels, parent);
+        m_vessels, m_creation, parent);
     joinSearchToScreen();
     return m_screen;
 }

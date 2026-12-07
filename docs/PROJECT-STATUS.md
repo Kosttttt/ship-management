@@ -5140,6 +5140,157 @@ reads "Superseded by Rev 1". Several view and presenter call sites in
 for signatures that now take a prepared revision line, which is a change of
 arguments and not of what is asserted.
 
+### Document Management, step 4 follow-ups — five things the developer saw ✅
+
+`docs/step4-followups-spec.md`, in full and in the order it gives. Nothing
+here is new function: it is the round after an on-screen check, and every
+part of it is something that was wrong to look at or awkward to use.
+
+**§1 A shared UI library.** Step 4 had to put `LookupListEditor` — a
+261-line widget — into `core/` as a header-only file, because core does not
+link Qt Widgets and there was nowhere else both the shell and a module could
+reach. There is now: `src/widgets/`, built as **`ShipWidgets`**, which links
+`ShipCore` and `Qt6::Widgets` and nothing else. `ShipApp` and
+`ShipDocuments` link it; `ShipCertificates` may when it wants to. The editor
+moved there as an ordinary `.h`/`.cpp` pair with `Q_OBJECT`, and `core/`
+keeps `LookupItem`, `LookupItemRepository` and `LookupListDefaults`.
+`CLAUDE.md` §8 lists the folder and §5 says where the screen for a lookup
+list lives. A module still never includes another **module's** headers;
+`src/widgets/` is shared ground like `core/`, and `tst_CoreHasNoWidgets`
+now reads every file under `src/core/` and fails on a `QtWidgets` include,
+so the reason the editor had to move cannot come back unnoticed.
+
+**§2 The window must fit the screen — the cause was exactly the one the
+spec guessed.** Save and Cancel below the bottom of the screen with the
+window maximised, and the window's height unchangeable. `tst_WindowFits`
+was written first and failed first, which is what the round was asked for:
+
+```
+FAIL!  : TestWindowFits::theWindowFitsASmallScreen()
+         the window cannot be made shorter than 887 px
+FAIL!  : TestWindowFits::noStackedPageInsistsOnMoreThanTheWindowMay()
+         Settings: 826 px
+```
+
+A `QStackedWidget`'s minimum height is the **largest** minimum of its pages,
+so one tall page sets the floor for the whole window whatever is on screen.
+Settings was that page: step 4 gave it a fourth section and it laid out in
+one column. So §3's tabs are also §2's fix, and the two rules are under test
+from now on — the main window's minimum height is **≤ 700 px** whatever
+module is shown, and no stacked page insists on more than 600.
+
+**§3 Settings in tabs.** One `QTabWidget` — Alerts, Attachment folders,
+Vessel types, Database backup — each tab its own page **inside a
+`QScrollArea`**, so a section is never squeezed to the point where its
+buttons are half a button. The Alerts thresholds moved out into
+`app/AlertThresholdSettings` and kept their own Save, and gained the
+Discard changes the spec asked for; the other three save as they always
+did. The last tab used is remembered (through an overridable settings file,
+so no test touches the real one), and the status-bar backup link opens the
+Database backup tab directly. `SettingsPage.cpp` came down from 243 lines to
+152 as a result: it is a tab host now and nothing else.
+
+**§4 Save and Cancel at the top.** In edit mode the header row shows Save
+and Cancel where Edit was, Confluence-style, with Ctrl+S and Esc; History,
+Publish… and Revisions… are hidden while editing, because you publish what
+you have saved. The bottom row is gone — the editor has no `QPushButton`
+children at all now, which is how the test says so. Esc and Cancel ask
+before throwing away typed text, and the question is asked by comparing the
+editor against what it opened on rather than from a flag, so typing
+something and undoing it back counts as no change. `DocumentPageEditor` was
+searched for siblings: it was the only in-place editor with a bottom Save
+row; the three dialogs use `QDialogButtonBox`, which §4 does not mean.
+The header row became `DocumentPageToolbar` when `DocumentPageView.cpp`
+reached 358 lines (`CLAUDE.md` §9); the view is 225 now.
+
+**§5 A new Manual starts with something to write in.** New Manual → New
+section → Edit was three steps before typing a word. Creating a Manual now
+writes its first section, **"1 General"**; a Collection gets **"New page"**;
+a File document is unchanged, because it *is* the file. Both are ordinary
+draft sections — renamed by typing over the title, deleted like any other.
+The rule lives in `DocumentCreation`, in the **service** layer, because all
+three ways in (the right-click menu, the New ▾ button, the middle column's
+"New document here") reach one implementation, and because the document and
+its first section land in one transaction: a manual whose row exists and
+whose section does not is not something anybody could fix from the screen.
+After creating, the tree selects the new section and it opens in edit mode
+**with the title selected**. That last part is a *record-then-flush*: the
+menus learn the new id before the tree rebuilds, so the row does not exist
+yet when the id is known — the tree remembers the pair and flushes it at the
+end of `reload()`, clearing it **before** selecting, because `selectPage()`
+can itself reload and would otherwise flush for ever. New section and New
+page from the toolbar and the menu open the same way. The "this Manual has
+no sections yet" message from 3c stays, and is tested, for a manual whose
+sections have all been deleted.
+
+**§6 The attention line counted documents as certificates.** It did, and the
+line still produces the old sentence when it is handed no words, which is
+how the bug is kept under test rather than only described:
+
+```
+"⚠ 94 certificates need attention · 1 vessel"   ← 93 certificates and one
+                                                   document review
+"⚠ 93 certificates · 1 document review need attention · 1 vessel"
+```
+
+`AlertProvider` gained `itemNoun(int)` — pure virtual, so a provider cannot
+report a count without saying what it counted. `AttentionCounts::sweep()`
+collects one phrase per provider, and the line joins them. "· N vessels"
+counts vessels only: the Company library reports under an empty vessel id,
+and a company-wide document is not a ship with something outstanding, so a
+company review on its own leaves the vessel half off rather than saying
+"0 vessels". The panel lists the Company library as its own row, named
+"Company library" rather than the drop-down's bare "Company", which reads
+as a ship's name in a list of ships. Its View button opens Documents →
+Register narrowed to **Review due or overdue**, by moving the register's own
+filter drop-down rather than the proxy behind it, so the reader can see what
+narrowed the table and widen it again. The one `qobject_cast` per module
+that decides what View shows moved out of `MainWindow` into
+`app/AttentionNavigation`, which is where the next module's line will go.
+
+**Verification.** Clean Debug and Release rebuilds from empty build
+directories, 0 warnings, **96/96 suites and 1185/1185 cases** in each.
+`dist\` redeployed with the app closed: the exe copied first, then
+`windeployqt --release`. The app was not launched — the developer does the
+on-screen checks, and §2 to §5 are all things only a pair of eyes can
+confirm.
+
+**Files over the ~300-line guideline (`CLAUDE.md` §9).** Two grew past it in
+this round and are named rather than hidden:
+`DocumentsWidget.cpp` 298 → **318** (§5's one connection and §6's
+`showReviewsDue()`) and `DocumentLibraryTree.cpp` 277 → **315** (§5's
+pending-open). Both additions are wiring rather than rules, and both files
+are already split along every layer seam they have, so the next split is of
+the wiring itself — a `DocumentsWidgetWiring`, and either a pending-open
+helper or moving that flow up into the screen. That is recorded in
+`docs/roadmap-and-pending.md` rather than done here, because this spec asked
+for five fixes and a sixth refactor of two busy screens would have been a
+sixth change nobody asked to review. Two files came **down**:
+`SettingsPage.cpp` 243 → 152 and `DocumentPageView.cpp` 270 → 225, both by
+moving a piece into a new class beside them.
+`MainWindow.cpp` was touched and came out the same 332. Still over from
+earlier rounds and untouched here: `VesselRepository.cpp` 435,
+`ManagedFileStore.cpp` 424, `CertificateListWidget.cpp` 416,
+`CertificateRepository.cpp` 413, `EndorsementRepository.cpp` 401,
+`VesselAttachmentRoots.cpp` 342, `CertificateCsvImporter.cpp` 311,
+`DocumentAttachmentRepository.cpp` 310, `DocumentPageRepository.cpp` 305,
+`DocumentAttachmentActions.cpp` 303, `CertificateCsvFormat.cpp` 302. Test
+files run longer by the house habit; the two written this round are
+`tst_DocumentFirstSection.cpp` 351 and `tst_DocumentAttentionLine.cpp` 336.
+
+**Assertions changed in existing suites, with reasons.** One:
+`tst_DocumentReview::theAlertProviderReportsCompanyDocumentsUnderCompany()`
+expected the Company library's alert row to be named "Company" and now
+expects "Company library", which is §6's wording. The Library drop-down
+still says "Company" — that is `DocumentLibraryScope`'s word and it did not
+change. Five documents suites and `tst_DocumentArchive` were updated for
+`DocumentLibraryTree`'s new `DocumentCreation&` argument, which is a change
+of arguments and not of what is asserted.
+
+**New suites.** `tst_CoreHasNoWidgets` (§1), `tst_WindowFits` (§2),
+`tst_SettingsTabs` (§3), `tst_DocumentEditHeader` (§4),
+`tst_DocumentFirstSection` (§5), `tst_DocumentAttentionLine` (§6).
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -5882,10 +6033,16 @@ restore, attachments, search, File documents, the standard vessel folder
 structure, the discoverability round, and now the document control register —
 numbers, owners, change types and effective dates, status, superseded marks,
 archive, review dates and alerts, the register with filters and CSV,
-applies-to, Rev 0 and the three editable lists.
+applies-to, Rev 0 and the three editable lists — plus the follow-ups round
+after the developer looked at step 4 on screen: the shared `src/widgets/`
+library, a window that fits the screen, Settings in tabs, Save and Cancel in
+the header while editing, a new Manual that starts with a section to write
+in, and an attention line that names each module's count in that module's
+own words.
 
-Steps 2, 3, 3b, 3c and 4, both halves of the layout round and the
-file-only-change fix are all waiting on the developer's on-screen checks.
+Steps 2, 3, 3b, 3c and 4, the follow-ups round, both halves of the layout
+round and the file-only-change fix are all waiting on the developer's
+on-screen checks.
 Step 3b still has two storage decisions in its entry above to confirm or
 overrule, the standard folder structure's table and its seeded default being
 the one most likely to want changing. Step 4 has one worth a look on screen
@@ -5935,7 +6092,8 @@ Carried over, unchanged by this round and listed with reasons in
 `docs/roadmap-and-pending.md`: the audit trail viewer; ship-to-shore sync
 and role-based access control (deliberately last); and making the sidebar
 badge share `CertificateListRows`. Files over the ~300-line guideline are
-listed in the step 4 entry above, with which of them this round touched.
+listed in the follow-ups entry above, with which of them this round touched
+and where the next split goes.
 
 The developer's own pending items are on that page too: the work laptop's
 setup-time restore, two V TRE CSV rows whose survey date is before the

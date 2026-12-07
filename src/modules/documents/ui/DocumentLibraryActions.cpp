@@ -10,6 +10,7 @@
 #include "modules/documents/data/DocumentStandardFolderApplier.h"
 #include "modules/documents/data/DocumentStandardFolders.h"
 #include "modules/documents/domain/DocumentWords.h"
+#include "modules/documents/service/DocumentCreation.h"
 #include "modules/documents/ui/DocumentMoveTargetDialog.h"
 #include "modules/documents/ui/DocumentStandardFoldersDialog.h"
 
@@ -24,7 +25,7 @@ DocumentLibraryActions::DocumentLibraryActions(
     DocumentFolderRemovals& folderRemovals, DocumentSpaceRepository& documents,
     DocumentSpaceWrites& documentWrites, DocumentPageRepository& pages,
     DocumentPageRemovals& pageRemovals, DocumentStandardFolderApplier& standardFolders,
-    DocumentStandardFolders& standardStructure, QWidget* parent)
+    DocumentStandardFolders& standardStructure, DocumentCreation& creation, QWidget* parent)
     : m_folders(folders)
     , m_folderMoves(folderMoves)
     , m_folderRemovals(folderRemovals)
@@ -34,6 +35,7 @@ DocumentLibraryActions::DocumentLibraryActions(
     , m_pageRemovals(pageRemovals)
     , m_standardFolders(standardFolders)
     , m_standardStructure(standardStructure)
+    , m_creation(creation)
     , m_parent(parent)
 {
 }
@@ -57,7 +59,8 @@ bool DocumentLibraryActions::createFolder(const QString& vesselId, const QString
 }
 
 bool DocumentLibraryActions::createDocument(const QString& vesselId, const QString& folderId,
-                                            SpaceKind kind)
+                                            SpaceKind kind, QString* newDocumentId,
+                                            QString* newPageId)
 {
     bool          accepted = false;
     const QString name     = QInputDialog::getText(
@@ -67,9 +70,13 @@ bool DocumentLibraryActions::createDocument(const QString& vesselId, const QStri
         return false;
     }
 
-    if (!m_documentWrites.create(vesselId, folderId, name, kind, QString())) {
+    // §5: the document **and its first section**, in one transaction. The
+    // rule about which section that is belongs to the service layer; this
+    // asks and reports, as everything else here does.
+    if (!m_creation.create(vesselId, folderId, name, kind, QString(), newDocumentId,
+                           newPageId)) {
         QMessageBox::warning(m_parent, QObject::tr("Could not create the document"),
-                             m_documentWrites.errorString());
+                             m_creation.errorString());
         return false;
     }
     return true;

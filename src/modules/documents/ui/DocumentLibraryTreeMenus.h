@@ -9,6 +9,7 @@
 
 #include <memory>
 
+class DocumentCreation;
 class DocumentFilePublisher;
 class DocumentFolderMoves;
 class DocumentFolderRemovals;
@@ -57,7 +58,8 @@ public:
                              DocumentPageRepository& pages, DocumentPageMoves& pageMoves,
                              DocumentPageRemovals&  pageRemovals,
                              DocumentRevisionStore& revisions, DocumentPublisher& publisher,
-                             LookupItemRepository& lookups, QWidget* parent);
+                             LookupItemRepository& lookups, DocumentCreation& creation,
+                             QWidget* parent);
 
     // Out of line: the two action objects are types this header only names.
     ~DocumentLibraryTreeMenus() override;
@@ -110,6 +112,13 @@ signals:
     // Something about the library's shape changed — a folder or a document
     // was created, renamed, moved or deleted — rather than only a page.
     void libraryChanged();
+
+    // **A brand-new section or page, ready to be typed in**
+    // (step4-followups-spec.md §5). Reported rather than acted on, because
+    // selecting a row and opening an editor is the tree's and the screen's
+    // business. The tree flushes it once it has reloaded — a row that does
+    // not exist on screen yet cannot be selected.
+    void openForEditingRequested(const QString& documentId, const QString& pageId);
 
 private:
     bool popupLibraryMenu(const Context& context, const QPoint& globalPosition);

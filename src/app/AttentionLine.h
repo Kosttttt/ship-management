@@ -4,6 +4,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 #include <QWidget>
 
 class QFrame;
@@ -36,7 +37,15 @@ public:
     explicit AttentionLine(QWidget* parent = nullptr);
 
     // Rebuilds the line and the panel behind it. An empty list hides both.
-    void setEntries(const QList<AlertBannerEntry>& entries);
+    //
+    // `phrases` is each module's own words for its own total, in the order
+    // the modules were swept — "93 certificates", "2 document reviews"
+    // (step4-followups-spec.md §6). Passed in rather than worked out here,
+    // because only the provider that counted knows what it counted; the
+    // line's job is to join them. Empty falls back to counting everything as
+    // certificates, which is what this line did before §6 and is wrong the
+    // moment a second module reports anything.
+    void setEntries(const QList<AlertBannerEntry>& entries, const QStringList& phrases = {});
 
     // What the line says, for a test to read without a window.
     QString summary() const;

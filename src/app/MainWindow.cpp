@@ -2,6 +2,7 @@
 
 #include "app/AttentionCounts.h"
 #include "app/AttentionLine.h"
+#include "app/AttentionNavigation.h"
 #include "app/VesselSelectorBar.h"
 #include "app/IModule.h"
 #include "app/ModuleRegistry.h"
@@ -261,7 +262,7 @@ void MainWindow::refreshAlertBadges()
     }
 
     if (m_attention != nullptr) {
-        m_attention->setEntries(totals.entries);
+        m_attention->setEntries(totals.entries, totals.phrases);
     }
 }
 
@@ -274,9 +275,8 @@ void MainWindow::showAttentionFor(IModule* module, const QString& vesselId)
 
     // Set the filter before switching vessels, so only one reload() happens
     // instead of one for the vessel switch and a second for the filter.
-    if (auto* certificates = qobject_cast<CertificateListWidget*>(m_pages->widget(index))) {
-        certificates->setNeedsAttentionFilter(true);
-    }
+    // Which filter, for which module, is AttentionNavigation's to know.
+    AttentionNavigation::showWhatNeedsAttention(m_pages->widget(index), vesselId);
 
     // No selector at all in VESSEL mode — there is only ever one vessel, and
     // the widget above is already scoped to it.

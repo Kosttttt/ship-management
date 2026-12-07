@@ -4,6 +4,7 @@
 #include "modules/documents/data/DocumentRegisterReader.h"
 #include "modules/documents/domain/DocumentControl.h"
 
+#include <QCoreApplication>
 #include <QDate>
 #include <QDebug>
 
@@ -51,7 +52,16 @@ QList<VesselAttentionCount> DocumentReviewAlertProvider::attentionByVessel() con
         }
 
         if (count > 0) {
-            results.append({library.vesselId, library.name, count});
+            // step4-followups-spec.md §6: "the panel … lists the Company
+            // library as its own row". The drop-down calls it "Company",
+            // which reads as a vessel name in a list of vessels, so the row
+            // says what it is: Company library.
+            const QString name =
+                library.vesselId.isEmpty()
+                    ? QCoreApplication::translate("DocumentReviewAlertProvider",
+                                                  "Company library")
+                    : library.name;
+            results.append({library.vesselId, name, count});
         }
     }
 
@@ -59,4 +69,16 @@ QList<VesselAttentionCount> DocumentReviewAlertProvider::attentionByVessel() con
     // the vessels by name, which is the order the Library drop-down lists
     // them in.
     return results;
+}
+
+// step4-followups-spec.md §6. Written out rather than with Qt's %n form,
+// which needs a translation file to resolve; this project ships none yet.
+QString DocumentReviewAlertProvider::itemNoun(int count) const
+{
+    return count == 1
+               ? QCoreApplication::translate("DocumentReviewAlertProvider",
+                                             "1 document review")
+               : QCoreApplication::translate("DocumentReviewAlertProvider",
+                                             "%1 document reviews")
+                     .arg(count);
 }

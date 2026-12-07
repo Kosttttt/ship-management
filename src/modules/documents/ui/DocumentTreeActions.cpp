@@ -42,7 +42,8 @@ DocumentTreeActions::DocumentTreeActions(DocumentPageRepository& pages, Document
 {
 }
 
-bool DocumentTreeActions::createPage(const DocumentSpace& space, const QString& parentId)
+bool DocumentTreeActions::createPage(const DocumentSpace& space, const QString& parentId,
+                                     QString* newPageId)
 {
     bool          accepted = false;
     const QString title    = QInputDialog::getText(m_parent, translated("New page"),
@@ -52,7 +53,7 @@ bool DocumentTreeActions::createPage(const DocumentSpace& space, const QString& 
         return false;
     }
 
-    if (!m_pages.create(space.id, parentId, title, nullptr)) {
+    if (!m_pages.create(space.id, parentId, title, newPageId)) {
         QMessageBox::warning(m_parent, translated("Could not create the page"),
                              m_pages.errorString());
         return false;

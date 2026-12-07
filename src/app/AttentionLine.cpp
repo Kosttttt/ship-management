@@ -49,7 +49,8 @@ AttentionLine::AttentionLine(QWidget* parent)
     hide();
 }
 
-void AttentionLine::setEntries(const QList<AlertBannerEntry>& entries)
+void AttentionLine::setEntries(const QList<AlertBannerEntry>& entries,
+                               const QStringList&             phrases)
 {
     if (entries.isEmpty()) {
         // Nothing outstanding: no line at all (§2.2).
@@ -59,33 +60,47 @@ void AttentionLine::setEntries(const QList<AlertBannerEntry>& entries)
         return;
     }
 
-    int total = 0;
     // One entry per (vessel, module) pair, so the vessels are counted by id
     // rather than by entries — two modules outstanding on one ship is one
     // ship needing attention.
+    //
+    // **An empty id is not a vessel** (step4-followups-spec.md §6): the
+    // Company library reports under one, and a library that belongs to the
+    // whole company is not a ship with something outstanding.
+    int         total = 0;
     QStringList vessels;
     for (const AlertBannerEntry& entry : entries) {
         total += entry.count;
-        if (!vessels.contains(entry.vesselId)) {
+        if (!entry.vesselId.isEmpty() && !vessels.contains(entry.vesselId)) {
             vessels.append(entry.vesselId);
         }
     }
 
-    // §2.2's line, word for word: "⚠ 90 certificates need attention ·
-    // 4 vessels".
+    // §6's line: "⚠ 93 certificates · 2 document reviews need attention ·
+    // 4 vessels". Each module's count in that module's own words, joined
+    // with the same "·" the vessel count already used.
     //
+    // The fallback is §2.2's old line, which called everything certificates:
+    // reached only when nothing named its items, which cannot happen now
+    // that AlertProvider::itemNoun() is pure virtual.
+    QString what = phrases.join(QStringLiteral(" · "));
+    if (what.isEmpty()) {
+        what = total == 1 ? tr("1 certificate") : tr("%1 certificates").arg(total);
+    }
+
     // The singular and plural words are chosen here rather than with Qt's
     // %n form, which needs a translation file to resolve and renders as
     // "90 certificate(s)" without one — and this project ships no
     // translations yet. One line the developer reads every day is worth not
     // having brackets in.
-    const QString certificates =
-        total == 1 ? tr("1 certificate") : tr("%1 certificates").arg(total);
-    const QString ships = vessels.size() == 1
-                              ? tr("1 vessel")
-                              : tr("%1 vessels").arg(vessels.size());
+    const QString ships =
+        vessels.size() == 1 ? tr("1 vessel") : tr("%1 vessels").arg(vessels.size());
 
-    m_button->setText(tr("⚠ %1 need attention · %2").arg(certificates, ships));
+    // No vessel at all — a Company-library review and nothing else — leaves
+    // the vessel half off rather than saying "0 vessels".
+    m_button->setText(vessels.isEmpty()
+                          ? tr("⚠ %1 need attention").arg(what)
+                          : tr("⚠ %1 need attention · %2").arg(what, ships));
     m_list->populate(entries);
     show();
 }

@@ -60,8 +60,8 @@ otherwise meet them as a surprise.
   Nothing else has to ask for it.
 - **`lookup_item`** (step 4, migration 017): one core table for the short
   editable lists — vessel types, document owner departments, document
-  change types — read and written through `core/LookupItemRepository`,
-  with `core/LookupListEditor.h` as the header-only five-button editor and
+  change types — read and written through `core/LookupItemRepository`, with
+  `widgets/LookupListEditor` as the five-button editor and
   `core/LookupListDefaults.h` as the seeds. `list_key` is free text, so a
   later module adds a list of its own by writing rows rather than a
   migration. Office only: a vessel installation reads the lists and is
@@ -71,8 +71,31 @@ otherwise meet them as a surprise.
   and written by `VesselRepository`, and `VesselEditForm` offers it as an
   optional **Vessel type** drop-down.
 - **Settings → Vessel types** (`app/VesselTypeSettings`): a new section of
-  the Settings page, between the per-vessel attachment folders and the
-  database backup, editing that list. Office only.
+  the Settings page, now the third of four tabs, editing that list. Office
+  only.
+- **`src/widgets/` and the `ShipWidgets` library** (step 4 follow-ups §1):
+  shared **UI-layer** pieces used by the shell and by any module — no
+  business rules, no SQL. It links `ShipCore` and `Qt6::Widgets` and nothing
+  else, and `ShipApp` and `ShipDocuments` link it; `ShipCertificates` may
+  when it needs to. It exists because step 4 had to put a 261-line widget
+  into `core/` as a header-only file for want of anywhere else, and core has
+  no screens. `LookupListEditor` is its first and so far only tenant;
+  `CLAUDE.md` §8 now lists the folder.
+- **Settings is four tabs** (§3): `app/SettingsPage` is a `QTabWidget` host —
+  Alerts, Attachment folders, Vessel types, Database backup — each tab its
+  own page inside a `QScrollArea`, and the last tab used is remembered. The
+  Alerts thresholds moved out into `app/AlertThresholdSettings` with their
+  own Save and Discard changes. **A later module that needs settings adds a
+  tab and nothing else moves.** The status-bar backup link opens the
+  Database backup tab directly.
+- **`AlertProvider::itemNoun(int)`** (§6): every alert provider now names
+  its own items — "1 certificate" / "93 certificates", "1 document review" /
+  "2 document reviews" — and the attention line joins those words instead of
+  calling every count a certificate, which is what it did while certificates
+  were the only module. Pure virtual, so a new provider cannot forget.
+  `AttentionCounts::sweep()` collects one phrase per provider;
+  `app/AttentionNavigation` holds the one `qobject_cast` per module that
+  decides what a View press shows.
 
 ## Certificate Control — complete ✅
 
@@ -105,21 +128,30 @@ Decided, not forgotten:
   could change what the badge counts.
 
 Code size, to tidy when that code is next touched (`CLAUDE.md` §9). Measured
-after step 4:
+after the step 4 follow-ups:
 - `VesselRepository.cpp` (435) — grew by five lines in step 4 for
   `vessel_type_id`, which is one column's worth of read, insert and update.
   §8 of that spec asked for it not to grow further than it had to.
+- **Two screens went over in the follow-ups round and are the next ones to
+  split:** `DocumentsWidget.cpp` (298 → **318**), which gained §5's "open the
+  new section for editing" connection and §6's `showReviewsDue()`, and
+  `DocumentLibraryTree.cpp` (277 → **315**), which gained §5's pending-open
+  record-and-flush. Both are wiring rather than rules, so the seam when they
+  are next touched is the wiring: a `DocumentsWidgetWiring` for the first,
+  and for the second either a small pending-open helper or moving that flow
+  up into the screen.
 - `ManagedFileStore.cpp` (424), `CertificateListWidget.cpp` (416),
   `CertificateRepository.cpp` (413), `EndorsementRepository.cpp` (401),
   `VesselAttachmentRoots.cpp` (342), `MainWindow.cpp` (332),
   `CertificateCsvImporter.cpp` (311), `DocumentAttachmentRepository.cpp`
   (310), `DocumentPageRepository.cpp` (305),
   `DocumentAttachmentActions.cpp` (303), `CertificateCsvFormat.cpp` (302).
-  None of these changed in step 4.
+  Of these only `MainWindow.cpp` was touched in the follow-ups round, and it
+  came out the same length: the certificates `qobject_cast` moved into
+  `app/AttentionNavigation` and took the documents one with it.
 - Tests run longer than source by the house habit; the largest are
-  `tst_ManagedFileStore.cpp` (635), `tst_Alerts.cpp` (623),
-  `tst_DocumentRegister.cpp` (546) and `tst_VesselRepositoryWrites.cpp`
-  (526).
+  `tst_CertificateAttachment.cpp` (711), `tst_DocumentDiscoverability.cpp`
+  (682), `tst_ManagedFileStore.cpp` (635) and `tst_Alerts.cpp` (623).
 
 Environment, low priority: no SQLite viewer installed (DB Browser for
 SQLite suggested); Qt Creator's F5 doesn't stop on breakpoints (Ctrl+R
@@ -136,6 +168,12 @@ works).
   seeded once and never again, so what you leave there is what you keep),
   and set each vessel's **Vessel type** in the vessel form — until a vessel
   has one, "applies to every chemical tanker" cannot match it.
+- **Step 4 follow-ups on-screen check.** The five things the follow-ups
+  round changed are all things you see rather than things a test can judge
+  for you: Settings in four tabs with nothing squeezed, Save and Cancel in
+  the header while editing a page, a new Manual arriving with "1 General"
+  already open for typing, and the attention line reading
+  "⚠ N certificates · N document reviews need attention".
 - **Delete the old `Documents` folder** from the removed version 1.0 by hand —
   the program no longer knows those files exist.
 

@@ -1,6 +1,6 @@
 #include "modules/documents/ui/DocumentListsDialog.h"
 
-#include "core/LookupListEditor.h"
+#include "widgets/LookupListEditor.h"
 #include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QDialogButtonBox>

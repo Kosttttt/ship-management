@@ -16,6 +16,14 @@ struct AlertBannerEntry {
     QString  vesselId;
     QString  vesselName;
     int      count = 0;
+
+    // The module's own words for that count, the number included:
+    // "2 document reviews", "93 certificates"
+    // (step4-followups-spec.md §6). Filled in from the provider that
+    // reported the row, because it is the only thing that knows what it
+    // counted. Empty falls back to the module's display name, which is what
+    // every row said before §6.
+    QString phrase;
 };
 
 class AlertBanner : public QWidget
