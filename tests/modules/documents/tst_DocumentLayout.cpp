@@ -117,7 +117,15 @@ void TestDocumentLayout::thePageMenuHasEveryActionTheButtonRowHad()
 
 void TestDocumentLayout::attachmentsAreFoldedWhenThePageHasNoneAndOpenWhenItDoes()
 {
-    // §2.3: "▸ Attachments (2)", folded when the page has none.
+    // §2.3: "▸ Attachments (2)", with the count on the heading.
+    //
+    // **Changed by documents-editor-redesign-spec.md §1**, which moved
+    // attachments out of the page header into the right column "with a
+    // visible + Attach file button — the developer could not find attaching".
+    // Folded-when-empty hid that button on exactly the pages that have
+    // nothing attached yet, which is every page somebody is about to attach
+    // something to. So the section now opens whether or not there are files,
+    // and the two assertions that said otherwise are inverted below.
     Stack         s(database(), officeContext());
     PublishedPage page;
     QVERIFY(makePublishedCollectionPage(s, QStringLiteral("Circulars"),
@@ -132,14 +140,15 @@ void TestDocumentLayout::attachmentsAreFoldedWhenThePageHasNoneAndOpenWhenItDoes
     QVERIFY(table != nullptr);
 
     QVERIFY2(fold->text().contains(QStringLiteral("(0)")), qPrintable(fold->text()));
-    QVERIFY2(!table->isVisibleTo(&panel), "folded when the page has no files");
+    QVERIFY2(table->isVisibleTo(&panel),
+             "§1: open even with no files, so + Attach file can be seen");
 
     QVERIFY(s.attachments.add(page.pageId, QStringLiteral("Form.docx"), QString(),
                               fileOf(QStringLiteral("v1")), QString(), nullptr));
     panel.reload();
 
     QVERIFY2(fold->text().contains(QStringLiteral("(1)")), qPrintable(fold->text()));
-    QVERIFY2(table->isVisibleTo(&panel), "unfolded once there is something in it");
+    QVERIFY2(table->isVisibleTo(&panel), "and still open once there is something in it");
 
     // And the heading folds it again, which is the reader's to decide.
     fold->click();
@@ -187,26 +196,34 @@ void TestDocumentLayout::theManualButtonsAreInTheToolbarAboveThePage()
     view.showPage(state, *space, QStringLiteral("Rev 1"), {QStringLiteral("SMS Manual")},
                   /*editable=*/true);
 
-    auto* publishRevision =
-        view.findChild<QPushButton*>(QStringLiteral("publishRevisionButton"));
-    auto* revisions = view.findChild<QPushButton*>(QStringLiteral("recordOfRevisionsButton"));
-    auto* publishPage = view.findChild<QPushButton*>(QStringLiteral("publishPageButton"));
-    QVERIFY(publishRevision != nullptr);
+    // **These assertions were rewritten by documents-editor-redesign-spec.md
+    // §2.** They looked for two buttons of their own — publishRevisionButton
+    // and recordOfRevisionsButton — in a row that also held Edit, History and
+    // Publish…. §2 replaces that row with one primary "Publish Rev N" and a
+    // ⋯ menu: the publishing of a manual is still reported outwards, and
+    // Revisions… is still reachable, but neither is a button any more.
+    // What is asserted is unchanged: both report outwards rather than acting,
+    // because publishing a manual covers every page of it and stays the
+    // tree's to carry out.
+    auto* publish = view.findChild<QPushButton*>(QStringLiteral("publishPageButton"));
+    auto* revisions = view.findChild<QAction*>(QStringLiteral("recordOfRevisionsAction"));
+    QVERIFY(publish != nullptr);
     QVERIFY(revisions != nullptr);
 
-    QVERIFY(publishRevision->isVisibleTo(&view));
-    QVERIFY(revisions->isVisibleTo(&view));
-    QVERIFY2(!publishPage->isVisibleTo(&view),
-             "a manual's page has no Publish of its own (§6.2)");
+    QVERIFY(publish->isVisibleTo(&view));
+    QVERIFY2(revisions->isEnabled(), "only a Manual has a Record of Revisions");
 
-    // Both report outwards rather than acting: publishing a manual covers
-    // every page of the space, so it stays the tree's to carry out.
     QSignalSpy publishAsked(&view, &DocumentPageView::publishRevisionRequested);
     QSignalSpy revisionsAsked(&view, &DocumentPageView::revisionsRequested);
-    publishRevision->click();
-    revisions->click();
+    publish->click();
+    revisions->trigger();
     QCOMPARE(publishAsked.size(), 1);
     QCOMPARE(revisionsAsked.size(), 1);
+
+    // §2: the one button says which revision it will create.
+    view.showPage(state, *space, QStringLiteral("Rev 1"), {QStringLiteral("SMS Manual")},
+                  /*editable=*/true, QString(), QStringLiteral("Publish Rev 2"));
+    QCOMPARE(publish->text(), QStringLiteral("Publish Rev 2"));
 }
 
 void TestDocumentLayout::aSplitterPositionAndADialogSizeComeBackAfterARestart()

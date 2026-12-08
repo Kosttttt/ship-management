@@ -3,7 +3,9 @@
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentKindIcons.h"
+#include "modules/documents/domain/DocumentNumbering.h"
 #include "modules/documents/ui/DocumentTreeRow.h"
 
 #include <QApplication>
@@ -18,6 +20,11 @@ namespace {
 constexpr int kKindRole       = Qt::UserRole + 1;
 constexpr int kIdRole         = Qt::UserRole + 2;
 constexpr int kDocumentIdRole = Qt::UserRole + 3;
+
+// §8's "+ Add section" row carries the document it would add to, and no
+// node of its own: it is not a thing in the library, so selecting it must
+// not look like selecting one.
+constexpr int kAddToRole = Qt::UserRole + 4;
 
 } // namespace
 
@@ -106,8 +113,23 @@ void DocumentLibraryTreeBuilder::addPages(QTreeWidgetItem* documentItem,
 {
     QHash<QString, QTreeWidgetItem*> items;
 
+    // documents-editor-redesign-spec.md §4: the section numbers, computed
+    // once for the whole document rather than per row — a row cannot know its
+    // own number without seeing its siblings.
+    SpaceKind kind = SpaceKind::Unset;
+    for (const DocumentSpace& document : contents.documents) {
+        if (document.id == contents.currentDocumentId) {
+            kind = document.kind;
+            break;
+        }
+    }
+    const QHash<QString, QString> numbers =
+        DocumentNumbering::forPages(contents.pages, kind);
+
     for (const DocumentPage& page : contents.pages) {
-        const QString title = DocumentTreeRow::titleOf(page, m_revisions);
+        // §4: the number in front of the stored title, never part of it.
+        const QString title = DocumentNumbering::titleWithNumber(
+            numbers.value(page.id), DocumentTreeRow::titleOf(page, m_revisions));
         pageTitles->insert(page.id, title);
 
         QTreeWidgetItem* parent = items.value(page.parentId, nullptr);
@@ -184,8 +206,18 @@ void DocumentLibraryTreeBuilder::addDocuments(
             item->setFont(0, font);
         }
 
-        if (document.id == contents.currentDocumentId && document.hasPages()) {
-            addPages(item, contents, pageTitles);
+        if (document.id == contents.currentDocumentId) {
+            if (document.hasPages()) {
+                addPages(item, contents, pageTitles);
+            }
+            // documents-editor-redesign-spec.md §8: "+ Add section (Manual) /
+            // + Add page (Collection) as the last row of an expanded
+            // document". The only way in before this was a right-click or a
+            // toolbar drop-down, neither of which says that a Manual with
+            // one section can have another.
+            if (!document.isFile()) {
+                addAddRow(item, document);
+            }
         }
 
         if (document.isFile()) {
@@ -200,6 +232,31 @@ void DocumentLibraryTreeBuilder::addDocuments(
             }
         }
     }
+}
+
+void DocumentLibraryTreeBuilder::addAddRow(QTreeWidgetItem* documentItem,
+                                          const DocumentSpace& document)
+{
+    auto* item = new QTreeWidgetItem(documentItem);
+    item->setText(0, tr("+ Add %1").arg(DocumentWords::child(document.kind)));
+    item->setData(0, kAddToRole, document.id);
+
+    // Not a node: no kind, no id. So every menu, every count and the
+    // middle column go on seeing exactly the sections that exist.
+    item->setFlags(Qt::ItemIsEnabled);
+
+    QFont font = item->font(0);
+    font.setItalic(true);
+    item->setFont(0, font);
+    item->setForeground(0, QApplication::palette().brush(QPalette::Disabled,
+                                                         QPalette::WindowText));
+    item->setToolTip(0, tr("Add another %1 to this document")
+                            .arg(DocumentWords::child(document.kind)));
+}
+
+QString DocumentLibraryTreeBuilder::addRowDocumentId(const QTreeWidgetItem* item)
+{
+    return item == nullptr ? QString() : item->data(0, kAddToRole).toString();
 }
 
 void DocumentLibraryTreeBuilder::fill(QTreeWidget* tree, const Contents& contents,

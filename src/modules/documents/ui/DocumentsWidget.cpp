@@ -12,6 +12,8 @@
 #include "modules/documents/service/DocumentRestorer.h"
 #include "modules/documents/ui/DocumentAttachmentActions.h"
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
+#include "modules/documents/ui/DocumentPageOutline.h"
+#include "modules/documents/ui/DocumentSideColumn.h"
 #include "modules/documents/ui/DocumentAttachmentWiring.h"
 #include "modules/documents/ui/DocumentColumnLayout.h"
 #include "modules/documents/ui/DocumentControlWiring.h"
@@ -75,6 +77,8 @@ DocumentsWidget::DocumentsWidget(
     m_libraryPanel    = new DocumentLibraryPanel(m_selector, m_tree, this);
     m_detail          = new DocumentDetailView(images, this);
     m_attachmentPanel = new DocumentAttachmentPanel(attachments, this);
+    m_outline         = new DocumentPageOutline(this);
+    m_sideColumn      = new DocumentSideColumn(m_outline, m_attachmentPanel, this);
 
     // §5: three columns, both side ones foldable, and every divider's
     // position remembered (documents-layout-spec.md §2.3).
@@ -82,15 +86,20 @@ DocumentsWidget::DocumentsWidget(
     splitter->setObjectName(QStringLiteral("documentsSplitter"));
     splitter->addWidget(m_libraryPanel);
     splitter->addWidget(m_detail);
-    splitter->addWidget(m_attachmentPanel);
+    splitter->addWidget(m_sideColumn);
     splitter->setStretchFactor(1, 1); // the middle takes the surplus width
     splitter->setSizes(DocumentColumnLayout::defaultWidths());
     DocumentWidgetState::remember(splitter, QStringLiteral("main"));
 
     // §6: where the columns are, and how a folded one comes back, all in one
     // place beside this screen.
-    m_columns = new DocumentColumnLayout(splitter, m_libraryPanel, m_attachmentPanel,
-                                         m_detail->pageView());
+    m_columns = new DocumentColumnLayout(splitter, m_libraryPanel, m_sideColumn);
+
+    // §7: the outline follows the page on screen. The page view says when
+    // that changes, because it is the one place that knows which of its two
+    // views the page landed in.
+    connect(m_detail->pageView(), &DocumentPageView::outlineSourceChanged, m_outline,
+            &DocumentPageOutline::follow);
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(splitter);
@@ -142,7 +151,13 @@ DocumentsWidget::~DocumentsWidget() = default;
 void DocumentsWidget::connectTree()
 {
     connect(m_selector, &DocumentLibrarySelector::libraryChanged, this,
-            [this](const QString& vesselId) { m_tree->setLibrary(vesselId); });
+            [this](const QString& vesselId) {
+                // §2: "immediately on ... switching library". Before the tree
+                // is pointed anywhere else, while the page being written is
+                // still the one selected.
+                m_detail->pageView()->flushPendingSave();
+                m_tree->setLibrary(vesselId);
+            });
 
     // §3.7: the register replaced the middle column, and choosing something
     // in the tree is a request to see that something — so the button comes
@@ -198,7 +213,20 @@ void DocumentsWidget::connectPageView()
 {
     DocumentPageView* page = m_detail->pageView();
 
-    connect(page, &DocumentPageView::draftSaveRequested, this, &DocumentsWidget::saveDraft);
+    // documents-editor-redesign-spec.md §2 and §9.2: the save carries the
+    // page it belongs to. Taking the id from the presenter here is exactly
+    // the bug the developer found — by the time a click on another section
+    // reaches this screen, the presenter has already selected that other
+    // section, so the first section's words would be written over the second
+    // one's.
+    connect(page, &DocumentPageView::draftSaveRequested, this,
+            &DocumentsWidget::saveDraftFor);
+
+    // §2: a page whose save keeps failing, where the reader chose to stay
+    // with the work rather than lose it.
+    connect(page, &DocumentPageView::returnToPageRequested, this,
+            [this](const QString& pageId) { m_tree->select(pageId, /*isFolder=*/false); });
+
     connect(page, &DocumentPageView::draftDiscardRequested, this,
             &DocumentsWidget::discardDraft);
     connect(page, &DocumentPageView::publishRequested, this, &DocumentsWidget::publishPage);
@@ -261,13 +289,26 @@ void DocumentsWidget::reloadAfterChange()
     }
 }
 
-void DocumentsWidget::saveDraft()
+// §2: autosave's write. Quiet, because a failure is shown in the page's own
+// status line and retried — a message box every ten seconds would be worse
+// than the failure. The page view is told the outcome either way, which is
+// what turns the status line red and what makes leaving the page ask first.
+void DocumentsWidget::saveDraftFor(const QString& pageId, const QString& title,
+                                   const QString& content)
 {
     DocumentPageView* page = m_detail->pageView();
-    if (m_pageActions->saveDraft(m_presenter->pageId(), page->draftTitle(),
-                                 page->draftContent())) {
-        reloadAfterChange();
+
+    QString error;
+    if (!m_pageActions->saveDraftQuietly(pageId, title, content, &error)) {
+        page->noteSaveFailed(error);
+        return;
     }
+    page->noteSaveSucceeded();
+
+    // The tree's "unpublished changes" dot and the page's own Publish button
+    // are both stale now. The page view keeps the cursor where it is, because
+    // the page it is showing has not changed.
+    reloadAfterChange();
 }
 
 void DocumentsWidget::discardDraft()

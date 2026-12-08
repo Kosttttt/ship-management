@@ -2,79 +2,83 @@
 
 #include <QHBoxLayout>
 #include <QKeySequence>
-#include <QLabel>
+#include <QMenu>
 #include <QPushButton>
+#include <QToolButton>
 
 DocumentPageToolbar::DocumentPageToolbar(QWidget* parent)
     : QWidget(parent)
 {
-    m_revision = new QLabel(QString(), this);
-    m_revision->setObjectName(QStringLiteral("documentRevisionLine"));
-    m_revision->setEnabled(false); // renders as secondary text
-
-    m_edit = makeButton(tr("&Edit"), QStringLiteral("editPageButton"));
-
-    // step4-followups-spec.md §4: Save and Cancel **where Edit is**,
-    // Confluence-style. The editor had them in a row at the bottom, and the
-    // developer found that row below the bottom of a maximised window; the
-    // only way to keep your work should not be somewhere it can go.
+    // §2: "a small button and Ctrl+S, 'save now'". Small because autosave is
+    // what actually keeps the work; this is for the person who wants to press
+    // something.
     m_save = makeButton(tr("&Save"), QStringLiteral("savePageButton"));
-    // Ctrl+S and Esc. Button shortcuts, so they work from anywhere in the
-    // window while the button is visible — and these two are visible only
-    // while editing, which is exactly the scope §4 asks for.
     m_save->setShortcut(QKeySequence::Save);
+    m_save->setToolTip(tr("Save now (Ctrl+S). Changes also save themselves."));
 
-    m_cancel = makeButton(tr("Cancel"), QStringLiteral("cancelEditButton"));
-    m_cancel->setShortcut(QKeySequence(Qt::Key_Escape));
+    m_preview = makeButton(tr("Pre&view"), QStringLiteral("previewPageButton"));
+    m_preview->setToolTip(tr("See exactly what the crew will see."));
 
-    // Next to Edit (document-history-spec.md §2). Not greyed on a read-only
-    // library: a vessel may read a company manual's history, and only Restore
-    // is refused.
-    m_history = makeButton(tr("&History"), QStringLiteral("pageHistoryButton"));
-
+    // §2: "Publish Rev N is the one primary button". Default, so Enter in the
+    // window reaches it and it draws as the main action.
     m_publish = makeButton(tr("&Publish…"), QStringLiteral("publishPageButton"));
+    m_publish->setDefault(true);
 
-    // documents-layout-spec.md §2.3: Publish revision… and Revisions… live
-    // here, above the page, rather than under the tree. They are about the
-    // manual the page belongs to, and this is where somebody reading that
-    // page is looking.
-    m_publishRevision =
-        makeButton(tr("Publish re&vision…"), QStringLiteral("publishRevisionButton"));
-    m_revisions = makeButton(tr("Re&visions…"), QStringLiteral("recordOfRevisionsButton"));
+    // §2's ⋯. A menu rather than four more buttons: these are the things
+    // somebody does once a month, and the mockup gives them one character of
+    // width.
+    m_more = new QToolButton(this);
+    m_more->setObjectName(QStringLiteral("pageMoreButton"));
+    m_more->setText(QStringLiteral("⋯"));
+    m_more->setToolTip(tr("More actions for this page"));
+    m_more->setPopupMode(QToolButton::InstantPopup);
 
-    // documents-discoverability-spec.md §6: "Above the page, an
-    // Attachments (2) toggle button as well." A second way to the right-hand
-    // column, beside the strip on its own edge — §1 is a reader who folded
-    // that column away and found no way back to it.
-    m_attachments = makeButton(tr("Attachments"), QStringLiteral("toggleAttachmentsButton"));
-    m_attachments->setCheckable(true);
+    auto* menu = new QMenu(m_more);
+    m_history  = menu->addAction(tr("&History…"));
+    m_history->setObjectName(QStringLiteral("pageHistoryAction"));
+    m_revisions = menu->addAction(tr("Re&visions…"));
+    m_revisions->setObjectName(QStringLiteral("recordOfRevisionsAction"));
+    m_compare = menu->addAction(tr("&Compare with published"));
+    m_compare->setObjectName(QStringLiteral("compareWithPublishedAction"));
+    menu->addSeparator();
+    m_discardDraft = menu->addAction(tr("&Discard draft…"));
+    m_discardDraft->setObjectName(QStringLiteral("discardDraftAction"));
+    m_more->setMenu(menu);
 
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(0, 0, 0, 0);
-    row->addWidget(m_revision, 1);
-    row->addWidget(m_history);
-    row->addWidget(m_edit);
+    row->addStretch(1);
     row->addWidget(m_save);
-    row->addWidget(m_cancel);
+    row->addWidget(m_preview);
     row->addWidget(m_publish);
-    row->addWidget(m_publishRevision);
-    row->addWidget(m_revisions);
-    row->addWidget(m_attachments);
+    row->addWidget(m_more);
 
-    connect(m_edit, &QPushButton::clicked, this, &DocumentPageToolbar::editRequested);
     connect(m_save, &QPushButton::clicked, this, &DocumentPageToolbar::saveRequested);
-    connect(m_cancel, &QPushButton::clicked, this, &DocumentPageToolbar::cancelRequested);
-    connect(m_history, &QPushButton::clicked, this, &DocumentPageToolbar::historyRequested);
-    connect(m_publish, &QPushButton::clicked, this, &DocumentPageToolbar::publishRequested);
-    connect(m_publishRevision, &QPushButton::clicked, this,
-            &DocumentPageToolbar::publishRevisionRequested);
-    connect(m_revisions, &QPushButton::clicked, this, &DocumentPageToolbar::revisionsRequested);
+    connect(m_preview, &QPushButton::clicked, this, [this] {
+        if (m_previewing) {
+            emit backToEditingRequested();
+        } else {
+            emit previewRequested();
+        }
+    });
 
-    // clicked, not toggled: setAttachmentsState() sets the check mark itself
-    // whenever the column reports its own fold, and toggled would read that
-    // back as a press.
-    connect(m_attachments, &QPushButton::clicked, this,
-            [this](bool shown) { emit attachmentsToggleRequested(shown); });
+    // One button, two meanings: a Collection page publishes itself, a page of
+    // a Manual publishes the whole manual (§6.2 of the management spec). The
+    // row knows which because showFor() was told the document's kind.
+    connect(m_publish, &QPushButton::clicked, this, [this] {
+        if (m_canPublishManual) {
+            emit publishRevisionRequested();
+        } else {
+            emit publishRequested();
+        }
+    });
+
+    connect(m_history, &QAction::triggered, this, &DocumentPageToolbar::historyRequested);
+    connect(m_revisions, &QAction::triggered, this, &DocumentPageToolbar::revisionsRequested);
+    connect(m_compare, &QAction::triggered, this,
+            &DocumentPageToolbar::compareWithPublishedRequested);
+    connect(m_discardDraft, &QAction::triggered, this,
+            &DocumentPageToolbar::discardDraftRequested);
 
     showNothing();
 }
@@ -88,90 +92,78 @@ QPushButton* DocumentPageToolbar::makeButton(const QString& text, const QString&
 
 void DocumentPageToolbar::showNothing()
 {
-    m_revision->clear();
-    m_editing          = false;
+    m_previewing       = false;
     m_anyPage          = false;
+    m_editable         = false;
     m_canPublishPage   = false;
     m_canPublishManual = false;
-    m_hasRevisions     = false;
 
-    m_edit->setEnabled(false);
     m_history->setEnabled(false);
-    m_attachments->setVisible(false);
+    m_revisions->setEnabled(false);
+    m_compare->setEnabled(false);
+    m_discardDraft->setEnabled(false);
     updateButtons();
 }
 
 void DocumentPageToolbar::showFor(const DocumentPageState& state, const DocumentSpace& space,
-                                  const QString& revisionLine, bool editable)
+                                  const QString& publishLabel, bool editable)
 {
-    m_editing = false;
-    m_anyPage = true;
+    m_previewing = false;
+    m_anyPage    = true;
+    m_editable   = editable;
 
-    // §5: a never-published page shows its draft, marked as such — so nobody
-    // mistakes work in progress for the controlled document.
-    m_revision->setText(revisionLine.isEmpty() ? tr("Draft — not published") : revisionLine);
-
-    m_edit->setEnabled(editable);
-    m_edit->setToolTip(editable
-                           ? QString()
-                           : tr("This library is managed at the office and is read-only here."));
-
-    // History needs something published to show, and nothing else: reading it
-    // is allowed wherever the page is (§2).
-    m_history->setEnabled(state.hasPublished);
-
-    // §6.2: a page of a manual has no Publish of its own — it is published
-    // with the manual's next revision. The manual's own two buttons take its
-    // place (§2.3).
+    // §6.2: a page of a manual has no Publish of its own — pressing Publish
+    // on one publishes the manual's next revision.
     m_canPublishPage   = editable && !space.isManual();
     m_canPublishManual = editable && space.isManual();
-    m_hasRevisions     = space.isManual();
 
-    // Its text **or** its files: a Collection page whose only change is an
+    // §2: "It shows the number it will create."
+    m_publish->setText(publishLabel.isEmpty() ? tr("&Publish…") : publishLabel);
+
+    // **A manual's button cannot be judged from one page.** Publishing a
+    // manual covers every section of it, so it is publishable when *any*
+    // section has changed — which this page's state does not know. It stays
+    // enabled for a Manual and the publish dialog says if there is nothing
+    // pending, exactly as it did before the redesign.
+    //
+    // A Collection page publishes itself, so there its own state is the right
+    // question. Its text **or** its files: a page whose only change is an
     // attached form is as publishable as one whose words changed
-    // (documents-layout-spec.md §1.3). Asking hasDraft() here is what made it
-    // unpublishable.
-    m_publish->setEnabled(state.unpublishedChanges);
+    // (documents-layout-spec.md §1.3).
+    m_publish->setEnabled(space.isManual() ? true : state.unpublishedChanges);
 
-    // §6: the toggle shows for a page, with the count the column reports.
-    m_attachments->setVisible(true);
+    // Reading a history needs something published and nothing else: a vessel
+    // may read a company manual's history, and only Restore is refused.
+    m_history->setEnabled(state.hasPublished);
+    m_revisions->setEnabled(space.isManual());
+    m_compare->setEnabled(state.hasPublished && state.unpublishedChanges);
+
+    // §2: "On a never-published page it is not offered (Delete is)." Delete
+    // is the tree's, which is where a section is removed.
+    m_discardDraft->setEnabled(editable && state.hasPublished && state.page.hasDraft());
 
     updateButtons();
 }
 
-void DocumentPageToolbar::setEditing(bool editing)
+void DocumentPageToolbar::setPreviewing(bool previewing)
 {
-    m_editing = editing;
+    m_previewing = previewing;
     updateButtons();
 }
 
-// §4: Edit, History, Publish… and Revisions… belong to reading; Save and
-// Cancel belong to editing, in the same place. "You publish what you have
-// saved", so the publishing buttons are not merely greyed while editing —
-// they are gone, and cannot be pressed with half a page typed.
-//
-// The Attachments toggle stays in both modes: attaching a form to a page is
-// part of editing it, and it is the only way back to a folded column.
+// §2: while previewing, the only thing to do is come back — publishing from
+// a preview would mean publishing what you are only looking at, and the two
+// presses are one apart.
 void DocumentPageToolbar::updateButtons()
 {
-    m_save->setVisible(m_editing);
-    m_cancel->setVisible(m_editing);
+    m_preview->setText(m_previewing ? tr("&Back to editing") : tr("Pre&view"));
+    m_preview->setVisible(m_anyPage);
 
-    m_edit->setVisible(!m_editing);
-    m_history->setVisible(!m_editing);
+    // Save is for a page that can be changed. A read-only page has nothing to
+    // save and showing a dead button invites the question why.
+    m_save->setVisible(m_anyPage && m_editable && !m_previewing);
 
-    m_publish->setVisible(!m_editing && m_anyPage && m_canPublishPage);
-    m_publishRevision->setVisible(!m_editing && m_anyPage && m_canPublishManual);
-    m_revisions->setVisible(!m_editing && m_anyPage && m_hasRevisions);
-}
-
-void DocumentPageToolbar::setAttachmentsState(bool shown, int count)
-{
-    // §6: "an Attachments (2) toggle button" — the count on the button as
-    // well as on the strip, so a reader with the column folded still knows
-    // there are files.
-    m_attachments->setChecked(shown);
-    m_attachments->setText(tr("Attachments (%1)").arg(count));
-    m_attachments->setToolTip(shown ? tr("Hide the attachments")
-                                    : tr("Show the attachments"));
+    m_publish->setVisible(m_anyPage && !m_previewing
+                          && (m_canPublishPage || m_canPublishManual));
+    m_more->setVisible(m_anyPage && !m_previewing);
 }

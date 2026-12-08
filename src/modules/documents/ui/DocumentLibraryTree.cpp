@@ -5,6 +5,8 @@
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentLibraryTrail.h"
+#include "modules/documents/ui/DocumentLibraryDrops.h"
+#include "modules/documents/ui/DocumentLibraryTreeFilter.h"
 #include "modules/documents/ui/DocumentLibraryTreeActions.h"
 #include "modules/documents/ui/DocumentLibraryTreeMenus.h"
 
@@ -31,8 +33,9 @@ DocumentLibraryTree::DocumentLibraryTree(
           folders, folderMoves, folderRemovals, documents, documentWrites, standardFolders,
           standardStructure, pages, pageMoves, pageRemovals, revisions, publisher, lookups,
           creation, this))
+    , m_drops(std::make_unique<DocumentLibraryDrops>(pageMoves, folderMoves, documentWrites))
 {
-    m_tree = new QTreeWidget(this);
+    m_tree = new DocumentLibraryDropTree(this);
     m_tree->setObjectName(QStringLiteral("documentLibraryTree"));
     m_tree->setHeaderHidden(true);
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -57,8 +60,42 @@ DocumentLibraryTree::DocumentLibraryTree(
                 }
                 emit nodeSelected(node);
             });
+    // §8: the "+ Add section" row is a button, not a selection. Clicked, it
+    // selects the document it belongs to and creates another section in it,
+    // which is what the New ▾ item and the right-click item already do.
+    connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {
+        const QString documentId = DocumentLibraryTreeBuilder::addRowDocumentId(item);
+        if (documentId.isEmpty()) {
+            return;
+        }
+        select(documentId, /*isFolder=*/false);
+        m_actions->newChild();
+    });
+
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this,
             &DocumentLibraryTree::showContextMenu);
+
+    // documents-editor-redesign-spec.md §8: drag and drop. The rules and the
+    // moves are DocumentLibraryDrops'; the tree only reports the gesture.
+    // A refusal has to be cheap, because it is asked on every movement of
+    // the pointer, so a read-only library is answered here rather than by
+    // a query.
+    m_tree->setDropRules(
+        [this](const QTreeWidgetItem* dragged, const QTreeWidgetItem* onto,
+               DocumentLibraryDropTree::Where where) {
+            return m_editable && m_drops->allows(dragged, onto, where);
+        },
+        [this](const QTreeWidgetItem* dragged, const QTreeWidgetItem* onto,
+               DocumentLibraryDropTree::Where where) {
+            if (!m_drops->perform(dragged, onto, where)) {
+                QMessageBox::warning(this, tr("Could not move that"),
+                                     m_drops->errorString());
+            }
+            // Rebuilt from what was written, never from the gesture: a row
+            // moved in the widget alone would be put back by the next read.
+            reload();
+            emit libraryChanged();
+        });
 
     connect(m_menus.get(), &DocumentLibraryTreeMenus::compareWithPublishedRequested, this,
             &DocumentLibraryTree::compareWithPublishedRequested);
@@ -153,6 +190,7 @@ void DocumentLibraryTree::reload()
         const QSignalBlocker blocker(m_tree);
         m_builder->fill(m_tree, m_contents, &m_pageTitles, &m_documentRevisions);
         DocumentLibraryTreeBuilder::restoreSelection(m_tree, previous);
+        DocumentLibraryTreeFilter::apply(m_tree, m_filterText);
     }
 
     // Reported once, not once per row: a tree that stopped to complain about
@@ -312,4 +350,13 @@ QStringList DocumentLibraryTree::trailFor(const DocumentLibraryNode& node) const
     // Pure list walking over what is already loaded, so it lives beside this
     // class rather than in it (CLAUDE.md §9).
     return DocumentLibraryTrail::forNode(node, m_contents, m_pageTitles);
+}
+
+void DocumentLibraryTree::applyFilter(const QString& text)
+{
+    // Remembered, because a reload rebuilds every row: without this, adding
+    // a section while the filter was on would show the whole library again
+    // with the box still full.
+    m_filterText = text;
+    DocumentLibraryTreeFilter::apply(m_tree, m_filterText);
 }

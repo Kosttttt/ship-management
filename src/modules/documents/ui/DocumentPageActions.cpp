@@ -46,6 +46,21 @@ bool DocumentPageActions::saveDraft(const QString& pageId, const QString& title,
     return true;
 }
 
+bool DocumentPageActions::saveDraftQuietly(const QString& pageId, const QString& title,
+                                           const QString& content, QString* error)
+{
+    if (pageId.isEmpty()) {
+        *error = translated("no page is open");
+        return false;
+    }
+    if (!m_pages.saveDraft(pageId, title, content)) {
+        *error = m_pages.errorString();
+        return false;
+    }
+    error->clear();
+    return true;
+}
+
 bool DocumentPageActions::discardDraft(const QString& pageId)
 {
     if (pageId.isEmpty()) {

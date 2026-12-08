@@ -10,7 +10,7 @@ class LookupItemRepository;
 class QListWidget;
 class QPushButton;
 
-// One editable short list, with Add, Rename, Up, Down and Retire
+// One editable short list, with Add, Rename, Up, Down, Retire and Delete
 // (document-control-register-spec.md §4). Vessel types in Settings, owner
 // departments and change types in Documents.
 //
@@ -67,6 +67,9 @@ private:
     void move(bool up);
     void toggleRetired();
 
+    // §9.1, and only ever reachable when the button is enabled.
+    void removeEntry();
+
     LookupItemRepository& m_lookups;
     QString               m_listKey;
     QString               m_singular;
@@ -78,6 +81,7 @@ private:
     QPushButton* m_up     = nullptr;
     QPushButton* m_down   = nullptr;
     QPushButton* m_retire = nullptr;
+    QPushButton* m_delete = nullptr;
 
     QList<LookupItem> m_items;
 };

@@ -1,56 +1,58 @@
 #include "modules/documents/ui/DocumentPageEditor.h"
 
+#include "modules/documents/ui/DocumentBoxes.h"
 #include "modules/documents/ui/DocumentEditorToolbar.h"
+#include "modules/documents/ui/DocumentTableTools.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 
 #include <QKeyEvent>
-#include <QLineEdit>
+#include <QMenu>
 #include <QToolBar>
 #include <QVBoxLayout>
 
 DocumentPageEditor::DocumentPageEditor(DocumentImageStore& images, QWidget* parent)
     : QWidget(parent)
 {
-    m_titleEdit = new QLineEdit(this);
-    m_titleEdit->setObjectName(QStringLiteral("pageTitleEdit"));
-
     m_editor = new DocumentRichEdit(images, this);
     m_editor->setObjectName(QStringLiteral("documentEditor"));
     m_toolbar = new DocumentEditorToolbar(m_editor, this);
 
-    // §4: no Save / Cancel row at the bottom. The editor gets that space, and
-    // the two buttons live in the header row above the page.
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(m_titleEdit);
     layout->addWidget(m_toolbar->bar());
+    // §3's contextual table bar, under the toolbar. It hides itself unless
+    // the cursor is in a table.
+    layout->addWidget(m_toolbar->tableBar());
     layout->addWidget(m_editor, 1);
+
+    connect(m_editor, &DocumentRichEdit::textChanged, this, [this] {
+        if (!m_opening) {
+            emit contentChanged();
+        }
+    });
+
+    // §3, §5: the right-click menu offers the same table items as the bar,
+    // and a box's own two items. Each class adds what it knows about, so
+    // this stays one line per thing rather than a menu built here.
+    connect(m_editor, &DocumentRichEdit::contextMenuBuilding, this, [this](QMenu* menu) {
+        m_toolbar->tableTools()->addItemsTo(menu);
+        DocumentBoxes::addItemsTo(menu, m_editor);
+    });
 }
 
-void DocumentPageEditor::startFrom(const QString& title, const QString& content)
+void DocumentPageEditor::startFrom(const QString& content)
 {
-    m_titleEdit->setText(title);
+    m_opening = true;
     m_editor->setHtml(content);
+    m_opening = false;
 
-    // Read back rather than kept from the arguments: the rich-text editor
+    // Read back rather than kept from the argument: the rich-text editor
     // rewrites the HTML it is given, so comparing the caller's string against
     // what the editor holds would report a change on every page that was
     // merely opened.
-    m_openedTitle   = m_titleEdit->text();
     m_openedContent = m_editor->toHtml();
 
     m_editor->setFocus();
-}
-
-void DocumentPageEditor::selectTitle()
-{
-    m_titleEdit->setFocus();
-    m_titleEdit->selectAll();
-}
-
-QString DocumentPageEditor::title() const
-{
-    return m_titleEdit->text().trimmed();
 }
 
 QString DocumentPageEditor::content() const
@@ -60,20 +62,13 @@ QString DocumentPageEditor::content() const
 
 bool DocumentPageEditor::hasUnsavedEdits() const
 {
-    return m_titleEdit->text() != m_openedTitle || m_editor->toHtml() != m_openedContent;
+    return m_editor->toHtml() != m_openedContent;
 }
 
 void DocumentPageEditor::keyPressEvent(QKeyEvent* event)
 {
     if (event->matches(QKeySequence::Save)) {
         emit saveRequested();
-        event->accept();
-        return;
-    }
-    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
-        // Only reported. Whether anything is thrown away is the view's
-        // question to ask (§4).
-        emit cancelled();
         event->accept();
         return;
     }

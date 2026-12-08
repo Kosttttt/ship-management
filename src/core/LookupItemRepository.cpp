@@ -1,6 +1,7 @@
 #include "core/LookupItemRepository.h"
 
 #include "core/InstallationContext.h"
+#include "core/LookupReferences.h"
 
 #include <QDateTime>
 #include <QSqlDatabase>
@@ -280,6 +281,62 @@ bool LookupItemRepository::move(const QString& itemId, bool up)
     // through this one, because callers ask this class for it.
     if (!m_order.move(itemId, up)) {
         m_errorString = m_order.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool LookupItemRepository::isInUse(const QString& itemId, bool* inUse)
+{
+    m_errorString.clear();
+    if (!LookupReferences::shared().isInUse(m_database, itemId, inUse)) {
+        m_errorString = QStringLiteral("Could not tell whether that entry is in use:\n%1")
+                            .arg(LookupReferences::shared().errorString());
+        return false;
+    }
+    return true;
+}
+
+bool LookupItemRepository::remove(const QString& itemId)
+{
+    m_errorString.clear();
+
+    if (!mayEdit()) {
+        return false;
+    }
+
+    // §9.1: Delete only for an entry nothing refers to. Checked here and not
+    // only in the widget that offers the button — a screen that forgot would
+    // leave a vessel or a revision naming an entry that is no longer there,
+    // and nothing would notice until somebody read the history.
+    bool inUse = false;
+    if (!isInUse(itemId, &inUse)) {
+        return false;
+    }
+    if (inUse) {
+        m_errorString = QStringLiteral(
+            "That entry is in use and cannot be deleted. Retire it instead: it stays on"
+            " everything that already names it and is no longer offered for a new choice.");
+        return false;
+    }
+
+    // Soft delete, as everything in this project is (CLAUDE.md §6.4): the
+    // deletion has to replicate to the other side.
+    QSqlQuery query(m_database);
+    query.prepare(QStringLiteral(
+        "UPDATE lookup_item SET is_deleted = 1, updated_at = ?, updated_by = ?,"
+        " revision = revision + 1 WHERE id = ? AND is_deleted = 0"));
+    query.addBindValue(nowUtc());
+    query.addBindValue(kSystemUser);
+    query.addBindValue(itemId);
+
+    if (!query.exec()) {
+        m_errorString =
+            QStringLiteral("Could not delete the entry:\n%1").arg(query.lastError().text());
+        return false;
+    }
+    if (query.numRowsAffected() == 0) {
+        m_errorString = QStringLiteral("That entry no longer exists.");
         return false;
     }
     return true;

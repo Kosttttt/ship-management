@@ -6,27 +6,21 @@
 class DocumentEditorToolbar;
 class DocumentImageStore;
 class DocumentRichEdit;
-class QLineEdit;
 
-// The editing side of a page: its title and the rich-text editor with its
-// toolbar (document-management-spec.md §5, §6.1).
+// The writing side of a page: the rich-text editor and its toolbar
+// (documents-editor-redesign-spec.md §2, §3).
 //
-// Split from DocumentPageView for size (CLAUDE.md §9) once
-// documents-layout-spec.md §2.3 added two more buttons to that view's
-// toolbar. The seam is the one the view already had inside it: page 0 of its
-// stack reads, page 1 edits, and this is page 1.
+// **The title is no longer here** (§2, §7). It was a box at the top of this
+// widget, reachable only after pressing Edit; it is now part of
+// DocumentPageHeader, where it is edited in place and sits beside the status
+// and the computed section number — the three things that are *about* the
+// page.
 //
-// **No Save / Cancel row of its own any more** (step4-followups-spec.md §4).
-// It had one at the bottom, and the developer found the two buttons below the
-// bottom of the screen with the window maximised — §2 explains why the window
-// was too tall, but a row that can fall off the bottom at all is the wrong
-// place for the only way to keep your work. Save and Cancel now sit in the
-// header row above the page, where Edit was, Confluence-style. The editor
-// keeps the keyboard half of it: **Ctrl+S saves, Esc cancels**.
+// **Esc no longer cancels.** There is no edit mode to leave and nothing to
+// throw away: the draft saves itself. Ctrl+S stays, as "save now".
 //
-// It decides nothing. It is handed a title and some content, it reports that
-// Save was pressed, and what either means is the screen's business — the
-// "discard what you typed?" question included.
+// It decides nothing. It is handed content, it reports that something
+// changed, and when Save was asked for.
 class DocumentPageEditor : public QWidget
 {
     Q_OBJECT
@@ -34,45 +28,45 @@ class DocumentPageEditor : public QWidget
 public:
     DocumentPageEditor(DocumentImageStore& images, QWidget* parent = nullptr);
 
-    // Opens on this title and content, and puts the cursor in the text.
-    void startFrom(const QString& title, const QString& content);
+    // Opens on this content and puts the cursor in the text. Does **not**
+    // report a change: opening a page is not editing it.
+    void startFrom(const QString& content);
 
-    // §5: a brand-new section opens with its **title selected**, ready to
-    // type over, because the first thing anybody does with "1 General" is
-    // name it something else.
-    void selectTitle();
-
-    QString title() const;
     QString content() const;
 
-    // Whether anything has been typed since startFrom(). What Esc and Cancel
-    // ask before throwing the edit away (§4) — compared against what the
-    // editor opened on rather than tracked with a flag, so an edit that was
-    // typed and then undone back to where it started counts as no change.
+    // The text widget itself, for §7's outline to read the headings out of
+    // and to scroll. Exposed rather than wrapped: the outline needs a live
+    // document and a cursor, which is the widget, and five forwarding
+    // methods would say less.
+    DocumentRichEdit* editor() const { return m_editor; }
+
+    // Whether anything has been typed since startFrom() — compared against
+    // what the editor opened on rather than tracked with a flag, so text that
+    // was typed and then undone counts as no change.
     bool hasUnsavedEdits() const;
 
 signals:
+    // Something was typed. Autosave counts the three seconds from here.
+    void contentChanged();
+
+    // Ctrl+S.
     void saveRequested();
-    void cancelled();
 
 protected:
-    // Ctrl+S and Esc (§4).
-    //
-    // Handled here as well as by the header buttons' own shortcuts, because
-    // the two reach it by different routes: a button shortcut needs the
-    // window to be active, while a key pressed inside the editor arrives
-    // here by ordinary propagation — the rich-text editor handles neither
-    // key, so it passes both up to its parent. One of the two always works,
-    // including in a test with no window on screen.
+    // Ctrl+S reaches this by ordinary propagation from the text editor, which
+    // does not handle it — so it works even in a test with no window on
+    // screen, where a button's shortcut would not.
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
-    DocumentRichEdit*      m_editor    = nullptr;
-    DocumentEditorToolbar* m_toolbar   = nullptr;
-    QLineEdit*             m_titleEdit = nullptr;
+    DocumentRichEdit*      m_editor  = nullptr;
+    DocumentEditorToolbar* m_toolbar = nullptr;
 
-    // What startFrom() opened on, for hasUnsavedEdits(). Compared as the
-    // editor itself reports them.
-    QString m_openedTitle;
+    // What startFrom() opened on, for hasUnsavedEdits().
     QString m_openedContent;
+
+    // True while startFrom() is running, so the editor's own
+    // textChanged — which setHtml() fires — is not reported as the reader
+    // typing. Without it, opening any page would start the autosave clock.
+    bool m_opening = false;
 };

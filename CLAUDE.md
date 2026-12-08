@@ -371,17 +371,28 @@ Rules going forward:
      Cancel in the header while editing, a new Manual that starts with a
      section to write in, and an attention line that names each module's
      count in its own words (`docs/step4-followups-spec.md`) — **done**
-  5. People & sign-in + approval workflow — who you are, Under Review and
+  5. Editor and library redesign — no edit mode and autosaved drafts, an
+     icon toolbar with a contextual table bar, computed section numbers,
+     Warning/Caution/Note boxes, pictures that resize and move, the "On
+     this page" outline, the library filter and drag-and-drop, and Delete
+     for unused list entries
+     (`docs/documents-editor-redesign-spec.md`) — **done**
+  6. Word import — a `.docx` split into sections by its headings
+  7. Printed output — PDF and direct print; company logo, header and
+     footer (manual name and number, revision, date of issue, page x of y);
+     Record of Revisions; List of Effective Pages; change bars
+  8. People & sign-in + approval workflow — who you are, Under Review and
      Approved. Identity arrives here; roles and permissions still stay last.
-  6. Printed output — PDF/`.odt`, change bars, Record of Revisions, List of
-     Effective Pages, "Print changed pages", and the printed register
-  7. Office → vessel distribution & acknowledgement — packages, the
+  9. Office → vessel distribution & acknowledgement — packages, the
      master's receipt, and the first use of "applies to" and the effective
      date to decide what goes where
-  8. Forms, checklists & records
-  9. Audit reports & dashboard
-  Links between pages + templates come after 7, unless the developer asks
-  sooner. Steps 5–9 get their own specs when they come up.
+  10. Forms, checklists & records
+  11. Audit reports & dashboard
+  Later: links between pages, templates, flowcharts in the editor. The
+  developer asked for Word import and printing before sign-in
+  (`docs/documents-editor-redesign-spec.md` §12), which is why 6 and 7
+  now come where 5 and 6 used to. Steps 6–11 get their own specs when
+  they come up.
 - **Not yet started:** ship-to-shore sync, role-based access control
   (deliberately last), the remaining future modules (PMS, spares, purchasing,
   vessel life monitoring, budget, crew), the audit trail viewer.

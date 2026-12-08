@@ -51,7 +51,9 @@ DocumentAttachmentPanel::DocumentAttachmentPanel(DocumentAttachmentRepository& a
 
     // §2.3: Add file stays a button; everything that acts on the selected
     // file moves behind a [...] menu, and onto the right-click menu of a row.
-    m_addButton = new QPushButton(tr("&Add file…"), this);
+    // §1: named for what it does and marked with a +, because "Add file…"
+    // beside a list of files read as a heading rather than a button.
+    m_addButton = new QPushButton(tr("+ &Attach file"), this);
     m_addButton->setObjectName(QStringLiteral("addAttachmentButton"));
 
     m_menuButton = new QToolButton(this);
@@ -187,10 +189,15 @@ void DocumentAttachmentPanel::reload()
     // chose now lasts across pages and across runs, and the rule above is
     // what applies until they have ever chosen one.
     //
+    // documents-editor-redesign-spec.md §1 changed the rule it applies
+    // until then: open, even with no files in it. Folded-when-empty hid the
+    // only way to attach one, which is how the developer came to report
+    // that they could not find attaching at all.
+    //
     // Not read back from the widget: QWidget::isVisible() is false for every
     // child of a window that has not been shown yet, so asking it would have
     // left the section folded on a page that has files.
-    setFolded(DocumentWidgetState::foldedState(foldKey(), m_loaded.isEmpty()));
+    setFolded(DocumentWidgetState::foldedState(foldKey(), false));
     updateButtons();
 }
 

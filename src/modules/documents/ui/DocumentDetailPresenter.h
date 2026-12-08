@@ -69,6 +69,9 @@ private:
     void showFile();
     void showPage();
 
+    // §2's "Publish Rev N": the number the button says it will create.
+    QString publishLabelFor(const DocumentPageState& state);
+
     // §6: the right column is a page's attachments. For anything else it
     // becomes a strip saying why, rather than disappearing — which is what
     // left the developer with no way to bring it back (§1).

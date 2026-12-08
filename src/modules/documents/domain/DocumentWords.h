@@ -50,15 +50,19 @@ QString kind(SpaceKind kind);
 QString kindCapitalised(SpaceKind kind);
 
 // **What the first section or page of a brand-new document is called**
-// (step4-followups-spec.md §5): "1 General" in a Manual, "New page" in a
+// (step4-followups-spec.md §5): "General" in a Manual, "New page" in a
 // Collection. Empty for a File document, which has no children.
 //
 // A new Manual used to arrive empty, so writing the first word took three
 // steps — New Manual, then New section, then Edit. It now arrives with one
 // section, open for editing with its title selected, and these are the names
-// it starts with. "1 General" because that is what the first section of a
-// company manual is in practice, and because a numbered title is a hint
-// about what the rest should look like.
+// it starts with.
+//
+// **"General", not "1 General"** (documents-editor-redesign-spec.md §4): the
+// number is computed from the section's position and drawn in front of the
+// title, so a stored "1 General" would show as "1 1 General" and would be
+// wrong the moment a section was inserted above it. The follow-ups round
+// wrote the number into the title because nothing computed one yet.
 QString firstChildTitle(SpaceKind kind);
 
 } // namespace DocumentWords

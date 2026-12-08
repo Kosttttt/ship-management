@@ -1,13 +1,21 @@
 #include "modules/documents/ui/DocumentRichEdit.h"
 
 #include "modules/documents/data/DocumentImageStore.h"
+#include "modules/documents/ui/DocumentPictureActions.h"
+#include "modules/documents/ui/DocumentPictureTools.h"
 #include "modules/documents/ui/WordPasteCleaner.h"
 
 #include <QImage>
+#include <QContextMenuEvent>
+#include <QKeyEvent>
+#include <QMenu>
 #include <QMimeData>
+#include <QMouseEvent>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QTextDocument>
 #include <QTextImageFormat>
+#include <QTextList>
 #include <QUrl>
 
 namespace {
@@ -67,6 +75,9 @@ DocumentRichEdit::DocumentRichEdit(DocumentImageStore& images, QWidget* parent)
     // content is loaded, or the first page would draw its pictures as
     // missing and only later ones would work.
     setDocument(new StoredImageDocument(images, this));
+
+    m_pictures       = new DocumentPictureTools(this);
+    m_pictureActions = new DocumentPictureActions(*m_pictures, this);
 }
 
 bool DocumentRichEdit::insertStoredImage(const QImage& image, QString* error)
@@ -149,4 +160,116 @@ void DocumentRichEdit::insertFromMimeData(const QMimeData* source)
     // Plain text, or something nothing above could use: QTextEdit's own
     // handling, which inserts the text and nothing else.
     QTextEdit::insertFromMimeData(source);
+}
+
+// §3: "Tab / Shift+Tab in a list". Outside a list both keys fall through to
+// QTextEdit, where Tab moves between cells of a table and inserts a tab
+// elsewhere — both of which are what a reader expects there.
+void DocumentRichEdit::keyPressEvent(QKeyEvent* event)
+{
+    // Typing ends a picture selection: the frame would otherwise be left
+    // drawn around something the cursor is no longer on. The editor cursor
+    // keeps the selection, so Delete still deletes the picture.
+    m_pictures->clearSelection();
+
+    const bool tab      = event->key() == Qt::Key_Tab;
+    const bool backTab  = event->key() == Qt::Key_Backtab
+                         || (tab && event->modifiers().testFlag(Qt::ShiftModifier));
+    QTextList* list = textCursor().currentList();
+
+    if (list != nullptr && (tab || backTab)) {
+        QTextListFormat format = list->format();
+        format.setIndent(qMax(1, format.indent() + (backTab ? -1 : 1)));
+        list->setFormat(format);
+        event->accept();
+        return;
+    }
+    QTextEdit::keyPressEvent(event);
+}
+
+void DocumentRichEdit::contextMenuEvent(QContextMenuEvent* event)
+{
+    // The cursor goes where the pointer is first, so the items act on what
+    // was right-clicked rather than on wherever the cursor happened to be.
+    // A picture under the pointer is selected instead of putting a caret
+    // beside it, so §6's items act on the picture that was clicked.
+    if (!m_pictures->selectAt(event->pos())) {
+        setTextCursor(cursorForPosition(event->pos()));
+    }
+
+    QMenu* menu = createStandardContextMenu(event->pos());
+    m_pictureActions->addItemsTo(menu);
+    emit contextMenuBuilding(menu);
+    menu->exec(event->globalPos());
+    delete menu;
+}
+
+void DocumentRichEdit::mousePressEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        // A corner handle first: it sits on the edge of the picture, so a
+        // press there must mean resize and not select-and-move.
+        if (m_pictures->beginResize(event->pos())) {
+            event->accept();
+            return;
+        }
+        if (m_pictures->selectAt(event->pos())) {
+            // Selected; and if this press turns into a drag, it moves.
+            m_pictures->beginMove(event->pos());
+            event->accept();
+            return;
+        }
+    }
+    QTextEdit::mousePressEvent(event);
+}
+
+void DocumentRichEdit::mouseMoveEvent(QMouseEvent* event)
+{
+    if (m_pictures->isResizing()) {
+        m_pictures->updateResize(event->pos());
+        event->accept();
+        return;
+    }
+    if (m_pictures->isMoving()) {
+        viewport()->setCursor(Qt::DragMoveCursor);
+        event->accept();
+        return;
+    }
+
+    QTextEdit::mouseMoveEvent(event);
+
+    // The pointer says what a drag would do. Done after QTextEdit has had
+    // its say, so it is this shape and not the I-beam that survives.
+    const int handle = m_pictures->handleAt(event->pos());
+    if (handle >= 0) {
+        viewport()->setCursor(handle == 0 || handle == 3 ? Qt::SizeFDiagCursor
+                                                         : Qt::SizeBDiagCursor);
+    }
+}
+
+void DocumentRichEdit::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (m_pictures->isResizing()) {
+        m_pictures->endResize();
+        event->accept();
+        return;
+    }
+    if (m_pictures->isMoving()) {
+        m_pictures->endMove(event->pos());
+        viewport()->unsetCursor();
+        event->accept();
+        return;
+    }
+    QTextEdit::mouseReleaseEvent(event);
+}
+
+void DocumentRichEdit::paintEvent(QPaintEvent* event)
+{
+    QTextEdit::paintEvent(event);
+
+    // Over the page, never into it: the frame and its handles are the
+    // editor's own drawing and are not part of the content, so nothing of
+    // them reaches the saved HTML.
+    QPainter painter(viewport());
+    m_pictures->drawFrame(painter);
 }

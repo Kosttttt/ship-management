@@ -29,7 +29,8 @@ class DocumentSpaceWrites;
 class DocumentStandardFolderApplier;
 class DocumentStandardFolders;
 class QPoint;
-class QTreeWidget;
+class DocumentLibraryDrops;
+class DocumentLibraryDropTree;
 
 // **One tree**: folders → documents → the chapters and sections of a Manual
 // or the pages of a Collection (document-library-spec.md §5).
@@ -76,6 +77,16 @@ public:
 
     // Re-reads everything, keeping the selection by id.
     void reload();
+
+    // **§8's filter box**: narrows the tree to the rows whose words contain
+    // this text, with their parents left visible so a match can be seen in
+    // its place. An empty text shows everything again.
+    //
+    // Hiding rows rather than re-reading: the filter answers while the
+    // reader types, and a query per keystroke on a library of several
+    // hundred documents would not. The words it matches are the ones on
+    // screen, numbers included, which is what §8 asks for.
+    void applyFilter(const QString& text);
 
     // §3.5: whether withdrawn documents are in the tree at all. Remembered
     // by the toolbar that offers it, not here — this only shows what it is
@@ -196,7 +207,13 @@ private:
     // What those items, §3's buttons and the middle column all do.
     std::unique_ptr<DocumentLibraryTreeActions> m_actions;
 
-    QTreeWidget* m_tree = nullptr;
+    // §8: what a drop may do, and the existing move code that does it.
+    std::unique_ptr<DocumentLibraryDrops> m_drops;
+
+    DocumentLibraryDropTree* m_tree = nullptr;
+
+    // §8's filter text, so a reload can put it back on the new rows.
+    QString m_filterText;
 
     QString m_vesselId; // empty = the Company library
 

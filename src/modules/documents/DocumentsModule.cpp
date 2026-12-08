@@ -1,5 +1,6 @@
 #include "modules/documents/DocumentsModule.h"
 
+#include "core/LookupReferences.h"
 #include "core/LookupListDefaults.h"
 #include "modules/documents/ui/DocumentSearchPanel.h"
 #include "modules/documents/ui/DocumentsWidget.h"
@@ -53,6 +54,19 @@ DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationConte
     , m_files(QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
                   .filePath(QStringLiteral("Ship Management/document-attachments")))
 {
+    // documents-editor-redesign-spec.md §9.1: this module's four references
+    // to the editable lists, declared where they are owned. Nothing outside
+    // this module knows these columns exist, and the shared list editor can
+    // still tell whether a vessel type or a department is in use.
+    LookupReferences::shared().declare(QStringLiteral("document_space"),
+                                      QStringLiteral("owner_department_id"));
+    LookupReferences::shared().declare(QStringLiteral("document_applies_to"),
+                                      QStringLiteral("vessel_type_id"));
+    LookupReferences::shared().declare(QStringLiteral("document_space_revision"),
+                                      QStringLiteral("change_type_id"));
+    LookupReferences::shared().declare(QStringLiteral("document_page_revision"),
+                                      QStringLiteral("change_type_id"));
+
     // Copies left behind by a program that closed badly (§1.4). At the start,
     // because the start is the only moment anybody is certain nothing is
     // using them.

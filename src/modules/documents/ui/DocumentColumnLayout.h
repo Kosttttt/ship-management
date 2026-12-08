@@ -3,9 +3,8 @@
 #include <QList>
 #include <QObject>
 
-class DocumentAttachmentPanel;
+class DocumentSideColumn;
 class DocumentLibraryPanel;
-class DocumentPageView;
 class QSplitter;
 
 // **How the three columns fold, and how they come back**
@@ -18,8 +17,9 @@ class QSplitter;
 //
 //  - folding is a **state**, not a splitter dragged to zero — so a drag that
 //    tries to shut a column is read as a fold, which leaves a labelled strip;
-//  - the Attachments toggle above the page is a second way to the same
-//    column, and shows the same count;
+//  - documents-editor-redesign-spec.md §1 retired the Attachments toggle
+//    above the page: attachments are a section of the right-hand column
+//    now, so the column's own strip is the one way back;
 //  - Reset layout puts the default widths back and opens both side panels.
 //
 // Split from DocumentsWidget for size (CLAUDE.md §9). The seam is a real one:
@@ -34,7 +34,7 @@ public:
     // only moves them, so it is parented to the splitter and owns none of
     // them.
     DocumentColumnLayout(QSplitter* splitter, DocumentLibraryPanel* library,
-                         DocumentAttachmentPanel* attachments, DocumentPageView* page);
+                         DocumentSideColumn* side);
 
     // §6's Reset layout: the default widths, both side panels open, and the
     // remembered values forgotten — or the next start would put the reader
@@ -53,6 +53,5 @@ public:
 private:
     QSplitter*               m_splitter    = nullptr;
     DocumentLibraryPanel*    m_library     = nullptr;
-    DocumentAttachmentPanel* m_attachments = nullptr;
-    DocumentPageView*        m_page        = nullptr;
+    DocumentSideColumn*      m_side        = nullptr;
 };

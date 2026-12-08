@@ -31,6 +31,14 @@ public:
 
     bool saveDraft(const QString& pageId, const QString& title, const QString& content);
 
+    // **Autosave's save** (documents-editor-redesign-spec.md §2): no dialog
+    // when it fails. A failed autosave is shown in the page's own status line
+    // in red and retried every ten seconds, and a message box on that cycle
+    // would make the application unusable until the cause was fixed. The
+    // reason comes back in `error` so the status line can name it.
+    bool saveDraftQuietly(const QString& pageId, const QString& title, const QString& content,
+                          QString* error);
+
     // Asks first: a discarded draft cannot be got back, which is not true of
     // anything else on this screen.
     bool discardDraft(const QString& pageId);

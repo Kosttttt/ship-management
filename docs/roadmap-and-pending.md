@@ -24,21 +24,40 @@ get lost, a checked copy of the database before any migration
 control register** ✅ — document numbers, owner departments, change type
 and effective date on every revision, status, superseded marks, archive,
 review dates and alerts, the register with filters and CSV, applies-to,
-Rev 0, three editable lists (`docs/document-control-register-spec.md`).
+Rev 0, three editable lists (`docs/document-control-register-spec.md`);
+**4b the follow-ups after the on-screen check** ✅ — the shared `src/widgets/`
+library, a window that fits the screen, Settings in tabs, Save and Cancel
+in the header while editing, a new Manual that starts with a section to
+write in, an attention line in each module's own words
+(`docs/step4-followups-spec.md`); **5 the editor and library redesign** ✅
+— no edit mode and drafts that save themselves, an icon toolbar with a
+contextual table bar, computed section numbers, Warning/Caution/Note
+boxes, pictures that resize and move, the "On this page" outline, the
+library filter and drag-and-drop, and Delete for an unused list entry
+(`docs/documents-editor-redesign-spec.md`).
 
 The build order from here (`CLAUDE.md` §11):
 
-- **5 people & sign-in + approval workflow** — who you are, Under Review
+- **6 Word import** — a `.docx` split into sections by its headings. A
+  `.docx` is a ZIP of XML and Qt reads neither, so this one starts with a
+  decision: a third-party dependency (`CLAUDE.md` §2 — ask first) or a
+  reader written here against the part of the format that matters.
+- **7 printed output** — PDF and direct print; company logo, header and
+  footer (manual name and number, revision, date of issue, page x of y);
+  Record of Revisions; List of Effective Pages; change bars.
+- **8 people & sign-in + approval workflow** — who you are, Under Review
   and Approved. Identity arrives here; roles and permissions stay last.
-- **6 printed output** — PDF / `.odt`, change bars, Record of Revisions,
-  List of Effective Pages, "Print changed pages", and the printed register.
-- **7 office → vessel distribution & acknowledgement** — packages, the
+- **9 office → vessel distribution & acknowledgement** — packages, the
   master's receipt, and the first use of "applies to" and the effective
   date to decide what goes where.
-- **8 forms, checklists & records.**
-- **9 audit reports & dashboard.**
-- **Links between pages + templates** — after 7, unless the developer asks
-  sooner.
+- **10 forms, checklists & records.**
+- **11 audit reports & dashboard.**
+- **Later: links between pages, templates, flowcharts in the editor.**
+
+Word import and printing moved ahead of sign-in because the developer asked
+for them in that order (`docs/documents-editor-redesign-spec.md` §12): a
+manual that exists as a `.docx` has to get into the program before
+who-signs-what is worth building.
 
 Two kinds of space: **Manual** spaces publish a whole-manual revision
 ("SMS Manual Rev 8"); **Collection** spaces (circulars, forms, each
@@ -96,6 +115,27 @@ otherwise meet them as a surprise.
   `AttentionCounts::sweep()` collects one phrase per provider;
   `app/AttentionNavigation` holds the one `qobject_cast` per module that
   decides what a View press shows.
+- **`widgets/IconToolbar`** (step 5 §3): a row of icon buttons in named
+  groups that folds whatever does not fit into a `»` menu rather than
+  clipping it, with `layOutFor(int availableWidth)` so a test can ask for a
+  narrow bar without a window — a widget that has never been shown gets no
+  resize event, which is how the first version of that test passed while
+  measuring nothing. `widgets/TableGridPicker` (the 8×8 "drag out a table
+  size" grid) went in beside it. Both are the documents editor's today and
+  any module's tomorrow; they are why `src/widgets/` exists.
+- **`core/LookupReferences`** (step 5 §9.1): how "is this list entry still
+  in use?" is answered across modules without core including a module's
+  header, which `CLAUDE.md` §5 forbids. Each owner declares its own column
+  into a shared registry — core declares `vessel.vessel_type_id` in its own
+  constructor, the documents module its four in `DocumentsModule`'s — and
+  `LookupItemRepository::isInUse()` asks every declared column. **A module
+  that adds a `list_key` must declare the column that points at it**, or
+  Delete will offer to remove a row its own data depends on. The queries
+  deliberately ignore `is_deleted`: a soft-deleted document still names its
+  department, and undeleting it must not find the department gone.
+- **`LookupListEditor` has a Delete button** (step 5 §9.1): enabled only
+  when the chosen entry is in use nowhere. A query that fails leaves it
+  disabled, because a Delete offered on a guess is worse than no Delete.
 
 ## Certificate Control — complete ✅
 
@@ -128,27 +168,39 @@ Decided, not forgotten:
   could change what the badge counts.
 
 Code size, to tidy when that code is next touched (`CLAUDE.md` §9). Measured
-after the step 4 follow-ups:
+after step 5:
 - `VesselRepository.cpp` (435) — grew by five lines in step 4 for
   `vessel_type_id`, which is one column's worth of read, insert and update.
   §8 of that spec asked for it not to grow further than it had to.
-- **Two screens went over in the follow-ups round and are the next ones to
-  split:** `DocumentsWidget.cpp` (298 → **318**), which gained §5's "open the
-  new section for editing" connection and §6's `showReviewsDue()`, and
-  `DocumentLibraryTree.cpp` (277 → **315**), which gained §5's pending-open
-  record-and-flush. Both are wiring rather than rules, so the seam when they
-  are next touched is the wiring: a `DocumentsWidgetWiring` for the first,
-  and for the second either a small pending-open helper or moving that flow
-  up into the screen.
+- **The two screens flagged in the follow-ups round went further over in step
+  5 and are still the next ones to split:** `DocumentsWidget.cpp` (318 →
+  **359**) and `DocumentLibraryTree.cpp` (315 → **362**), which gained §7's
+  outline wiring and §8's filter and drop wiring. Both are wiring rather than
+  rules, and the seam is the wiring itself — a `DocumentsWidgetWiring` for
+  the first, a pending-open helper or moving that flow up into the screen for
+  the second. Step 5 left them alone on purpose: the three `connect*()`
+  methods of `DocumentsWidget` reach almost every private member and private
+  slot it has, so moving them out would mean making most of the class public,
+  which is a worse file than a long one.
+- **Two more went over in step 5:** `DocumentLibraryTreeBuilder.cpp` (279 →
+  **336**), from §8's italic "+ New section" row and the filter's re-apply,
+  and `LookupItemRepository.cpp` (286 → **343**), from §9.1's `isInUse()` and
+  `remove()`. The builder splits along the kind of row it is building; the
+  repository along the in-use question, which `core/LookupReferences` already
+  holds half of.
+- **Three files were split in step 5 for this rule alone**, and two came
+  down past it: `DocumentPictureActions` out of `DocumentPictureTools`,
+  `DocumentInsertActions` out of `DocumentEditorToolbar` (375 → **276**), and
+  `DocumentPageSaveGuard` out of `DocumentPageView` (365 → **316**). Each
+  header says why, so the next reader does not have to guess at the seam.
+  `DocumentPictureTools.cpp` is **314** after its own split.
 - `ManagedFileStore.cpp` (424), `CertificateListWidget.cpp` (416),
   `CertificateRepository.cpp` (413), `EndorsementRepository.cpp` (401),
   `VesselAttachmentRoots.cpp` (342), `MainWindow.cpp` (332),
   `CertificateCsvImporter.cpp` (311), `DocumentAttachmentRepository.cpp`
   (310), `DocumentPageRepository.cpp` (305),
   `DocumentAttachmentActions.cpp` (303), `CertificateCsvFormat.cpp` (302).
-  Of these only `MainWindow.cpp` was touched in the follow-ups round, and it
-  came out the same length: the certificates `qobject_cast` moved into
-  `app/AttentionNavigation` and took the documents one with it.
+  None of these was touched in step 5.
 - Tests run longer than source by the house habit; the largest are
   `tst_CertificateAttachment.cpp` (711), `tst_DocumentDiscoverability.cpp`
   (682), `tst_ManagedFileStore.cpp` (635) and `tst_Alerts.cpp` (623).
@@ -174,6 +226,13 @@ works).
   the header while editing a page, a new Manual arriving with "1 General"
   already open for typing, and the attention line reading
   "⚠ N certificates · N document reviews need attention".
+- **Documents step 5 on-screen check** — the largest batch yet, and nearly
+  all of it is what only a pair of eyes can judge: the toolbar's icons and
+  its `»` overflow in a narrow window; the computed section numbers; the
+  three boxes; a picture's handles, drag and alignment; the "On this page"
+  outline; the library filter and dragging a section onto another; and the
+  one behaviour that started the round — type in a section, click another
+  section without pressing Save, come back, and the words are still there.
 - **Delete the old `Documents` folder** from the removed version 1.0 by hand —
   the program no longer knows those files exist.
 

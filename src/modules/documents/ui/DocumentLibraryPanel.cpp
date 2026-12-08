@@ -1,6 +1,7 @@
 #include "modules/documents/ui/DocumentLibraryPanel.h"
 
 #include "modules/documents/ui/DocumentLibrarySelector.h"
+#include "modules/documents/ui/DocumentLibraryFilterBox.h"
 #include "modules/documents/ui/DocumentLibraryToolbar.h"
 #include "modules/documents/ui/DocumentLibraryTree.h"
 #include "modules/documents/ui/DocumentLibraryTreeActions.h"
@@ -32,9 +33,17 @@ DocumentLibraryPanel::DocumentLibraryPanel(DocumentLibrarySelector* selector,
     m_toolbar = new DocumentLibraryToolbar(m_body);
     bodyLayout->addWidget(m_toolbar);
 
+    // documents-editor-redesign-spec.md §8: the filter box sits between the
+    // toolbar and the tree, because it is about the tree and not about the
+    // library as a whole.
+    m_filterBox = new DocumentLibraryFilterBox(m_body);
+    bodyLayout->addWidget(m_filterBox);
+
     if (tree != nullptr) {
         tree->setParent(m_body);
         bodyLayout->addWidget(tree, 1);
+        connect(m_filterBox, &QLineEdit::textChanged, tree,
+                &DocumentLibraryTree::applyFilter);
     }
 
     m_foldButton = new QToolButton(this);

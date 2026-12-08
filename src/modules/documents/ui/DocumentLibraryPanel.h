@@ -3,6 +3,7 @@
 #include <QString>
 #include <QWidget>
 
+class DocumentLibraryFilterBox;
 class DocumentLibrarySelector;
 class DocumentLibraryToolbar;
 class DocumentLibraryTree;
@@ -61,7 +62,8 @@ private:
     void updateToolbar();
 
     DocumentLibraryTree*    m_tree    = nullptr;
-    DocumentLibraryToolbar* m_toolbar = nullptr;
+    DocumentLibraryToolbar*   m_toolbar   = nullptr;
+    DocumentLibraryFilterBox* m_filterBox = nullptr;
 
     QToolButton* m_foldButton = nullptr;
     QWidget*     m_body       = nullptr;

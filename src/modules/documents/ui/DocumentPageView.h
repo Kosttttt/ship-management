@@ -7,110 +7,159 @@
 #include <QStringList>
 #include <QWidget>
 
-class DocumentDraftBar;
+class DocumentAutosave;
 class DocumentImageStore;
 class DocumentPageEditor;
+class DocumentPageHeader;
+class DocumentPageSaveGuard;
 class DocumentPageToolbar;
 class DocumentRichEdit;
 class QLabel;
 class QStackedWidget;
 
-// The middle column of the Documents screen (document-management-spec.md
-// §5): a breadcrumb, the row of actions above the page, and then the page —
-// read, or being edited.
+// The middle column of the Documents screen: the page, being written or being
+// read (documents-editor-redesign-spec.md §1, §2, §7).
 //
-// It decides nothing about what may be edited or what publishing means. It
-// shows a page, reports that Save was pressed, and leaves the rest to the
-// screen that owns it. The row of buttons is DocumentPageToolbar's and the
-// editor is DocumentPageEditor's, both beside this class rather than in it
-// (CLAUDE.md §9).
+// **There is no edit mode.** A page this installation may change opens in the
+// editor and saves itself; a page it may not opens in the reading view. That
+// is the whole of §2, and it is what fixes §9.2 — the developer typed in a
+// section, clicked another, and lost the change, because the old view threw
+// the editor's contents away whenever it was told to show a different page.
+//
+// The pieces beside it (`CLAUDE.md` §9): DocumentPageHeader is the top of the
+// page, DocumentPageToolbar the row of actions, DocumentPageEditor the editor
+// and its toolbar, DocumentPageSaveGuard the *when* of saving and the two
+// questions asked about work that has not been written. This class joins
+// them and owns one rule of its own — **nothing leaves this page without its
+// text being written** — because that rule is about the moment of leaving,
+// which only this class sees.
 class DocumentPageView : public QWidget
 {
     Q_OBJECT
 
 public:
-    // No attachments repository any more: document-library-spec.md §5 puts
-    // the Attachments list in its own column on the right, which the screen
-    // owns.
     explicit DocumentPageView(DocumentImageStore& images, QWidget* parent = nullptr);
+    ~DocumentPageView() override;
 
-    // Shows one page. `trail` is the breadcrumb, ancestors first, ending with
-    // this page's own title. `editable` greys Edit for a library this
-    // installation may only read (§4.3).
+    // Shows one page. Writes the page that was open first, if it had anything
+    // outstanding (§2). `numberPrefix` is §4's computed section number.
     void showPage(const DocumentPageState& state, const DocumentSpace& space,
-                  const QString& revisionLine, const QStringList& trail, bool editable);
+                  const QString& revisionLine, const QStringList& trail, bool editable,
+                  const QString& numberPrefix = QString(),
+                  const QString& publishLabel = QString());
 
-    // Back to nothing — no document or page selected.
+    // Back to nothing — no document or page selected. Writes first, the same
+    // way.
     void showNothing(const QString& message);
 
+    // **Write now**, if anything is outstanding: what the window calls on its
+    // way out, and the screen before switching module, switching library or
+    // publishing (§2).
+    void flushPendingSave();
+
+    // Whether there is text that has not reached the database.
+    bool hasPendingSave() const;
+
+    // The screen reports back, so the status beside the title can say what
+    // happened (§2).
+    void noteSaveSucceeded();
+    void noteSaveFailed(const QString& reason);
+
+    // Whether the page is open for writing, which is simply whether this
+    // installation may change it.
     bool isEditing() const;
 
-    // step4-followups-spec.md §5: open straight into edit mode with the
-    // title selected, so a brand-new section can be typed over at once
-    // instead of being read, then edited, then renamed.
+    // In preview, showing what the crew will see (§2).
+    bool isPreviewing() const;
+
+    // Opens with the title selected, for a brand-new section
+    // (step4-followups-spec.md §5, kept).
     void startEditingWithTitleSelected();
 
-    // §6: what the Attachments toggle should read and show — the column's own
-    // answer, pushed in rather than guessed here.
-    void setAttachmentsState(bool shown, int count);
 
-    // What the editor currently holds, for the screen to save as the draft.
+    // What the editor holds, for the screen to save as the draft.
     QString draftTitle() const;
     QString draftContent() const;
 
-signals:
-    // Save was pressed in the editor: the screen writes the draft.
-    void draftSaveRequested();
+    // The page the editor is on — the one a save belongs to. Carried with the
+    // save request rather than read from the screen's selection, because by
+    // the time a click on another section reaches this view the screen has
+    // already selected the other one.
+    QString editingPageId() const;
 
-    // The unpublished-changes bar's Discard draft (§5).
+    // The text widget showing the page right now: the editor when the page
+    // can be changed, the read-only view when it cannot. §7's outline
+    // follows whichever it is.
+    DocumentRichEdit* currentEditor() const;
+
+    // For a test to read the status sentence and the header line without a
+    // window.
+    QString statusText() const;
+    QString headerLine() const;
+
+    // Tests run autosave on a few milliseconds rather than three seconds.
+    DocumentAutosave* autosave() const;
+
+signals:
+    // §7: the page on screen changed, so the outline has a new document to
+    // follow — or none, when nothing is selected. The number prefix is what
+    // §4 continues the heading numbers from.
+    void outlineSourceChanged(DocumentRichEdit* editor, const QString& pageNumber);
+
+    // Write this text as this page's draft. The page id is carried so the
+    // save cannot land on whatever is selected now (§9.2).
+    void draftSaveRequested(const QString& pageId, const QString& title,
+                            const QString& content);
+
+    // §2's ⋯ → Discard draft…, already confirmed by this view.
     void draftDiscardRequested();
 
-    // Publish… on a Collection page. A Manual's pages have no Publish of
-    // their own (§6.2), so this is only ever emitted for a Collection.
+    // §2: a save that keeps failing, and the reader chose to stay with the
+    // work rather than lose it. The screen selects that page again.
+    void returnToPageRequested(const QString& pageId);
+
     void publishRequested();
-
-    // History… — every published revision of this page
-    // (document-history-spec.md §2).
-    void historyRequested();
-
-    // Compare with published, offered while the page has unpublished changes
-    // (document-history-spec.md §4.1).
-    void compareWithPublishedRequested();
-
-    // Publish revision… and Revisions… for a Manual, which
-    // documents-layout-spec.md §2.3 moves into this toolbar. The screen
-    // routes them: publishing a manual covers every page of the document, so
-    // it stays the tree's to carry out.
     void publishRevisionRequested();
     void revisionsRequested();
+    void historyRequested();
+    void compareWithPublishedRequested();
 
-    // §6: the Attachments toggle above the page was pressed. The column is
-    // the screen's, so this only reports the press.
-    void attachmentsToggleRequested(bool shown);
+protected:
+    // §2: "immediately on ... switching module, ... closing the window".
+    // Being taken off screen covers both, and the register replacing this
+    // column as well — so there is one place for it rather than a call that
+    // the shell and three other screens would each have to remember.
+    void hideEvent(QHideEvent* event) override;
 
 private:
-    void startEditing();
-    void cancelEditing();
-    void updateBar();
+    // Everything that must happen before this view stops showing the page it
+    // is showing. Returns false when the reader asked to stay with it.
+    bool leaveCurrentPage();
+
+    void showPreview();
+    void backToEditing();
+    void confirmDiscardDraft();
+    void openEditorOn(const DocumentPageState& state);
 
     DocumentImageStore& m_images;
 
-    QLabel* m_breadcrumb = nullptr;
+    QLabel*              m_breadcrumb = nullptr;
+    DocumentPageHeader*  m_header     = nullptr;
+    DocumentPageToolbar* m_toolbar    = nullptr;
 
-    // §2.3's row of actions, and §4's Save / Cancel in Edit's place.
-    DocumentPageToolbar* m_toolbar = nullptr;
-
-    // The "This section has unpublished changes" strip, with Compare,
-    // Continue editing and Discard draft (§5).
-    DocumentDraftBar* m_draftBar = nullptr;
-
-    // Page 0 reads, page 1 edits. A stack rather than hiding widgets, so
-    // there is never a moment when both are visible.
+    // Page 0 reads (and previews), page 1 writes.
     QStackedWidget*     m_stack      = nullptr;
     DocumentRichEdit*   m_reader     = nullptr;
     DocumentPageEditor* m_editorPage = nullptr;
 
+    DocumentPageSaveGuard* m_saving = nullptr;
+
     DocumentPageState m_state;
     DocumentSpace     m_space;
-    bool              m_editable = false;
+    bool              m_editable   = false;
+    bool              m_previewing = false;
+
+    // The page the editor is on, kept apart from m_state so that it is still
+    // right while m_state is being replaced.
+    QString m_editingPageId;
 };

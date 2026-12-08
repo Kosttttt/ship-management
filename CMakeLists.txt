@@ -87,6 +87,7 @@ qt_add_library(ShipCore STATIC
     src/core/VesselArchiveWriter.h    src/core/VesselArchiveWriter.cpp
     src/core/LookupItem.h
     src/core/LookupItemRepository.h   src/core/LookupItemRepository.cpp
+    src/core/LookupReferences.h       src/core/LookupReferences.cpp
     src/core/LookupItemOrder.h        src/core/LookupItemOrder.cpp
     src/core/LookupListDefaults.h
     src/core/AppSetting.h
@@ -123,6 +124,8 @@ target_link_libraries(ShipCore PUBLIC Qt6::Core Qt6::Sql)
 # ---------------------------------------------------------------------------
 qt_add_library(ShipWidgets STATIC
     src/widgets/LookupListEditor.h  src/widgets/LookupListEditor.cpp
+    src/widgets/IconToolbar.h       src/widgets/IconToolbar.cpp
+    src/widgets/TableGridPicker.h   src/widgets/TableGridPicker.cpp
 )
 
 target_link_libraries(ShipWidgets PUBLIC ShipCore Qt6::Widgets)
@@ -247,6 +250,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/DocumentReviewAlertProvider.cpp
     src/modules/documents/domain/DocumentSpace.h
     src/modules/documents/domain/DocumentSpace.cpp
+    src/modules/documents/domain/DocumentNumbering.h
+    src/modules/documents/domain/DocumentNumbering.cpp
     src/modules/documents/domain/DocumentWords.h
     src/modules/documents/domain/DocumentWords.cpp
     src/modules/documents/domain/DocumentFolder.h
@@ -323,6 +328,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentRegisterReader.cpp
     src/modules/documents/service/DocumentCreation.h
     src/modules/documents/service/DocumentCreation.cpp
+    src/modules/documents/service/DocumentAutosave.h
+    src/modules/documents/service/DocumentAutosave.cpp
     src/modules/documents/service/DocumentFilePublisher.h
     src/modules/documents/service/DocumentFilePublisher.cpp
     src/modules/documents/service/DocumentPublisher.h
@@ -341,6 +348,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentRichEdit.cpp
     src/modules/documents/ui/DocumentEditorToolbar.h
     src/modules/documents/ui/DocumentEditorToolbar.cpp
+    src/modules/documents/ui/DocumentInsertActions.h
+    src/modules/documents/ui/DocumentInsertActions.cpp
     src/modules/documents/ui/DocumentPublishDialog.h
     src/modules/documents/ui/DocumentPublishDialog.cpp
     src/modules/documents/ui/DocumentRevisionLineFields.h
@@ -399,10 +408,38 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentSearchNavigation.cpp
     src/modules/documents/ui/DocumentPageEditor.h
     src/modules/documents/ui/DocumentPageEditor.cpp
+    src/modules/documents/ui/DocumentBoxes.h
+    src/modules/documents/ui/DocumentBoxes.cpp
+    src/modules/documents/ui/DocumentEditorIcons.h
+    src/modules/documents/ui/DocumentEditorIcons.cpp
+    src/modules/documents/ui/DocumentParagraphStyles.h
+    src/modules/documents/ui/DocumentParagraphStyles.cpp
+    src/modules/documents/ui/DocumentTableTools.h
+    src/modules/documents/ui/DocumentTableTools.cpp
+    src/modules/documents/ui/DocumentPictureTools.h
+    src/modules/documents/ui/DocumentPictureTools.cpp
+    src/modules/documents/ui/DocumentPictureActions.h
+    src/modules/documents/ui/DocumentPictureActions.cpp
+    src/modules/documents/ui/DocumentPageOutline.h
+    src/modules/documents/ui/DocumentPageOutline.cpp
+    src/modules/documents/ui/DocumentSideColumn.h
+    src/modules/documents/ui/DocumentSideColumn.cpp
+    src/modules/documents/ui/DocumentLibraryFilterBox.h
+    src/modules/documents/ui/DocumentLibraryFilterBox.cpp
+    src/modules/documents/ui/DocumentLibraryTreeFilter.h
+    src/modules/documents/ui/DocumentLibraryTreeFilter.cpp
+    src/modules/documents/ui/DocumentLibraryDropTree.h
+    src/modules/documents/ui/DocumentLibraryDropTree.cpp
+    src/modules/documents/ui/DocumentLibraryDrops.h
+    src/modules/documents/ui/DocumentLibraryDrops.cpp
+    src/modules/documents/ui/DocumentPageHeader.h
+    src/modules/documents/ui/DocumentPageHeader.cpp
     src/modules/documents/ui/DocumentPageToolbar.h
     src/modules/documents/ui/DocumentPageToolbar.cpp
     src/modules/documents/ui/DocumentPageView.h
     src/modules/documents/ui/DocumentPageView.cpp
+    src/modules/documents/ui/DocumentPageSaveGuard.h
+    src/modules/documents/ui/DocumentPageSaveGuard.cpp
     src/modules/documents/ui/DocumentTreeActions.h
     src/modules/documents/ui/DocumentTreeActions.cpp
     src/modules/documents/ui/DocumentTreeMenu.h
@@ -444,8 +481,6 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentOverviewView.cpp
     src/modules/documents/ui/DocumentColumnLayout.h
     src/modules/documents/ui/DocumentColumnLayout.cpp
-    src/modules/documents/ui/DocumentDraftBar.h
-    src/modules/documents/ui/DocumentDraftBar.cpp
     src/modules/documents/ui/DocumentFileView.h
     src/modules/documents/ui/DocumentFileView.cpp
     src/modules/documents/ui/DocumentFileActions.h

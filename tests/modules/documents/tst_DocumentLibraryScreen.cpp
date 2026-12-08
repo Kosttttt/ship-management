@@ -137,14 +137,26 @@ void TestDocumentLibraryScreen::theTreeShowsFoldersThenDocumentsThenPages()
     QCOMPARE(tree.currentDocument().id, manual);
 
     QTreeWidgetItem* openedDocument = widget->topLevelItem(0)->child(0);
-    QCOMPARE(openedDocument->childCount(), 1);
-    QCOMPARE(openedDocument->child(0)->text(0).trimmed().left(9), QStringLiteral("Chapter 2"));
+    // Two rows, not one: the section, and
+    // documents-editor-redesign-spec.md §8's "+ Add section" as the last row
+    // of an expanded document. The second is a button rather than a thing in
+    // the library — it carries no node — which is why only the count here
+    // changes and nothing that reads a selection does.
+    QCOMPARE(openedDocument->childCount(), 2);
+    // documents-editor-redesign-spec.md §4: the row carries the computed
+    // section number in front of the stored title — "1 Chapter 2", the first
+    // section of the manual, whose own words happen to say "Chapter 2". The
+    // stored title is untouched.
+    QCOMPARE(openedDocument->child(0)->text(0).trimmed().left(11),
+             QStringLiteral("1 Chapter 2"));
 
     // §5's breadcrumb, which the middle column shows above the page.
     const QStringList trail = tree.trail();
     QCOMPARE(trail.size(), 3);
     QCOMPARE(trail.first(), QStringLiteral("SMS"));
-    QCOMPARE(trail.last(), QStringLiteral("Chapter 2"));
+    // §4: the breadcrumb is built from the same numbered titles the tree
+    // shows, so the two cannot disagree about what a section is called.
+    QCOMPARE(trail.last(), QStringLiteral("1 Chapter 2"));
 }
 
 void TestDocumentLibraryScreen::selectingADocumentLoadsItsPagesAndNothingElses()
@@ -349,24 +361,28 @@ void TestDocumentLibraryScreen::bothSidePanelsFoldAndAreRemembered()
         QVERIFY2(panel.isFolded(), "the fold state must come back after a restart");
     }
 
-    // The Attachments column, the same way — and its own §2.3 rule, "folded
-    // when the page has no files", is still what applies until the reader
-    // has ever folded it themselves.
+    // The Attachments column, the same way. **Its default changed in
+    // documents-editor-redesign-spec.md §1**: the section opens whether or
+    // not the page has files, because folded-when-empty hid the + Attach
+    // file button. So the choice written down here is a fold, not an open,
+    // and what the second panel has to honour is that fold.
     {
         DocumentAttachmentPanel attachments(s.attachments);
         auto* fold = attachments.findChild<QToolButton*>(QStringLiteral("attachmentsFoldButton"));
         QVERIFY(fold != nullptr);
 
         attachments.showFor(QString(), false);
-        fold->click(); // open, which is a choice this time and is written down
-        QVERIFY(fold->text().startsWith(QStringLiteral("▾")));
+        QVERIFY2(fold->text().startsWith(QStringLiteral("▾")),
+                 "§1: open by default, so attaching can be found");
+        fold->click(); // folded, which is a choice and is written down
+        QVERIFY(fold->text().startsWith(QStringLiteral("◂")));
     }
     {
         DocumentAttachmentPanel attachments(s.attachments);
         attachments.showFor(QString(), false);
         auto* fold = attachments.findChild<QToolButton*>(QStringLiteral("attachmentsFoldButton"));
-        QVERIFY2(fold->text().startsWith(QStringLiteral("▾")),
-                 "an empty list stays open once the reader has opened it");
+        QVERIFY2(fold->text().startsWith(QStringLiteral("◂")),
+                 "a fold the reader chose outlives the panel");
     }
 }
 

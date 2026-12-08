@@ -89,7 +89,7 @@ QString DocumentWords::firstChildTitle(SpaceKind kind)
 {
     switch (kind) {
     case SpaceKind::Manual:
-        return translated("1 General");
+        return translated("General");
     case SpaceKind::Collection:
         return translated("New page");
     case SpaceKind::File:

@@ -10,6 +10,7 @@
 
 #include <QFrame>
 #include <QLabel>
+#include <QAction>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTreeWidget>
@@ -153,13 +154,20 @@ void TestDocumentUnpublishedChanges::theBarIsShownForAFileOnlyChange()
                   {QStringLiteral("Circulars"), state.published.title},
                   /*editable=*/true);
 
-    auto* bar = view.findChild<QFrame*>(QStringLiteral("unpublishedChangesBar"));
-    QVERIFY(bar != nullptr);
-    // isVisibleTo() rather than isVisible(): the view is never shown in a
-    // test, and isVisible() is false for every child of a window that was
-    // never mapped. What is being asserted is the bar's own state inside the
-    // view, which is what the developer did not see.
-    QVERIFY2(bar->isVisibleTo(&view), "no unpublished-changes bar for a file-only change");
+    // **This assertion was moved by documents-editor-redesign-spec.md §2.**
+    // It looked for the "This section has unpublished changes" strip, which
+    // carried Compare, Continue editing and Discard draft. §2 removes the
+    // strip: there is no edit mode to continue, the page is already open for
+    // writing, and Discard draft moved into the ⋯ menu. What the developer's
+    // case actually needs is unchanged — the screen must say the page has
+    // changed when only its file changed — so it is asserted on the two
+    // things that now say so.
+    auto* publish = view.findChild<QPushButton*>(QStringLiteral("publishPageButton"));
+    auto* compare = view.findChild<QAction*>(QStringLiteral("compareWithPublishedAction"));
+    QVERIFY(publish != nullptr);
+    QVERIFY(compare != nullptr);
+    QVERIFY2(publish->isEnabled(), "a file-only change is publishable");
+    QVERIFY2(compare->isEnabled(), "and can be compared with what is published");
 }
 
 void TestDocumentUnpublishedChanges::theTreeMarkerIsShownForAFileOnlyChange()
@@ -184,7 +192,9 @@ void TestDocumentUnpublishedChanges::theTreeMarkerIsShownForAFileOnlyChange()
     QCOMPARE(widget->topLevelItemCount(), 1); // the document
 
     QTreeWidgetItem* document = widget->topLevelItem(0);
-    QCOMPARE(document->childCount(), 1);
+    // The page, and documents-editor-redesign-spec.md §8's "+ Add page" row
+    // at the end of an expanded document.
+    QCOMPARE(document->childCount(), 2);
 
     // §5's marker, and its tooltip.
     QTreeWidgetItem* item = document->child(0);

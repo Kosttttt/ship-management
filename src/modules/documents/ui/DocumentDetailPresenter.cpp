@@ -5,6 +5,7 @@
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
+#include "modules/documents/domain/DocumentNumbering.h"
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
@@ -221,9 +222,32 @@ void DocumentDetailPresenter::showPage()
         return;
     }
 
+    // §4: the section's computed number, for the header to draw in front of
+    // the title. The pages the tree has loaded are this document's whenever
+    // it is the one selected, so this costs no query.
+    const QString numberPrefix =
+        DocumentNumbering::forPage(m_tree->contents().pages, m_document.kind, m_pageId);
+
     m_detail->showPage(state, m_document, m_revisionLines.forPage(state), m_tree->trail(),
-                       editable);
+                       editable, numberPrefix, publishLabelFor(state));
     m_attachments->showFor(m_pageId, editable);
+}
+
+// documents-editor-redesign-spec.md §2: "Publish Rev N ... shows the number
+// it will create." Which number that is depends on what is being published:
+// a page of a Manual is published with the manual's next revision, a
+// Collection page with its own next number (§6.2 of the management spec).
+QString DocumentDetailPresenter::publishLabelFor(const DocumentPageState& state)
+{
+    int number = 0;
+    if (m_document.isManual()) {
+        if (!m_revisions.nextSpaceNumber(m_document.id, &number)) {
+            return QString();
+        }
+    } else if (!m_revisions.nextPageNumber(state.page.id, &number)) {
+        return QString();
+    }
+    return translated("Publish Rev %1").arg(number);
 }
 
 bool DocumentDetailPresenter::currentState(DocumentPageState* state)

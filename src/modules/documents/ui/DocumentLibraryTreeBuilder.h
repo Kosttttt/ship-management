@@ -72,6 +72,12 @@ public:
 
     // What is in one item, and how to put it there.
     static DocumentLibraryNode nodeOf(const QTreeWidgetItem* item);
+
+    // **The "+ Add section" row** (documents-editor-redesign-spec.md §8):
+    // the document it would add to, or empty for every other row. Asked by
+    // the tree when a row is clicked, because clicking this one is not
+    // selecting anything — it is a button that happens to be a row.
+    static QString addRowDocumentId(const QTreeWidgetItem* item);
     static void                markAs(QTreeWidgetItem* item, DocumentLibraryNode::Kind kind,
                                       const QString& id, const QString& documentId = QString());
 
@@ -96,6 +102,9 @@ private:
                       const QHash<QString, QTreeWidgetItem*>& folderItems,
                       QHash<QString, QString>*                pageTitles,
                       QHash<QString, int>*                    documentRevisions);
+    // §8's last row of an expanded document.
+    void addAddRow(QTreeWidgetItem* documentItem, const DocumentSpace& document);
+
     void addPages(QTreeWidgetItem* documentItem, const Contents& contents,
                   QHash<QString, QString>* pageTitles);
 

@@ -1,8 +1,7 @@
 #include "modules/documents/ui/DocumentColumnLayout.h"
 
-#include "modules/documents/ui/DocumentAttachmentPanel.h"
+#include "modules/documents/ui/DocumentSideColumn.h"
 #include "modules/documents/ui/DocumentLibraryPanel.h"
-#include "modules/documents/ui/DocumentPageView.h"
 #include "modules/documents/ui/DocumentWidgetState.h"
 
 #include <QSplitter>
@@ -35,13 +34,11 @@ QList<int> DocumentColumnLayout::defaultWidths()
 }
 
 DocumentColumnLayout::DocumentColumnLayout(QSplitter* splitter, DocumentLibraryPanel* library,
-                                           DocumentAttachmentPanel* attachments,
-                                           DocumentPageView*        page)
+                                           DocumentSideColumn*   side)
     : QObject(splitter)
     , m_splitter(splitter)
     , m_library(library)
-    , m_attachments(attachments)
-    , m_page(page)
+    , m_side(side)
 {
     // §6: "dragging a side panel to zero folds it (setCollapsible(false) plus
     // an explicit fold)". Without the first half the handle hides the column
@@ -53,21 +50,17 @@ DocumentColumnLayout::DocumentColumnLayout(QSplitter* splitter, DocumentLibraryP
     connect(m_splitter, &QSplitter::splitterMoved, this,
             [this] { columnsResized(); });
 
-    // The two ways to the right-hand column: the toggle above the page, and
-    // the strip on the column's own edge. Either one moves it, and the other
-    // follows.
-    connect(m_page, &DocumentPageView::attachmentsToggleRequested, this,
-            [this](bool shown) { m_attachments->setFoldedByUser(!shown); });
-    connect(m_attachments, &DocumentAttachmentPanel::foldChanged, this, [this](bool folded) {
-        m_page->setAttachmentsState(!folded, m_attachments->fileCount());
-    });
+    // documents-editor-redesign-spec.md §1: attachments moved out of the
+    // header and into the right column, so the strip on the column's own
+    // edge is now the only way it folds. The header toggle it used to
+    // mirror is gone — one control for one column.
 }
 
 void DocumentColumnLayout::reset()
 {
     DocumentWidgetState::forgetSplitter(QStringLiteral("main"));
     m_library->setFoldedByUser(false);
-    m_attachments->setFoldedByUser(false);
+    m_side->setFoldedByUser(false);
     m_splitter->setSizes(defaultWidths());
 }
 
@@ -83,7 +76,7 @@ void DocumentColumnLayout::columnsResized()
     if (draggedShut(m_library, sizes.at(0)) && !m_library->isFolded()) {
         m_library->setFoldedByUser(true);
     }
-    if (draggedShut(m_attachments, sizes.at(2)) && !m_attachments->isFolded()) {
-        m_attachments->setFoldedByUser(true);
+    if (draggedShut(m_side, sizes.at(2)) && !m_side->isFolded()) {
+        m_side->setFoldedByUser(true);
     }
 }

@@ -3,6 +3,8 @@
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentAttachmentPanel.h"
 #include "modules/documents/ui/DocumentColumnLayout.h"
+#include "modules/documents/ui/DocumentPageOutline.h"
+#include "modules/documents/ui/DocumentSideColumn.h"
 #include "modules/documents/ui/DocumentDetailPresenter.h"
 #include "modules/documents/ui/DocumentDetailView.h"
 #include "modules/documents/ui/DocumentLibraryPanel.h"
@@ -183,7 +185,10 @@ void TestDocumentDiscoverability::aManualWithSectionsDoesNotSayItHasNone()
     auto* contents = detail.findChild<QTreeWidget*>(QStringLiteral("overviewContents"));
     QVERIFY(contents != nullptr);
     QCOMPARE(contents->topLevelItemCount(), 1);
-    QCOMPARE(contents->topLevelItem(0)->text(0), QStringLiteral("Office"));
+    // documents-editor-redesign-spec.md §4: the tree draws the computed
+    // section number in front of the stored title, so the first section of
+    // a Manual reads "1 Office". The stored title is still "Office".
+    QCOMPARE(contents->topLevelItem(0)->text(0), QStringLiteral("1 Office"));
 
     delete tree;
 }
@@ -240,7 +245,7 @@ void TestDocumentDiscoverability::everyNewItemSaysWhereItWillCreate()
     QString manualId;
     QVERIFY(addDocumentIn(s, QString(), folderId, QStringLiteral("Deck Manual"),
                           SpaceKind::Manual, &manualId));
-    QVERIFY(s.pages.create(manualId, QString(), QStringLiteral("2.1 Mooring")));
+    QVERIFY(s.pages.create(manualId, QString(), QStringLiteral("Mooring")));
 
     DocumentLibraryTree* tree = newTree(s);
     auto*                panel =
@@ -298,7 +303,7 @@ void TestDocumentDiscoverability::everyNewItemSaysWhereItWillCreate()
     QCOMPARE(itemText(toolbar, QStringLiteral("toolbarNewChildAction")),
              QStringLiteral("New section in 'Deck Manual'"));
     QCOMPARE(itemText(toolbar, QStringLiteral("toolbarNewGrandChildAction")),
-             QStringLiteral("New subsection under '2.1 Mooring'"));
+             QStringLiteral("New subsection under '1 Mooring'"));
 
     // §3: a Collection says page, not section — the same menu, the document's
     // own word.
@@ -371,7 +376,7 @@ void TestDocumentDiscoverability::creatingFromTheToolbarLandsWhereTheItemSaid()
     QString manualId;
     QVERIFY(addDocumentIn(s, QString(), folderId, QStringLiteral("Deck Manual"),
                           SpaceKind::Manual, &manualId));
-    QVERIFY(s.pages.create(manualId, QString(), QStringLiteral("2.1 Mooring")));
+    QVERIFY(s.pages.create(manualId, QString(), QStringLiteral("Mooring")));
 
     DocumentLibraryTree* tree = newTree(s);
     tree->select(manualId, /*isFolder=*/false);
@@ -579,12 +584,16 @@ void TestDocumentDiscoverability::draggingAColumnShutFoldsItAndLeavesItsStrip()
     auto* splitter = new QSplitter(Qt::Horizontal);
     splitter->addWidget(panel);
     splitter->addWidget(detail);
-    splitter->addWidget(attachments);
+    // documents-editor-redesign-spec.md §1: the right column holds two
+    // sections now — "On this page" and Attachments — so the splitter holds
+    // the column and the column holds them.
+    auto* side = new DocumentSideColumn(new DocumentPageOutline, attachments);
+    splitter->addWidget(side);
     splitter->setSizes(DocumentColumnLayout::defaultWidths());
 
     // On the heap: it parents itself to the splitter, so a stack copy would
     // be deleted a second time when the splitter went.
-    auto* layout = new DocumentColumnLayout(splitter, panel, attachments, detail->pageView());
+    auto* layout = new DocumentColumnLayout(splitter, panel, side);
 
     QVERIFY2(!splitter->isCollapsible(0), "a column must not be draggable out of existence");
     QVERIFY2(!splitter->isCollapsible(2), "a column must not be draggable out of existence");
@@ -624,21 +633,22 @@ void TestDocumentDiscoverability::resetLayoutOpensBothSidePanels()
     auto* splitter = new QSplitter(Qt::Horizontal);
     splitter->addWidget(panel);
     splitter->addWidget(detail);
-    splitter->addWidget(attachments);
+    auto* side = new DocumentSideColumn(new DocumentPageOutline, attachments);
+    splitter->addWidget(side);
 
     // On the heap: it parents itself to the splitter, so a stack copy would
     // be deleted a second time when the splitter went.
-    auto* layout = new DocumentColumnLayout(splitter, panel, attachments, detail->pageView());
+    auto* layout = new DocumentColumnLayout(splitter, panel, side);
 
     panel->setFoldedByUser(true);
-    attachments->setFoldedByUser(true);
+    side->setFoldedByUser(true);
     QVERIFY(panel->isFolded());
-    QVERIFY(attachments->isFolded());
+    QVERIFY2(side->isFolded(), "the column is folded when both its sections are");
 
     // §6: "⋯ → Reset layout restores the default widths and unfolds both."
     layout->reset();
     QVERIFY2(!panel->isFolded(), "Reset layout opens the library column");
-    QVERIFY2(!attachments->isFolded(), "Reset layout opens the attachments column");
+    QVERIFY2(!side->isFolded(), "Reset layout opens the right-hand column");
     QCOMPARE(splitter->sizes().size(), 3);
 
     // And it forgets the remembered fold, or the next start would put the

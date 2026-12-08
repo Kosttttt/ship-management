@@ -12,6 +12,8 @@
 class DocumentAttachmentActions;
 class DocumentAttachmentFiles;
 class DocumentAttachmentPanel;
+class DocumentPageOutline;
+class DocumentSideColumn;
 class DocumentAttachmentRemovals;
 class DocumentAttachmentRepository;
 class DocumentAttachmentSets;
@@ -108,7 +110,8 @@ public:
     void showReviewsDue(const QString& vesselId);
 
 private:
-    void saveDraft();
+    void saveDraftFor(const QString& pageId, const QString& title,
+                      const QString& content);
     void discardDraft();
     void publishPage();
 
@@ -161,6 +164,8 @@ private:
     DocumentLibraryPanel*    m_libraryPanel = nullptr;
     DocumentDetailView*      m_detail       = nullptr;
     DocumentAttachmentPanel* m_attachmentPanel = nullptr;
+    DocumentPageOutline*     m_outline         = nullptr;
+    DocumentSideColumn*      m_sideColumn      = nullptr;
 
     // §6: where the three columns are, and how a folded one comes back.
     // Owned by the splitter, like every other widget here.

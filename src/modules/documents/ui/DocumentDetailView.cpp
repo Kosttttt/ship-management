@@ -38,9 +38,11 @@ DocumentDetailView::DocumentDetailView(DocumentImageStore& images, QWidget* pare
 
 void DocumentDetailView::showPage(const DocumentPageState& state,
                                   const DocumentSpace& document, const QString& revisionLine,
-                                  const QStringList& trail, bool editable)
+                                  const QStringList& trail, bool editable,
+                                  const QString& numberPrefix, const QString& publishLabel)
 {
-    m_pageView->showPage(state, document, revisionLine, trail, editable);
+    m_pageView->showPage(state, document, revisionLine, trail, editable, numberPrefix,
+                         publishLabel);
     m_stack->setCurrentIndex(kPagePage);
 }
 

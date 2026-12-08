@@ -31,7 +31,7 @@ using namespace DocumentHistoryTestSupport;
 // (step4-followups-spec.md §5).
 //
 // What the developer saw: New Manual → New section → Edit, three steps
-// before typing a word. A Manual now arrives with "1 General" and a
+// before typing a word. A Manual now arrives with "General" and a
 // Collection with "New page", and the new section is selected and opened for
 // editing with its title selected, so the first thing anybody does with it —
 // type its real name over the placeholder — is one step.
@@ -131,7 +131,10 @@ void TestDocumentFirstSection::aNewManualArrivesWithItsFirstSection()
     QVERIFY(s.pages.listTree(manualId, &pages));
     QCOMPARE(pages.size(), 1);
     QCOMPARE(pages.first().id, pageId);
-    QCOMPARE(pages.first().draftTitle, QStringLiteral("1 General"));
+    // documents-editor-redesign-spec.md §4: "General", not "1 General" —
+    // the number is computed from the section's position and drawn in front
+    // of the title, so storing one would show as "1 1 General".
+    QCOMPARE(pages.first().draftTitle, QStringLiteral("General"));
 
     // An ordinary draft section: nothing published, so it is renamed by
     // editing its title and deleted like any other.
@@ -233,7 +236,8 @@ void TestDocumentFirstSection::theNewSectionIsSelectedAndAskedToBeOpened()
     std::optional<DocumentPage> page;
     QVERIFY(s.pages.findById(pageId, &page));
     QVERIFY(page.has_value());
-    QCOMPARE(page->draftTitle, QStringLiteral("1 General"));
+    // §4: the stored title holds the words only.
+    QCOMPARE(page->draftTitle, QStringLiteral("General"));
 
     delete tree;
 }
@@ -294,16 +298,25 @@ void TestDocumentFirstSection::theEditorOpensWithTheTitleSelected()
     QVERIFY(status.stateFor(*page, /*spaceIsManual=*/true, &state));
 
     DocumentPageView view(s.images);
-    view.showPage(state, *space, QString(), {QStringLiteral("1 General")}, /*editable=*/true);
-    QVERIFY2(!view.isEditing(), "showing a page reads it, as everywhere else");
+    view.showPage(state, *space, QString(), {QStringLiteral("1 General")}, /*editable=*/true,
+                  QStringLiteral("1"));
+
+    // **This assertion was inverted by documents-editor-redesign-spec.md §2.**
+    // It used to read `!view.isEditing()` — "showing a page reads it, as
+    // everywhere else" — because a page opened for reading and Edit started
+    // the editor. There is no edit mode any more: a page this installation
+    // may change opens in the editor and saves itself, which is what stops a
+    // change being lost by clicking another section (§9.2).
+    QVERIFY2(view.isEditing(), "an editable page opens in the editor (§2)");
 
     view.startEditingWithTitleSelected();
     QVERIFY(view.isEditing());
 
     auto* title = view.findChild<QLineEdit*>(QStringLiteral("pageTitleEdit"));
     QVERIFY(title != nullptr);
-    QCOMPARE(title->text(), QStringLiteral("1 General"));
-    QVERIFY2(title->selectedText() == QStringLiteral("1 General"),
+    // §4: the box holds the words, the number is drawn beside it.
+    QCOMPARE(title->text(), QStringLiteral("General"));
+    QVERIFY2(title->selectedText() == QStringLiteral("General"),
              "the whole placeholder is selected, so typing replaces it");
     // focusWidget() rather than hasFocus(): a window that was never shown is
     // not active, so nothing in it "has" focus — but this is the widget the

@@ -315,3 +315,50 @@ ship_add_migrations(tst_DocumentSpaces)
 ship_add_migrations(tst_DocumentTree)
 ship_add_migrations(tst_DocumentPublishing)
 ship_add_migrations(tst_DocumentImages)
+
+# documents-editor-redesign-spec.md §9.2 and §2: the change the developer lost
+# by clicking another section, and the autosave that keeps it.
+add_ship_test(tst_DocumentAutosave
+    modules/documents/tst_DocumentAutosave.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentAutosave)
+
+# documents-editor-redesign-spec.md §4: section and heading numbers, computed
+# from position and never stored.
+add_ship_test(tst_DocumentNumbering
+    modules/documents/tst_DocumentNumbering.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentNumbering)
+
+# documents-editor-redesign-spec.md §5: the three boxes, and the evidence for
+# how they are stored — the round trip the spec asked to be proved.
+add_ship_test(tst_DocumentBoxes
+    modules/documents/tst_DocumentBoxes.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentBoxes)
+
+# documents-editor-redesign-spec.md §6: a picture that can be resized, aligned
+# and moved, and whose size and alignment survive the page being stored.
+add_ship_test(tst_DocumentPictures
+    modules/documents/tst_DocumentPictures.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentPictures)
+
+# documents-editor-redesign-spec.md §3: the toolbar, its shortcuts, its
+# overflow and the contextual table bar.
+add_ship_test(tst_DocumentToolbar
+    modules/documents/tst_DocumentToolbar.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentToolbar)
+
+# documents-editor-redesign-spec.md §8: the filter box, the "+ Add section"
+# row, and drag and drop through the existing move code.
+add_ship_test(tst_DocumentLibraryMoves
+    modules/documents/tst_DocumentLibraryMoves.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentLibraryMoves)
+
+# documents-editor-redesign-spec.md §9.1: Delete for a list entry nothing
+# refers to, and Retire only for one that is in use.
+add_ship_test(tst_LookupDelete core/tst_LookupDelete.cpp ShipWidgets)
+ship_add_migrations(tst_LookupDelete)
+
+# documents-editor-redesign-spec.md §7: the "On this page" outline, numbered
+# from the page's own number and following the cursor.
+add_ship_test(tst_DocumentOutline
+    modules/documents/tst_DocumentOutline.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentOutline)

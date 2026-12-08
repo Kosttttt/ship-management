@@ -6,26 +6,28 @@
 #include <QString>
 #include <QWidget>
 
-class QLabel;
+class QAction;
 class QPushButton;
+class QToolButton;
 
-// **The row above a page**: its revision line on the left, and the actions on
-// the right (documents-layout-spec.md §2.3, documents-discoverability-spec.md
-// §6, step4-followups-spec.md §4).
+// **The row of things you can do to a page**
+// (documents-editor-redesign-spec.md §1 and §2).
 //
-//     Rev 3 · Content · effective 15 Mar 2027   [History][Edit][Publish…][Attachments (2)]
-//     Rev 3 · Content · effective 15 Mar 2027                  [Save][Cancel][Attachments (2)]
+//     [Save] [Preview] [Publish Rev 4] [⋯]
 //
-// Split out of DocumentPageView, which went over CLAUDE.md §9's ~300 lines
-// when §4 added Save and Cancel to it — the same seam, and the same reason,
-// as DocumentPageEditor before it. The view shows a page; this row says what
-// can be done to it.
+// **Edit and Cancel are gone** (§2). There is no edit mode any more: a page
+// you may change opens in the editor and saves itself, so there is nothing
+// for Edit to start and nothing for Cancel to throw away. What replaces them
+// is Preview — the way to see what the crew will see — and the ⋯ menu, which
+// holds Discard draft (the deliberate way back to the published words) along
+// with History and Revisions.
+//
+// Save stays, as a small button and Ctrl+S, because the developer asked for
+// it: autosave is a safety net, and a person who has just written a procedure
+// wants to press something.
 //
 // It decides nothing beyond which of its own buttons apply. Every rule it
-// follows is handed to it: whether the library may be written to, whether the
-// page has ever been published, whether the document is a Manual. The one
-// thing it owns is §4's rule that **reading and editing have different
-// buttons in the same place** — because that rule is about this row.
+// follows is handed to it.
 class DocumentPageToolbar : public QWidget
 {
     Q_OBJECT
@@ -33,58 +35,56 @@ class DocumentPageToolbar : public QWidget
 public:
     explicit DocumentPageToolbar(QWidget* parent = nullptr);
 
-    // Nothing selected: the line is cleared and nothing can be done.
+    // Nothing selected: nothing can be done.
     void showNothing();
 
-    // A page being read. `revisionLine` is §3.2's line, already composed by
-    // DocumentRevisionLines — the same text the overview and the file view
-    // show.
+    // A page. `publishLabel` is "Publish Rev 4" — §2 asks the button to show
+    // the number it will create, and only the screen can work that out.
     void showFor(const DocumentPageState& state, const DocumentSpace& space,
-                 const QString& revisionLine, bool editable);
+                 const QString& publishLabel, bool editable);
 
-    // §4: swaps the reading buttons for Save and Cancel, in the same place.
-    void setEditing(bool editing);
-
-    // §6: what the Attachments toggle should read and show — the column's own
-    // answer, pushed in rather than guessed here.
-    void setAttachmentsState(bool shown, int count);
+    // §2: Preview is read-only, and the way out of it is "Back to editing" —
+    // the same button, renamed, so there is one place to press.
+    void setPreviewing(bool previewing);
 
 signals:
-    void editRequested();
     void saveRequested();
-    void cancelRequested();
+    void previewRequested();
+    void backToEditingRequested();
 
-    void historyRequested();
     void publishRequested();
     void publishRevisionRequested();
     void revisionsRequested();
+    void historyRequested();
 
-    void attachmentsToggleRequested(bool shown);
+    // §2's ⋯ → Discard draft…, which the view confirms.
+    void discardDraftRequested();
+
+    // Offered while the page has unpublished changes
+    // (document-history-spec.md §4.1).
+    void compareWithPublishedRequested();
+
 
 private:
     QPushButton* makeButton(const QString& text, const QString& objectName);
+    void         updateButtons();
 
-    // One function for both modes, because every button here is "visible in
-    // exactly one of the two" and two functions would be two places to forget
-    // one in.
-    void updateButtons();
+    QPushButton* m_save        = nullptr;
+    QPushButton* m_preview     = nullptr;
+    QPushButton* m_publish     = nullptr;
+    QToolButton* m_more        = nullptr;
 
-    QLabel* m_revision = nullptr;
+    // The ⋯ menu's items, kept so their enabled state can follow the page.
+    QAction* m_history      = nullptr;
+    QAction* m_revisions    = nullptr;
+    QAction* m_compare      = nullptr;
+    QAction* m_discardDraft = nullptr;
 
-    QPushButton* m_edit            = nullptr;
-    QPushButton* m_save            = nullptr;
-    QPushButton* m_cancel          = nullptr;
-    QPushButton* m_history         = nullptr;
-    QPushButton* m_publish         = nullptr;
-    QPushButton* m_publishRevision = nullptr;
-    QPushButton* m_revisions       = nullptr;
-    QPushButton* m_attachments     = nullptr;
-
-    // What showFor() last decided for the reading buttons, so setEditing()
-    // can put them back exactly as they were rather than guessing.
-    bool m_editing        = false;
-    bool m_canPublishPage = false;
+    // What showFor() last decided, so setPreviewing() can put the row back
+    // exactly as it was rather than guessing.
+    bool m_previewing       = false;
+    bool m_anyPage          = false;
+    bool m_editable         = false;
+    bool m_canPublishPage   = false;
     bool m_canPublishManual = false;
-    bool m_hasRevisions   = false;
-    bool m_anyPage        = false;
 };

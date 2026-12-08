@@ -28,6 +28,11 @@ LookupListEditor::LookupListEditor(LookupItemRepository& lookups, const QString&
     m_up     = makeButton(tr("Up"), listKey + QStringLiteral("UpButton"));
     m_down   = makeButton(tr("Down"), listKey + QStringLiteral("DownButton"));
     m_retire = makeButton(tr("Retire"), listKey + QStringLiteral("RetireButton"));
+ 
+    // documents-editor-redesign-spec.md §9.1: Delete, for an entry nothing
+    // refers to. Below Retire, because retiring is the usual answer and
+    // deleting is for the one that was typed by mistake.
+    m_delete = makeButton(tr("Delete"), listKey + QStringLiteral("DeleteButton"));
 
     auto* buttons = new QVBoxLayout;
     buttons->addWidget(m_add);
@@ -35,6 +40,7 @@ LookupListEditor::LookupListEditor(LookupItemRepository& lookups, const QString&
     buttons->addWidget(m_up);
     buttons->addWidget(m_down);
     buttons->addWidget(m_retire);
+    buttons->addWidget(m_delete);
     buttons->addStretch(1);
 
     auto* row = new QHBoxLayout(this);
@@ -47,6 +53,7 @@ LookupListEditor::LookupListEditor(LookupItemRepository& lookups, const QString&
     connect(m_up, &QPushButton::clicked, this, [this] { move(true); });
     connect(m_down, &QPushButton::clicked, this, [this] { move(false); });
     connect(m_retire, &QPushButton::clicked, this, [this] { toggleRetired(); });
+    connect(m_delete, &QPushButton::clicked, this, [this] { removeEntry(); });
     connect(m_list, &QListWidget::currentRowChanged, this, [this](int) { updateButtons(); });
 
     reload();
@@ -113,6 +120,24 @@ void LookupListEditor::updateButtons()
     m_up->setEnabled(m_editable && chosen != nullptr);
     m_down->setEnabled(m_editable && chosen != nullptr);
     m_retire->setEnabled(m_editable && chosen != nullptr);
+
+    // §9.1: "Anything in use can still only be retired; the button explains
+    // why when greyed." The question is one query per declared column, and
+    // it is asked on every change of selection rather than cached: a
+    // document published in another window between two clicks would make a
+    // cached answer wrong in the one direction that loses data.
+    bool inUse = true;
+    if (chosen != nullptr && !m_lookups.isInUse(chosen->id, &inUse)) {
+        inUse = true; // Could not tell: never offer Delete on a guess.
+    }
+    m_delete->setEnabled(m_editable && chosen != nullptr && !inUse);
+    m_delete->setToolTip(
+        chosen == nullptr
+            ? tr("Choose an entry.")
+            : (inUse ? tr("This %1 is in use — a vessel, document or revision names it."
+                          " Retire it instead.")
+                           .arg(m_singular)
+                     : tr("Delete this %1. Nothing refers to it.").arg(m_singular)));
     if (chosen != nullptr) {
         // The same button both ways: retiring is reversible, and §4 calls the
         // way back "bring back" rather than "un-retire".
@@ -206,6 +231,30 @@ void LookupListEditor::toggleRetired()
     }
     if (!m_lookups.setRetired(chosen->id, !chosen->isRetired)) {
         report();
+    }
+    reload();
+}
+
+void LookupListEditor::removeEntry()
+{
+    const LookupItem* chosen = selectedItem();
+    if (chosen == nullptr) {
+        return;
+    }
+
+    // Named in the question, because a list of short words is easy to
+    // mis-click and the row is about to go.
+    if (QMessageBox::question(this, tr("Delete this %1?").arg(m_singular),
+                              tr("Delete “%1”? Nothing refers to it, so nothing on screen"
+                                 " will change.")
+                                  .arg(chosen->name))
+        != QMessageBox::Yes) {
+        return;
+    }
+
+    if (!m_lookups.remove(chosen->id)) {
+        report();
+        return;
     }
     reload();
 }

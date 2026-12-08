@@ -5330,6 +5330,177 @@ of arguments and not of what is asserted.
 `tst_SettingsTabs` (§3), `tst_DocumentEditHeader` (§4),
 `tst_DocumentFirstSection` (§5), `tst_DocumentAttentionLine` (§6).
 
+### Documents step 5 — editor and library redesign (8 Dec 2026)
+
+Spec `docs/documents-editor-redesign-spec.md`, committed on its own first
+(`6c26b93`) so the specification and its implementation are separate commits.
+No migration: every change in this step is in the UI and in one core table's
+accessors, so nothing about the schema moved.
+
+**§9.2 first, as a failing test.** The developer's own sequence — type in a
+section, click another section without pressing Save, come back — was written
+as `tst_DocumentAutosave::typingThenClickingAnotherSectionKeepsTheChange()`
+and run against the editor as it was. It failed, and so did the case beside
+it:
+
+```
+FAIL!  : typingThenClickingAnotherSectionKeepsTheChange()
+         (leaving a section without pressing Save must keep the change)
+FAIL!  : leavingForAnotherDocumentKeepsTheChange()
+         (leaving the page for anything else must keep the change)
+```
+
+The cause was not a missing Save: `DocumentPageView::showPage()` threw the
+editor's contents away whenever it was told to show a different page, and the
+save, when it did happen, took its page id from the presenter — which by then
+had already selected the *other* section. So the fix is two things, not one:
+a draft that writes itself, and **a save that carries the page it belongs
+to**. Every autosave case now runs through the same wiring the screen uses
+(`DocumentsWidget::saveDraftFor`), so a pass means the real screen keeps the
+text rather than that a signal fired.
+
+**§2, no edit mode.** A page this installation may change opens in the editor;
+a page it may not opens in the reading view, which is a read-only
+`DocumentRichEdit` so pictures, tables and boxes render exactly as they do
+while being written. `DocumentAutosave` (service layer, because *when to save*
+is a decision and not a widget's business) writes three seconds after the last
+change, and at once on Ctrl+S, the Save button, leaving the page, Publish,
+being taken off screen and the destructor. A failed save keeps the text and
+asks Keep editing / Discard these changes before letting the page go; Keep
+editing asks the screen to select that page again. The Edit / Save / Cancel
+mode and `DocumentDraftBar` are gone.
+
+**§3, the toolbar.** Six groups of icons with tooltips naming their shortcuts,
+in a new shared `IconToolbar` (`src/widgets/`, per §11 — the next module will
+not write it again) that folds what does not fit into a `»` menu rather than
+clipping it. The four table buttons that used to sit there permanently are
+retired: `DocumentTableTools` shows a contextual table bar only when the
+cursor is in a table. A table is inserted from an 8×8 `TableGridPicker`
+instead of two numbers typed into two dialogs.
+
+**§4, numbering.** Section numbers are computed at display time from the page
+tree and the heading levels, never stored — `CLAUDE.md` §6.7. `1`, `1.1`,
+`1.1.1`; a Manual numbers its pages document-wide and continues into each
+page's headings, a Collection numbers headings within the page only.
+
+**§5, boxes.** Warning, Caution and Note, each a one-cell table with its own
+fill, which is what survives a `toHtml()` round trip. A `QTextFormat` user
+property does not — measured, not assumed — so the kind of a box is read back
+from its fill colour.
+
+**§6, pictures.** Click to select, eight handles to resize, drag to move,
+right-click for Size 25/50/75/100 %, Original size, Align left/centre/right,
+Replace picture… and Delete picture.
+
+**§7, header and outline.** The page's title and status moved into
+`DocumentPageHeader`; "On this page" is a `DocumentPageOutline` list that
+follows whichever view the page landed in. It and the attachments panel sit in
+one `DocumentSideColumn` whose fold state is remembered, so neither can get
+lost.
+
+**§8, the library.** A filter box above the tree (Esc clears it) that keeps a
+row when it or any descendant matches, and drag-and-drop that goes through the
+same move code the Move to… menu item uses — so the refusals and the audit
+entries are identical. A document row ends in an italic "+ New section" row.
+
+**§9.1, lists.** Delete for a list entry nothing uses. Whether an entry is in
+use cannot be asked of one module by another (`CLAUDE.md` §5), so core gained
+`LookupReferences`: a registry each owner declares its own column into — core
+declares `vessel.vessel_type_id`, the documents module its four — and
+`LookupItemRepository::isInUse()` consults. Delete is offered only when the
+answer is a definite no: a query that fails leaves the button disabled, because
+a Delete offered on a guess is worse than no Delete.
+
+**Three defects the new suites caught on their first run**, rather than
+confirming what had been written:
+1. **Every Caution read back as a Warning.** The box kind was matched with a
+   per-channel tolerance of 12, and light red (253, 236, 236) is within 12 of
+   light amber (253, 246, 227) on every channel. Replaced with nearest-fill
+   matching on summed channel distance; the three fills are at least 19 apart
+   by that measure.
+2. **Every picture size and alignment read back as "no picture selected".**
+   `reselectEndingAt()` built its cursor by copying `m_cursor`, which is null
+   before the first click, and `setPosition` on a null cursor does nothing at
+   all. It now builds the cursor on the document.
+3. **The toolbar's overflow could not be tested at all** — and neither case was
+   really passing. A widget that has never been shown receives no resize
+   event, so both the wide and the narrow case reported whatever the first
+   lay-out had decided. Proved with a throwaway probe compiled against
+   `IconToolbar.cpp`, then fixed by giving `IconToolbar` a public
+   `layOutFor(int availableWidth)`.
+
+**Verification.** `build\` and `build-release\` both emptied first and used as
+`CLAUDE.md` §10.2 requires — no other folder, neither deleted afterwards.
+Configure and build from scratch in each, **0 warnings**, and the full suite
+run in each: **104/104 suites, 1305/1305 cases** in `build\` (Debug) and
+**104/104 suites, 1305/1305 cases** in `build-release\` (Release). `dist\`
+redeployed from `build-release\ShipManagement.exe` with the app closed
+(checked with `Get-Process`, and both paths read back before anything was
+written), then `windeployqt --release`. SHA-256, identical because
+`windeployqt` adds DLLs beside the exe without rewriting it:
+
+```
+build-release\ShipManagement.exe        41b77842822974536f8df8e0cf079e0ba5cad9a77427254c49119456c36238a2
+dist\ShipManagement\ShipManagement.exe  41b77842822974536f8df8e0cf079e0ba5cad9a77427254c49119456c36238a2
+```
+
+The app was not launched — the developer asked for that, and §1 to §8 are
+nearly all things only a pair of eyes can confirm.
+
+**New suites.** `tst_DocumentAutosave` 15 (§2, §9.2), `tst_DocumentNumbering`
+15 (§4), `tst_DocumentBoxes` 15 (§5), `tst_DocumentPictures` 16 (§6),
+`tst_DocumentToolbar` 19 (§3), `tst_DocumentOutline` 10 (§7),
+`tst_DocumentLibraryMoves` 20 (§8), `tst_LookupDelete` 13 (§9.1) — 123 new
+cases.
+
+**Assertions changed in existing suites, with reasons.** Three, each with the
+reason written into the file beside it:
+`tst_DocumentLayout` — two assertions inverted, because §1 opens the
+attachments panel whether or not the page has files, where it used to open
+only when it did. `tst_DocumentLibraryScreen` — an opened document's
+`childCount()` 1 → 2, because §8 gives every document row an italic
+"+ New section" row; and the fold-memory case rewritten, because the default
+is now open, so what gets remembered is a fold rather than an unfold.
+`tst_DocumentUnpublishedChanges` — the same `childCount()` 1 → 2, for the same
+add row.
+
+**Files over the ~300-line guideline (`CLAUDE.md` §9).** §11 asked for the new
+editor code to be split "so no file passes ~300 lines". Every one of the
+twenty-two files written this round is under it; three splits were made for
+that reason alone and are named in the headers that explain them:
+`DocumentPictureActions` out of `DocumentPictureTools` (the pointer half and
+the command half), `DocumentInsertActions` out of `DocumentEditorToolbar`
+(Table, Picture and Link each open something and then write), and
+`DocumentPageSaveGuard` out of `DocumentPageView` (the autosave clock, the
+status sentence and the two questions asked about unwritten work). Those two
+came down: `DocumentEditorToolbar.cpp` 375 → **276** and
+`DocumentPageView.cpp` 365 → **316**.
+
+Four files are still over, and are named rather than hidden:
+`DocumentLibraryTree.cpp` 315 → **362** and `DocumentsWidget.cpp` 318 → **359**
+— both were already past the guideline before this round and already flagged
+in `docs/roadmap-and-pending.md` as the next two to split, and both grew by
+§8's and §7's wiring. `DocumentLibraryTreeBuilder.cpp` 279 → **336** (§8's add
+row and the filter's re-apply) and `LookupItemRepository.cpp` 286 → **343**
+(§9.1's `isInUse` and `remove`). `DocumentPictureTools.cpp` is **314** after
+its own split. The seam for each is the same one the roadmap already named —
+for the two screens it is the wiring itself, and moving it would mean making
+most of each class public, which is why it was recorded rather than forced
+here. Unchanged and over from earlier rounds: `VesselRepository.cpp` 435,
+`ManagedFileStore.cpp` 424, `CertificateListWidget.cpp` 416,
+`CertificateRepository.cpp` 413, `EndorsementRepository.cpp` 401,
+`VesselAttachmentRoots.cpp` 342, `MainWindow.cpp` 332,
+`CertificateCsvImporter.cpp` 311, `DocumentAttachmentRepository.cpp` 310,
+`DocumentPageRepository.cpp` 305, `DocumentAttachmentActions.cpp` 303,
+`CertificateCsvFormat.cpp` 302.
+
+**Housekeeping (§12).** `CLAUDE.md` §11 and `docs/roadmap-and-pending.md` now
+carry the order §12 sets: 5 this step, **6 Word import**, **7 printed
+output**, 8 people & sign-in + approval, 9 office → vessel distribution,
+10 forms/checklists/records, 11 audit reports & dashboard; later, links
+between pages, templates and flowcharts in the editor. Word import and
+printing moved ahead of sign-in because the developer asked for them first.
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -6065,61 +6236,82 @@ were all updated to match.
 
 ## Next step
 
-**Document Management, step 5 — people & sign-in, and the approval
-workflow.** Steps 1, 2, 3, 3b, 3c and 4 are in: the library of folders and
-documents, the page tree, the editor, draft → publish, history, comparison,
-restore, attachments, search, File documents, the standard vessel folder
-structure, the discoverability round, and now the document control register —
-numbers, owners, change types and effective dates, status, superseded marks,
-archive, review dates and alerts, the register with filters and CSV,
-applies-to, Rev 0 and the three editable lists — plus the follow-ups round
-after the developer looked at step 4 on screen: the shared `src/widgets/`
-library, a window that fits the screen, Settings in tabs, Save and Cancel in
-the header while editing, a new Manual that starts with a section to write
-in, and an attention line that names each module's count in that module's
-own words.
+**Document Management, step 6 — Word import: a `.docx` split into sections by
+its headings.** Steps 1, 2, 3, 3b, 3c, 4, the follow-ups round and now step 5
+are in: the library of folders and documents, the page tree, the editor,
+draft → publish, history, comparison, restore, attachments, search, File
+documents, the standard vessel folder structure, the discoverability round,
+the document control register — numbers, owners, change types and effective
+dates, status, superseded marks, archive, review dates and alerts, the
+register with filters and CSV, applies-to, Rev 0 and the three editable lists
+— the follow-ups round after the developer looked at step 4 on screen, and
+the editor and library redesign: no edit mode and drafts that save
+themselves, an icon toolbar with a contextual table bar, computed section
+numbers, Warning/Caution/Note boxes, pictures that resize and move, the "On
+this page" outline, the library filter and drag-and-drop, and Delete for an
+unused list entry.
 
-Steps 2, 3, 3b, 3c and 4, the follow-ups round, both halves of the layout
+**Word import and printing now come before sign-in.** The developer asked for
+that in `docs/documents-editor-redesign-spec.md` §12: a manual that exists as
+a `.docx` has to get into the program before who-signs-what is worth
+building. `CLAUDE.md` §11 carries the new order — 6 Word import, 7 printed
+output, 8 people & sign-in + approval, 9 office → vessel distribution,
+10 forms/checklists/records, 11 audit reports & dashboard; later, links
+between pages, templates and flowcharts in the editor.
+
+No spec for step 6 yet — bring it up in chat first, the same way every step
+in this project has gone. Two things worth settling there. A `.docx` is a ZIP
+of XML, and Qt can read neither on its own, so step 6 needs either a
+third-party dependency (`CLAUDE.md` §2 says ask first) or a reader written
+here against the part of the format that matters. And the import has to
+decide where a heading ends and a section begins: §4's numbering is already
+computed from heading levels, so the shape the editor expects is known.
+
+Steps 2, 3, 3b, 3c, 4, 5, the follow-ups round, both halves of the layout
 round and the file-only-change fix are all waiting on the developer's
-on-screen checks.
+on-screen checks. Step 5's are the largest batch yet, and nearly all of it is
+what a pair of eyes has to judge: the toolbar's icons and its `»` overflow,
+the section numbers, the three boxes, picture handles and alignment, the
+outline, the library filter and drag-and-drop, and the one behaviour that
+started it — typing in a section, clicking another, and finding the words
+still there.
 Step 3b still has two storage decisions in its entry above to confirm or
 overrule, the standard folder structure's table and its seeded default being
-the one most likely to want changing. Step 4 has one worth a look on screen
-before step 5 builds on it: **the vessel types list is seeded once and never
-again**, so whatever the office does to it at first start is what it keeps —
-and each vessel's **Vessel type** has to be filled in by hand once, in the
-vessel form, before "applies to every chemical tanker" can mean anything.
+the one most likely to want changing. Step 4 has one worth a look on screen:
+**the vessel types list is seeded once and never again**, so whatever the
+office does to it at first start is what it keeps — and each vessel's
+**Vessel type** has to be filled in by hand once, in the vessel form, before
+"applies to every chemical tanker" can mean anything.
 
-No spec for step 5 yet — bring it up in chat first, the same way every step
-in this project has gone.
+What is already in place for step 8, when identity does arrive. Every row in
+the database has recorded `created_by` and `updated_by` since step 2 of
+Certificate Control (`CLAUDE.md` §6.5), which is the audit trail it needs and
+does not have to invent — what is missing is only a real name in those columns
+instead of the node id. `DocumentStatus` already has Draft, Published and
+Archived, and §3.3 of the register spec says in so many words that Under
+Review and Approved arrive there: they are two more values of the same
+computed answer, which is why status was made a domain function with no
+storage behind it. And `lookup_item` is the obvious home for whatever short
+list of roles or positions it wants, by writing rows under a new `list_key`
+rather than a migration — `LookupReferences` from step 5 §9.1 is how Delete
+will know whether such an entry is still in use.
 
-What is already in place for it. Every row in the database has recorded
-`created_by` and `updated_by` since step 2 of Certificate Control
-(`CLAUDE.md` §6.5), which is the audit trail step 5 needs and does not have
-to invent — what is missing is only a real name in those columns instead of
-the node id. `DocumentStatus` already has Draft, Published and Archived, and
-§3.3 of the register spec says in so many words that Under Review and
-Approved arrive here: they are two more values of the same computed answer,
-which is why status was made a domain function with no storage behind it.
-And `lookup_item` is the obvious home for whatever short list of roles or
-positions step 5 wants, by writing rows under a new `list_key` rather than a
-migration.
-
-The one decision to take early is **whether signing in guards anything in
-this step**. `CLAUDE.md` §11 is explicit that role-based access control
-comes last and that nothing should be designed around roles now — so step 5
+The one decision to take early there is **whether signing in guards anything
+in that step**. `CLAUDE.md` §11 is explicit that role-based access control
+comes last and that nothing should be designed around roles now — so step 8
 is identity and an approval state, not permissions. Keeping those apart is
 what lets the module go on working while sign-in is half built.
 
 The other thing to keep in view is that **the comparison from step 2 is what
-step 6 prints.**
+step 7 prints.**
 `DocumentDiff` returns what changed and nothing about how to show it, so the
 change bars, the Record of Revisions and the List of Effective Pages all
 have their answer already; `DocumentDiffRenderer` paints it for the screen
-and step 6 replaces that one file rather than writing a second comparison.
+and step 7 replaces that one file rather than writing a second comparison.
 The Record of Revisions is already on screen from the same reader the
 printed one will use, and the register's CSV export is the same data the
-printed register will lay out.
+printed register will lay out. Step 5's computed section numbers are what the
+printed page headers and the List of Effective Pages will carry.
 
 Also worth remembering why manuals are written in the program at all:
 printing chosen pages of an *uploaded* PDF needs a renderer, and Qt PDF
@@ -6131,8 +6323,8 @@ Carried over, unchanged by this round and listed with reasons in
 `docs/roadmap-and-pending.md`: the audit trail viewer; ship-to-shore sync
 and role-based access control (deliberately last); and making the sidebar
 badge share `CertificateListRows`. Files over the ~300-line guideline are
-listed in the follow-ups entry above, with which of them this round touched
-and where the next split goes.
+listed in the step 5 entry above, with which of them this round touched, how
+far each moved, and where the next split goes.
 
 The developer's own pending items are on that page too: the work laptop's
 setup-time restore, two V TRE CSV rows whose survey date is before the

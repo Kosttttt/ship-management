@@ -42,7 +42,9 @@ public:
     // composed once by DocumentRevisionLines and empty when the page has
     // never been published.
     void showPage(const DocumentPageState& state, const DocumentSpace& document,
-                  const QString& revisionLine, const QStringList& trail, bool editable);
+                  const QString& revisionLine, const QStringList& trail, bool editable,
+                  const QString& numberPrefix = QString(),
+                  const QString& publishLabel = QString());
     void showFile(const DocumentSpace& document, const DocumentFileState& state,
                   const QString& revisionLine, const QStringList& trail, bool editable);
 

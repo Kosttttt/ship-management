@@ -2,7 +2,14 @@
 
 #include <QTextEdit>
 
+class QContextMenuEvent;
+class QMenu;
+class QMouseEvent;
+class QPaintEvent;
+
 class DocumentImageStore;
+class DocumentPictureActions;
+class DocumentPictureTools;
 
 // The page editor: a QTextEdit that knows about this module's pictures and
 // about paste from Word (document-management-spec.md §6.1).
@@ -35,9 +42,40 @@ public:
     // Stores the picture and puts a reference to it at the cursor.
     bool insertStoredImage(const QImage& image, QString* error);
 
+    // **Pictures** (documents-editor-redesign-spec.md §6): selecting,
+    // resizing and moving one is mouse work, so the editor owns it — it is
+    // the widget the mouse arrives at. Exposed so a test can select a
+    // picture and read back what a drag or a menu item did.
+    DocumentPictureTools*   pictures() const { return m_pictures; }
+    DocumentPictureActions* pictureActions() const { return m_pictureActions; }
+
+signals:
+    // **The right-click menu is being built**
+    // (documents-editor-redesign-spec.md §3, §5, §6): the editor owns the
+    // menu, and the things that can be done to a table, a box or a picture
+    // belong to the classes that know about those. Each adds its own items.
+    void contextMenuBuilding(QMenu* menu);
+
 protected:
     // Where paste is cleaned (§6.1).
     void insertFromMimeData(const QMimeData* source) override;
+
+    // §3: "Tab / Shift+Tab in a list". A QTextEdit otherwise inserts a tab
+    // character, which in a numbered list is never what anybody meant.
+    void keyPressEvent(QKeyEvent* event) override;
+
+    // Where the table, box and picture items are added (§3, §5, §6).
+    void contextMenuEvent(QContextMenuEvent* event) override;
+
+    // §6: a click selects a picture, a corner handle resizes it and the
+    // picture itself drags to a new place. Anything that is not about a
+    // picture goes on to QTextEdit unchanged.
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+
+    // Draws §6's frame and handles over the finished page.
+    void paintEvent(QPaintEvent* event) override;
 
 private:
     // Pulls `data:` pictures out of pasted HTML into the image store and
@@ -45,5 +83,7 @@ private:
     // modern Word keeps its pictures instead of leaving dead references.
     QString importDataUriImages(const QString& html);
 
-    DocumentImageStore& m_images;
+    DocumentImageStore&     m_images;
+    DocumentPictureTools*   m_pictures       = nullptr;
+    DocumentPictureActions* m_pictureActions = nullptr;
 };

@@ -67,6 +67,17 @@ public:
     // entry stays on everything that already uses it.
     bool setRetired(const QString& itemId, bool retired);
 
+    // **§9.1 of documents-editor-redesign-spec.md.** Whether anything names
+    // this entry — a vessel, a document, a revision or an applies-to row,
+    // soft-deleted rows included, because those references stay meaningful
+    // for history. Asked of LookupReferences, which is where each owner
+    // declares its own columns.
+    bool isInUse(const QString& itemId, bool* inUse);
+
+    // Soft-deletes an entry **that nothing refers to**. Refused, with a
+    // reason, for one that is in use: that can only be retired.
+    bool remove(const QString& itemId);
+
     QString errorString() const;
 
 private:
