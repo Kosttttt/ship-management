@@ -5465,9 +5465,10 @@ is now open, so what gets remembered is a fold rather than an unfold.
 add row.
 
 **Files over the ~300-line guideline (`CLAUDE.md` §9).** §11 asked for the new
-editor code to be split "so no file passes ~300 lines". Every one of the
-twenty-two files written this round is under it; three splits were made for
-that reason alone and are named in the headers that explain them:
+editor code to be split "so no file passes ~300 lines". Twenty new classes
+were written — forty files — and all but one are under it, the exception being
+`DocumentPictureTools.cpp` at **314** (below). Three of the splits were made
+for this rule alone and are named in the headers that explain them:
 `DocumentPictureActions` out of `DocumentPictureTools` (the pointer half and
 the command half), `DocumentInsertActions` out of `DocumentEditorToolbar`
 (Table, Picture and Link each open something and then write), and
