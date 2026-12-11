@@ -17,6 +17,7 @@ class LookupItemRepository;
 class DocumentFolderMoves;
 class DocumentFolderRemovals;
 class DocumentFolderRepository;
+class DocumentLibraryReader;
 class DocumentLibraryTreeActions;
 class DocumentPageMoves;
 class DocumentPageRemovals;
@@ -94,6 +95,24 @@ public:
     void setShowArchived(bool shown);
 
     DocumentLibraryNode selectedNode() const;
+
+    // **A row was selected.** Selecting a document loads its pages, which
+    // is how a document is "opened" — there is no second click for it, so
+    // this either rebuilds the tree with those pages in it or simply says
+    // what is now selected.
+    void rowSelected(QTreeWidgetItem* current);
+
+    // **The "+ Add section" row was pressed.** It is a button, not a
+    // selection (documents-editor-redesign-spec.md §8): it selects the
+    // document it belongs to and creates another section in it, which is
+    // what the New ▾ item and the right-click item already do.
+    //
+    // Reached from the tree's own `unselectableItemClicked` and **not from
+    // `itemClicked`** (documents-editor-fixes-spec.md §2.1). Qt does not
+    // emit that for a row it will not select, and this row is deliberately
+    // unselectable, so for the whole of step 5 pressing it did nothing
+    // whatsoever.
+    void addRowPressed(QTreeWidgetItem* item);
 
     // The document the selection is in: the document itself, or the document
     // a page belongs to. An empty document for a folder.
@@ -191,12 +210,10 @@ private:
 
     // Asked of the repository, once per reload, and kept in m_editable /
     // m_isOffice.
-    bool libraryIsEditable();
-    bool isOffice();
 
-    DocumentFolderRepository& m_folders;
-    DocumentSpaceRepository&  m_documents;
-    DocumentPageRepository&   m_pages;
+    // Reading the library out of the three repositories, and saying so
+    // when part of it cannot be read (documents-editor-fixes-spec.md §4).
+    std::unique_ptr<DocumentLibraryReader> m_reader;
 
     // What the tree looks like, drawn from m_contents (§5).
     std::unique_ptr<DocumentLibraryTreeBuilder> m_builder;

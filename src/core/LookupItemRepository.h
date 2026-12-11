@@ -2,6 +2,7 @@
 
 #include "core/LookupItem.h"
 #include "core/LookupItemOrder.h"
+#include "core/LookupItemWrites.h"
 
 #include <QHash>
 #include <QList>
@@ -97,6 +98,11 @@ private:
     // transaction and the one piece of this class that is a thing of its
     // own (CLAUDE.md §9).
     LookupItemOrder m_order;
+
+    // The single-row writes — insert, rename, retire, soft delete
+    // (documents-editor-fixes-spec.md §4). The rules above them stay
+    // here, where a caller asks for them; the SQL is there.
+    LookupItemWrites m_writes;
 
     QString       m_errorString;
 };

@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QWidget>
 
+class DocumentTrailLabel;
 class QLabel;
 class QPushButton;
 
@@ -50,7 +51,7 @@ signals:
     void historyRequested();
 
 private:
-    QLabel*      m_breadcrumb = nullptr;
+    DocumentTrailLabel* m_breadcrumb = nullptr;
     QLabel*      m_heading    = nullptr;
     QLabel*      m_revision   = nullptr;
     QLabel*      m_fileLine   = nullptr;

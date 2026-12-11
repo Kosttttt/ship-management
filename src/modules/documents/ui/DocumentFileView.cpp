@@ -4,6 +4,8 @@
 
 #include "modules/documents/domain/DocumentAttachment.h"
 
+#include "modules/documents/ui/DocumentTrailLabel.h"
+
 #include <QFont>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -13,12 +15,8 @@
 DocumentFileView::DocumentFileView(QWidget* parent)
     : QWidget(parent)
 {
-    m_breadcrumb = new QLabel(QString(), this);
-    m_breadcrumb->setObjectName(QStringLiteral("fileBreadcrumb"));
-    m_breadcrumb->setWordWrap(true);
-    QFont crumbFont = m_breadcrumb->font();
-    crumbFont.setBold(true);
-    m_breadcrumb->setFont(crumbFont);
+    m_breadcrumb =
+        new DocumentTrailLabel(QStringLiteral("fileBreadcrumb"), /*bold=*/true, this);
 
     m_heading = new QLabel(QString(), this);
     m_heading->setObjectName(QStringLiteral("fileDocumentName"));
@@ -86,7 +84,7 @@ void DocumentFileView::showFor(const DocumentSpace& document, const DocumentFile
                                const QString& revisionLine,
                                const QStringList& trail, bool editable)
 {
-    m_breadcrumb->setText(trail.join(QStringLiteral(" › ")));
+    m_breadcrumb->setTrail(trail);
     m_heading->setText(document.name);
 
     const std::optional<DocumentFileVersion> shown = state.latest();

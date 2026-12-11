@@ -15,6 +15,8 @@
 #include "modules/documents/ui/DocumentPageOutline.h"
 #include "modules/documents/ui/DocumentSideColumn.h"
 #include "modules/documents/ui/DocumentAttachmentWiring.h"
+#include "modules/documents/ui/DocumentFileWiring.h"
+#include "modules/documents/ui/DocumentPageWiring.h"
 #include "modules/documents/ui/DocumentColumnLayout.h"
 #include "modules/documents/ui/DocumentControlWiring.h"
 #include "modules/documents/ui/DocumentDetailPresenter.h"
@@ -58,7 +60,6 @@ DocumentsWidget::DocumentsWidget(
     DocumentRegisterReader& registerReader, VesselRepository& vessels,
     DocumentCreation& creation, QWidget* parent)
     : QWidget(parent)
-    , m_spaces(spaces)
     , m_historyActions(std::make_unique<DocumentHistoryActions>(
           pages, revisions, history, restorer, images, attachments, attachmentSets, status,
           this))
@@ -122,8 +123,24 @@ DocumentsWidget::DocumentsWidget(
     });
 
     connectTree();
-    connectPageView();
-    connectFileView();
+
+    // The page's own buttons and autosave's write, in a class of their
+    // own (documents-editor-fixes-spec.md §4), as for the other two
+    // views below.
+    auto* pageWiring =
+        new DocumentPageWiring(m_detail->pageView(), m_pageActions.get(),
+                               m_historyActions.get(), m_presenter.get(), m_tree,
+                               spaces, this);
+    connect(pageWiring, &DocumentPageWiring::changed, this,
+            &DocumentsWidget::reloadAfterChange);
+
+    // A File document's own buttons, in a class of their own
+    // (documents-editor-fixes-spec.md §4), the same way the Attachments
+    // column's are below.
+    auto* fileWiring = new DocumentFileWiring(m_detail->fileView(),
+                                              m_fileActions.get(), m_presenter.get(), this);
+    connect(fileWiring, &DocumentFileWiring::changed, this,
+            &DocumentsWidget::reloadAfterChange);
 
     // The Attachments column's own buttons, in a class of their own
     // (CLAUDE.md §9).
@@ -222,70 +239,6 @@ void DocumentsWidget::connectTree()
             [this](const QString& id, bool isFolder) { m_tree->select(id, isFolder); });
 }
 
-void DocumentsWidget::connectPageView()
-{
-    DocumentPageView* page = m_detail->pageView();
-
-    // documents-editor-redesign-spec.md §2 and §9.2: the save carries the
-    // page it belongs to. Taking the id from the presenter here is exactly
-    // the bug the developer found — by the time a click on another section
-    // reaches this screen, the presenter has already selected that other
-    // section, so the first section's words would be written over the second
-    // one's.
-    connect(page, &DocumentPageView::draftSaveRequested, this,
-            &DocumentsWidget::saveDraftFor);
-
-    // §2: a page whose save keeps failing, where the reader chose to stay
-    // with the work rather than lose it.
-    connect(page, &DocumentPageView::returnToPageRequested, this,
-            [this](const QString& pageId) { m_tree->select(pageId, /*isFolder=*/false); });
-
-    connect(page, &DocumentPageView::draftDiscardRequested, this,
-            &DocumentsWidget::discardDraft);
-    connect(page, &DocumentPageView::publishRequested, this, &DocumentsWidget::publishPage);
-
-    // §2.3: Publish revision… and Revisions… are in the toolbar above the
-    // page. Publishing a manual covers every page of it, so it stays the
-    // tree's to carry out.
-    connect(page, &DocumentPageView::publishRevisionRequested, m_tree->actions(),
-            &DocumentLibraryTreeActions::publishRevision);
-    connect(page, &DocumentPageView::revisionsRequested, this,
-            [this] { m_historyActions->showRevisions(m_presenter->document()); });
-
-    connect(page, &DocumentPageView::historyRequested, this, &DocumentsWidget::showHistory);
-    connect(page, &DocumentPageView::compareWithPublishedRequested, this,
-            [this] { m_historyActions->compareDraftWithPublished(m_presenter->pageId()); });
-}
-
-void DocumentsWidget::connectFileView()
-{
-    DocumentFileView* file = m_detail->fileView();
-
-    // Open and Save as… act on the version the view is showing, so that
-    // nobody opens a published file while reading about an uploaded one.
-    connect(file, &DocumentFileView::openRequested, this,
-            [this, file] { m_fileActions->open(file->shownVersionId()); });
-    connect(file, &DocumentFileView::saveAsRequested, this,
-            [this, file] { m_fileActions->saveAs(file->shownVersionId()); });
-
-    // Both change what is current, so the tree's marker and the view are
-    // re-read together.
-    connect(file, &DocumentFileView::uploadRequested, this, [this] {
-        if (m_fileActions->upload(m_presenter->document().id)) {
-            reloadAfterChange();
-        }
-    });
-    connect(file, &DocumentFileView::publishRequested, this, [this] {
-        if (m_fileActions->publish(m_presenter->document().id,
-                                   m_presenter->document().name)) {
-            reloadAfterChange();
-        }
-    });
-
-    connect(file, &DocumentFileView::historyRequested, this,
-            [this] { m_fileActions->showHistory(m_presenter->document().id, m_presenter->document().name); });
-}
-
 void DocumentsWidget::reloadAfterChange()
 {
     // The tree first: a title may have changed, and the marker for an
@@ -299,60 +252,6 @@ void DocumentsWidget::reloadAfterChange()
     if (m_control->registerShown()) {
         m_control->refreshRegister();
         m_detail->showRegister();
-    }
-}
-
-// §2: autosave's write. Quiet, because a failure is shown in the page's own
-// status line and retried — a message box every ten seconds would be worse
-// than the failure. The page view is told the outcome either way, which is
-// what turns the status line red and what makes leaving the page ask first.
-void DocumentsWidget::saveDraftFor(const QString& pageId, const QString& title,
-                                   const QString& content)
-{
-    DocumentPageView* page = m_detail->pageView();
-
-    QString error;
-    if (!m_pageActions->saveDraftQuietly(pageId, title, content, &error)) {
-        page->noteSaveFailed(error);
-        return;
-    }
-    page->noteSaveSucceeded();
-
-    // The tree's "unpublished changes" dot and the page's own Publish button
-    // are both stale now. The page view keeps the cursor where it is, because
-    // the page it is showing has not changed.
-    reloadAfterChange();
-}
-
-void DocumentsWidget::discardDraft()
-{
-    if (m_pageActions->discardDraft(m_presenter->pageId())) {
-        reloadAfterChange();
-    }
-}
-
-void DocumentsWidget::publishPage()
-{
-    if (m_pageActions->publishPage(m_presenter->pageId())) {
-        reloadAfterChange();
-    }
-}
-
-void DocumentsWidget::showHistory()
-{
-    DocumentPageState state;
-    if (m_presenter->pageId().isEmpty() || !m_presenter->currentState(&state)) {
-        return;
-    }
-
-    const QStringList trail = m_tree->trail();
-    const QString     title = trail.isEmpty() ? QString() : trail.last();
-
-    // A restore writes the draft, so the tree's marker and the page's bar
-    // are both stale (document-management-spec.md §5).
-    const DocumentSpace document = m_presenter->document();
-    if (m_historyActions->showHistory(state, document, title, m_spaces.mayEdit(document))) {
-        reloadAfterChange();
     }
 }
 

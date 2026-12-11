@@ -1,5 +1,6 @@
 #include "DocumentPictureTools.h"
 
+#include "DocumentPictureDrag.h"
 #include "DocumentRichEdit.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -29,8 +30,13 @@ constexpr int kDragThreshold = 8;
 DocumentPictureTools::DocumentPictureTools(DocumentRichEdit* editor)
     : QObject(editor)
     , m_editor(editor)
+    , m_drag(std::make_unique<DocumentPictureDrag>(*this, editor))
 {
 }
+
+// Out of line because DocumentPictureDrag is only forward-declared in the
+// header, which a unique_ptr member needs the destructor to be.
+DocumentPictureTools::~DocumentPictureTools() = default;
 
 bool DocumentPictureTools::selectAt(const QPoint& viewportPoint)
 {
@@ -63,9 +69,12 @@ void DocumentPictureTools::clearSelection()
     if (!m_selected) {
         return;
     }
-    m_selected       = false;
-    m_resizingHandle = -1;
-    m_moving         = false;
+    m_selected = false;
+
+    // Letting go of the picture ends any drag of it: a resize that
+    // outlived its selection would act on nothing.
+    m_drag->endResize();
+    m_drag->cancelMove();
     m_editor->viewport()->update();
 }
 
@@ -152,104 +161,6 @@ void DocumentPictureTools::drawFrame(QPainter& painter) const
         painter.drawRect(handle);
     }
     painter.restore();
-}
-
-int DocumentPictureTools::handleAt(const QPoint& viewportPoint) const
-{
-    const QList<QRect> grab = handles();
-    for (int index = 0; index < grab.size(); ++index) {
-        if (grab.at(index).contains(viewportPoint)) {
-            return index;
-        }
-    }
-    return -1;
-}
-
-bool DocumentPictureTools::beginResize(const QPoint& viewportPoint)
-{
-    const int handle = handleAt(viewportPoint);
-    if (handle < 0) {
-        return false;
-    }
-
-    m_resizingHandle = handle;
-    m_pressedAt      = viewportPoint;
-    m_sizeAtPress    = selectedSize();
-    return true;
-}
-
-void DocumentPictureTools::updateResize(const QPoint& viewportPoint)
-{
-    if (m_resizingHandle < 0 || m_sizeAtPress.width() <= 0) {
-        return;
-    }
-
-    // A left-hand handle grows the picture dragged leftwards, a right-hand
-    // one dragged right.
-    const bool leftSide = m_resizingHandle == 0 || m_resizingHandle == 2;
-    const int  travel   = viewportPoint.x() - m_pressedAt.x();
-
-    qreal width = m_sizeAtPress.width() + (leftSide ? -travel : travel);
-    width       = qBound(kSmallestWidth, width, qreal(m_editor->viewport()->width()));
-
-    // §6: "keeping its proportions" — the height follows from the width, so
-    // no drag can ever squash a picture.
-    const qreal ratio = m_sizeAtPress.height() / m_sizeAtPress.width();
-    applySize(QSizeF(width, width * ratio));
-}
-
-void DocumentPictureTools::endResize()
-{
-    m_resizingHandle = -1;
-}
-
-bool DocumentPictureTools::beginMove(const QPoint& viewportPoint)
-{
-    if (!m_selected || handleAt(viewportPoint) >= 0 ||
-        !selectionRect().contains(viewportPoint)) {
-        return false;
-    }
-    m_moving    = true;
-    m_pressedAt = viewportPoint;
-    return true;
-}
-
-void DocumentPictureTools::endMove(const QPoint& viewportPoint)
-{
-    if (!m_moving) {
-        return;
-    }
-    m_moving = false;
-
-    if ((viewportPoint - m_pressedAt).manhattanLength() < kDragThreshold) {
-        return; // A click, not a drag.
-    }
-
-    const int start = m_cursor.selectionStart();
-    const int end   = m_cursor.selectionEnd();
-    int       to    = m_editor->cursorForPosition(viewportPoint).position();
-    if (to >= start && to <= end) {
-        return; // Let go on itself.
-    }
-
-    const QTextImageFormat picture = m_cursor.charFormat().toImageFormat();
-
-    QTextCursor edit = m_cursor;
-    edit.beginEditBlock();
-    edit.removeSelectedText();
-    if (to > end) {
-        to -= end - start; // Taking it out shifted everything after it.
-    }
-    edit.setPosition(to);
-    edit.insertImage(picture);
-    edit.endEditBlock();
-
-    const int placed = edit.position();
-    edit.setPosition(placed - 1);
-    edit.setPosition(placed, QTextCursor::KeepAnchor);
-    m_cursor = edit;
-    m_editor->setTextCursor(m_cursor);
-    m_editor->viewport()->update();
 }
 
 QSizeF DocumentPictureTools::naturalSize() const

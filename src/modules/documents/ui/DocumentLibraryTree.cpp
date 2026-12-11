@@ -4,6 +4,7 @@
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/domain/DocumentWords.h"
+#include "modules/documents/ui/DocumentLibraryReader.h"
 #include "modules/documents/ui/DocumentLibraryTrail.h"
 #include "modules/documents/ui/DocumentLibraryDrops.h"
 #include "modules/documents/ui/DocumentLibraryTreeFilter.h"
@@ -25,9 +26,7 @@ DocumentLibraryTree::DocumentLibraryTree(
     DocumentPageStatus& status, DocumentFilePublisher& filePublisher,
     LookupItemRepository& lookups, DocumentCreation& creation, QWidget* parent)
     : QWidget(parent)
-    , m_folders(folders)
-    , m_documents(documents)
-    , m_pages(pages)
+    , m_reader(std::make_unique<DocumentLibraryReader>(folders, documents, pages, this))
     , m_builder(std::make_unique<DocumentLibraryTreeBuilder>(revisions, status, filePublisher))
     , m_menus(std::make_unique<DocumentLibraryTreeMenus>(
           folders, folderMoves, folderRemovals, documents, documentWrites, standardFolders,
@@ -46,61 +45,21 @@ DocumentLibraryTree::DocumentLibraryTree(
     layout->addWidget(m_tree, 1);
 
     connect(m_tree, &QTreeWidget::currentItemChanged, this,
-            [this](QTreeWidgetItem* current, QTreeWidgetItem*) {
-                const DocumentLibraryNode node = DocumentLibraryTreeBuilder::nodeOf(current);
-
-                // Selecting a document loads its pages, which is how a
-                // document is "opened" — there is no second click for it.
-                const QString document =
-                    node.isPage() ? node.documentId : (node.isDocument() ? node.id : QString());
-                if (document != m_documentId) {
-                    m_documentId = document;
-                    reload(); // which announces the selection itself
-                    return;
-                }
-                emit nodeSelected(node);
-            });
-    // §8: the "+ Add section" row is a button, not a selection. Pressed, it
-    // selects the document it belongs to and creates another section in it,
-    // which is what the New ▾ item and the right-click item already do.
-    //
-    // **Not `itemClicked`** (documents-editor-fixes-spec.md §2.1). Qt does
-    // not emit that for a row it will not select, and this row is
-    // deliberately unselectable, so for the whole of step 5 pressing it did
-    // nothing whatsoever. The tree reports it instead.
+            [this](QTreeWidgetItem* current, QTreeWidgetItem*) { rowSelected(current); });
     connect(m_tree, &DocumentLibraryDropTree::unselectableItemClicked, this,
-            [this](QTreeWidgetItem* item) {
-                const QString documentId = DocumentLibraryTreeBuilder::addRowDocumentId(item);
-                if (documentId.isEmpty()) {
-                    return;
-                }
-                // Through exactly the code the overview button uses: select
-                // the document, then ask for another child of it.
-                select(documentId, /*isFolder=*/false);
-                m_actions->newChild();
-            });
+            &DocumentLibraryTree::addRowPressed);
 
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this,
             &DocumentLibraryTree::showContextMenu);
 
     // documents-editor-redesign-spec.md §8: drag and drop. The rules and the
-    // moves are DocumentLibraryDrops'; the tree only reports the gesture.
-    // A refusal has to be cheap, because it is asked on every movement of
-    // the pointer, so a read-only library is answered here rather than by
-    // a query.
-    m_tree->setDropRules(
-        [this](const QTreeWidgetItem* dragged, const QTreeWidgetItem* onto,
-               DocumentLibraryDropTree::Where where) {
-            return m_editable && m_drops->allows(dragged, onto, where);
-        },
-        [this](const QTreeWidgetItem* dragged, const QTreeWidgetItem* onto,
-               DocumentLibraryDropTree::Where where) {
-            if (!m_drops->perform(dragged, onto, where)) {
-                QMessageBox::warning(this, tr("Could not move that"),
-                                     m_drops->errorString());
-            }
-            // Rebuilt from what was written, never from the gesture: a row
-            // moved in the widget alone would be put back by the next read.
+    // moves are DocumentLibraryDrops', which gives them to the tree itself
+    // (documents-editor-fixes-spec.md §4); the tree only reports the
+    // gesture, and this says what a read-only library is and what to do
+    // once a drop has been written.
+    m_drops->install(
+        m_tree, this, [this] { return m_editable; },
+        [this] {
             reload();
             emit libraryChanged();
         });
@@ -138,25 +97,6 @@ void DocumentLibraryTree::setLibrary(const QString& vesselId)
     reload();
 }
 
-bool DocumentLibraryTree::libraryIsEditable()
-{
-    bool editable = false;
-    if (!m_documents.mayEditLibrary(m_vesselId, &editable)) {
-        QMessageBox::warning(this, tr("Could not read the library"), m_documents.errorString());
-        return false;
-    }
-    return editable;
-}
-
-bool DocumentLibraryTree::isOffice()
-{
-    // Only the office may change the Company library (§4), so being allowed
-    // to is the same question as being the office — asked of the repository
-    // rather than of the installation, so there is one answer to it.
-    bool editable = false;
-    return m_documents.mayEditLibrary(QString(), &editable) && editable;
-}
-
 void DocumentLibraryTree::setShowArchived(bool shown)
 {
     if (m_showArchived == shown) {
@@ -172,25 +112,10 @@ void DocumentLibraryTree::reload()
 
     // Asked once here rather than on every selection change: the toolbar of
     // §3 needs both answers to decide what to grey, and both are queries.
-    m_editable = libraryIsEditable();
-    m_isOffice = isOffice();
+    m_editable = m_reader->mayEdit(m_vesselId);
+    m_isOffice = m_reader->isOffice();
 
-    m_contents                   = DocumentLibraryTreeBuilder::Contents();
-    m_contents.currentDocumentId = m_documentId;
-
-    if (!m_folders.list(m_vesselId, &m_contents.folders)) {
-        QMessageBox::warning(this, tr("Could not read the folders"), m_folders.errorString());
-    }
-    if (!m_documents.listIn(m_vesselId, &m_contents.documents, m_showArchived)) {
-        QMessageBox::warning(this, tr("Could not read the documents"),
-                             m_documents.errorString());
-    }
-    if (!m_documentId.isEmpty() && !m_pages.listTree(m_documentId, &m_contents.pages)) {
-        QMessageBox::warning(
-            this,
-            tr("Could not read the %1").arg(DocumentWords::childPlural(currentDocument().kind)),
-            m_pages.errorString());
-    }
+    m_contents = m_reader->read(m_vesselId, m_documentId, m_showArchived);
 
     // Blocked while rebuilding: otherwise every item added would announce a
     // selection, and the screen would read ten pages to show one.
@@ -367,4 +292,30 @@ void DocumentLibraryTree::applyFilter(const QString& text)
     // with the box still full.
     m_filterText = text;
     DocumentLibraryTreeFilter::apply(m_tree, m_filterText);
+}
+
+void DocumentLibraryTree::rowSelected(QTreeWidgetItem* current)
+{
+    const DocumentLibraryNode node = DocumentLibraryTreeBuilder::nodeOf(current);
+
+    const QString document =
+        node.isPage() ? node.documentId : (node.isDocument() ? node.id : QString());
+    if (document != m_documentId) {
+        m_documentId = document;
+        reload(); // which announces the selection itself
+        return;
+    }
+    emit nodeSelected(node);
+}
+
+void DocumentLibraryTree::addRowPressed(QTreeWidgetItem* item)
+{
+    const QString documentId = DocumentLibraryTreeBuilder::addRowDocumentId(item);
+    if (documentId.isEmpty()) {
+        return;
+    }
+    // Through exactly the code the overview button uses: select the
+    // document, then ask for another child of it.
+    select(documentId, /*isFolder=*/false);
+    m_actions->newChild();
 }

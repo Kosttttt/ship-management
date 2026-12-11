@@ -1,9 +1,13 @@
 #include "modules/documents/ui/DocumentRichEdit.h"
 
+#include "modules/documents/ui/StoredImageDocument.h"
+
 #include "modules/documents/data/DocumentImageStore.h"
 #include "modules/documents/ui/DocumentHeadingNumbers.h"
+#include "modules/documents/ui/DocumentImagePaste.h"
 #include "modules/documents/ui/DocumentParagraphStyles.h"
 #include "modules/documents/ui/DocumentPictureActions.h"
+#include "modules/documents/ui/DocumentPictureDrag.h"
 #include "modules/documents/ui/DocumentPictureTools.h"
 #include "modules/documents/ui/WordPasteCleaner.h"
 
@@ -14,58 +18,16 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QTextDocument>
 #include <QTextImageFormat>
 #include <QTextList>
 #include <QUrl>
 
-namespace {
-
-const char* const kImageScheme = "doc-image";
-
-// A QTextDocument that resolves this module's picture references.
-//
-// Qt asks the document for any resource its content names, which is the one
-// place a stored picture can be turned into bytes without the editor having
-// to find and replace them itself.
-class StoredImageDocument : public QTextDocument
-{
-public:
-    StoredImageDocument(DocumentImageStore& images, QObject* parent)
-        : QTextDocument(parent)
-        , m_images(images)
-    {
-    }
-
-protected:
-    QVariant loadResource(int type, const QUrl& name) override
-    {
-        if (type == QTextDocument::ImageResource
-            && name.scheme() == QLatin1String(kImageScheme)) {
-            const QByteArray bytes = m_images.load(name.path());
-            if (bytes.isEmpty()) {
-                // A page referring to a picture that is not there draws as a
-                // missing image. Far better than refusing to show the page:
-                // the text is what the manual is for.
-                return QVariant();
-            }
-            QImage image;
-            image.loadFromData(bytes);
-            return image;
-        }
-        return QTextDocument::loadResource(type, name);
-    }
-
-private:
-    DocumentImageStore& m_images;
-};
-
-} // namespace
+DocumentRichEdit::~DocumentRichEdit() = default;
 
 const char* DocumentRichEdit::imageScheme()
 {
-    return kImageScheme;
+    return StoredImageDocument::scheme();
 }
 
 DocumentRichEdit::DocumentRichEdit(DocumentImageStore& images, QWidget* parent)
@@ -84,6 +46,9 @@ DocumentRichEdit::DocumentRichEdit(DocumentImageStore& images, QWidget* parent)
     // §3.1. After the document is in place: it reads the headings out of
     // it and asks this widget for room.
     m_headingNumbers = new DocumentHeadingNumbers(this);
+
+    // §4: what arrives in the editor, out of the editor itself.
+    m_imagePaste = std::make_unique<DocumentImagePaste>(images);
 
     // **A page emptied is a page back to Normal**
     // (documents-editor-fixes-spec.md §2.6). Select all and Delete leaves
@@ -111,53 +76,15 @@ DocumentRichEdit::DocumentRichEdit(DocumentImageStore& images, QWidget* parent)
 
 bool DocumentRichEdit::insertStoredImage(const QImage& image, QString* error)
 {
-    QString imageId;
-    if (!m_images.store(image, &imageId)) {
-        *error = m_images.errorString();
+    const QString reference = m_imagePaste->storedReference(image, error);
+    if (reference.isEmpty()) {
         return false;
     }
 
     QTextImageFormat format;
-    format.setName(QStringLiteral("%1:%2").arg(QLatin1String(kImageScheme), imageId));
+    format.setName(reference);
     textCursor().insertImage(format);
     return true;
-}
-
-QString DocumentRichEdit::importDataUriImages(const QString& html)
-{
-    // `<img src="data:image/png;base64,…">`, which is how a web page and a
-    // recent Word both put a picture on the clipboard.
-    static const QRegularExpression pattern(
-        QStringLiteral("src=\"data:(image/[A-Za-z0-9.+-]+);base64,([^\"]+)\""),
-        QRegularExpression::CaseInsensitiveOption);
-
-    QString result    = html;
-    int     searchFrom = 0;
-
-    while (true) {
-        const QRegularExpressionMatch match = pattern.match(result, searchFrom);
-        if (!match.hasMatch()) {
-            break;
-        }
-
-        const QByteArray encoded =
-            QByteArray::fromBase64(match.captured(2).toLatin1());
-
-        QString imageId;
-        if (!m_images.storeEncoded(encoded, &imageId)) {
-            // Not a picture this program can read. The reference is left
-            // alone rather than rewritten: it will draw as a missing image,
-            // which is honest, and nothing else about the paste is lost.
-            searchFrom = match.capturedEnd();
-            continue;
-        }
-
-        const QString replacement =
-            QStringLiteral("src=\"%1:%2\"").arg(QLatin1String(kImageScheme), imageId);
-        result.replace(match.capturedStart(), match.capturedLength(), replacement);
-        searchFrom = match.capturedStart() + replacement.size();
-    }
-    return result;
 }
 
 void DocumentRichEdit::insertFromMimeData(const QMimeData* source)
@@ -171,7 +98,7 @@ void DocumentRichEdit::insertFromMimeData(const QMimeData* source)
         // do not. Pictures are pulled into the database first, so the
         // cleaner sees references it can keep rather than megabytes of
         // base64 it would carry around.
-        const QString imported = importDataUriImages(source->html());
+        const QString imported = m_imagePaste->importDataUriImages(source->html());
         insertHtml(WordPasteCleaner::clean(imported));
         return;
     }
@@ -277,35 +204,21 @@ void DocumentRichEdit::contextMenuEvent(QContextMenuEvent* event)
     delete menu;
 }
 
+// The three mouse events of a picture — select, resize, move — are the drag
+// helper's, which is the one place that knows what a press is for
+// (documents-editor-fixes-spec.md §4). Each returns whether it dealt with
+// the event; anything it did not deal with is ordinary text editing.
 void DocumentRichEdit::mousePressEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::LeftButton) {
-        // A corner handle first: it sits on the edge of the picture, so a
-        // press there must mean resize and not select-and-move.
-        if (m_pictures->beginResize(event->pos())) {
-            event->accept();
-            return;
-        }
-        if (m_pictures->selectAt(event->pos())) {
-            // Selected; and if this press turns into a drag, it moves.
-            m_pictures->beginMove(event->pos());
-            event->accept();
-            return;
-        }
+    if (m_pictures->drag().handlePress(event)) {
+        return;
     }
     QTextEdit::mousePressEvent(event);
 }
 
 void DocumentRichEdit::mouseMoveEvent(QMouseEvent* event)
 {
-    if (m_pictures->isResizing()) {
-        m_pictures->updateResize(event->pos());
-        event->accept();
-        return;
-    }
-    if (m_pictures->isMoving()) {
-        viewport()->setCursor(Qt::DragMoveCursor);
-        event->accept();
+    if (m_pictures->drag().handleMove(event)) {
         return;
     }
 
@@ -313,24 +226,12 @@ void DocumentRichEdit::mouseMoveEvent(QMouseEvent* event)
 
     // The pointer says what a drag would do. Done after QTextEdit has had
     // its say, so it is this shape and not the I-beam that survives.
-    const int handle = m_pictures->handleAt(event->pos());
-    if (handle >= 0) {
-        viewport()->setCursor(handle == 0 || handle == 3 ? Qt::SizeFDiagCursor
-                                                         : Qt::SizeBDiagCursor);
-    }
+    m_pictures->drag().showDragCursorAt(event->pos());
 }
 
 void DocumentRichEdit::mouseReleaseEvent(QMouseEvent* event)
 {
-    if (m_pictures->isResizing()) {
-        m_pictures->endResize();
-        event->accept();
-        return;
-    }
-    if (m_pictures->isMoving()) {
-        m_pictures->endMove(event->pos());
-        viewport()->unsetCursor();
-        event->accept();
+    if (m_pictures->drag().handleRelease(event)) {
         return;
     }
     QTextEdit::mouseReleaseEvent(event);

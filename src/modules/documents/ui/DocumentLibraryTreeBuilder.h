@@ -3,6 +3,7 @@
 #include "modules/documents/domain/DocumentFolder.h"
 #include "modules/documents/domain/DocumentPage.h"
 #include "modules/documents/domain/DocumentSpace.h"
+#include "modules/documents/ui/DocumentLibraryContents.h"
 #include "modules/documents/ui/DocumentLibraryNode.h"
 
 #include <QCoreApplication>
@@ -39,26 +40,11 @@ public:
                               DocumentFilePublisher& filePublisher);
 
     // Everything the tree shows, in the order it is shown.
-    struct Contents {
-        QList<DocumentFolder> folders;
-        QList<DocumentSpace>  documents;
-
-        // Of `currentDocumentId` only. Loading every page of every document
-        // would be a revision query and an attachment query for each of them
-        // on every reload, and a reload happens after every edit.
-        QList<DocumentPage> pages;
-        QString             currentDocumentId;
-
-        // What a node is called, for a Rename box and a delete confirmation.
-        // Here rather than in the panel because this struct is what knows
-        // the three lists.
-        QString nameOf(const DocumentLibraryNode& node,
-                       const QHash<QString, QString>& pageTitles) const;
-
-        // The document a node is in: the document itself, or the one a page
-        // belongs to. An empty document for a folder.
-        DocumentSpace documentOf(const DocumentLibraryNode& node) const;
-    };
+    // The data this class draws, in a file of its own
+    // (documents-editor-fixes-spec.md §4): it knows nothing about a tree, and
+    // this class was over CLAUDE.md §9's size with it inside. Kept as an
+    // alias so every `DocumentLibraryTreeBuilder::Contents` reads as before.
+    using Contents = DocumentLibraryContents;
 
     // Clears the tree and fills it. `pageTitles` is filled in as the pages
     // are drawn, so the panel can name a page without reading it again, and

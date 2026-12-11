@@ -3,10 +3,11 @@
 #include "modules/documents/domain/DocumentWords.h"
 
 #include "modules/documents/ui/DocumentPageEditor.h"
+#include "modules/documents/ui/DocumentPageStack.h"
+#include "modules/documents/ui/DocumentTrailLabel.h"
 #include "modules/documents/ui/DocumentPageHeader.h"
 #include "modules/documents/ui/DocumentPageSaveGuard.h"
 #include "modules/documents/ui/DocumentPageToolbar.h"
-#include "modules/documents/ui/DocumentRichEdit.h"
 
 #include <QFont>
 #include <QLabel>
@@ -16,55 +17,33 @@
 
 namespace {
 
-constexpr int kReadingPage = 0;
-constexpr int kEditingPage = 1;
-
 } // namespace
 
 DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
     : QWidget(parent)
     , m_images(images)
 {
-    m_breadcrumb = new QLabel(QString(), this);
-    m_breadcrumb->setObjectName(QStringLiteral("documentBreadcrumb"));
-    m_breadcrumb->setWordWrap(true);
-    QFont crumbFont = m_breadcrumb->font();
-    crumbFont.setBold(true);
-    m_breadcrumb->setFont(crumbFont);
+    m_breadcrumb =
+        new DocumentTrailLabel(QStringLiteral("documentBreadcrumb"), /*bold=*/true, this);
 
     m_header  = new DocumentPageHeader(this);
     m_toolbar = new DocumentPageToolbar(this);
 
-    // Reading is a read-only editor rather than a label, so pictures, tables
-    // and boxes render exactly as they do while being written — which is what
-    // makes Preview worth trusting (§2).
-    m_reader = new DocumentRichEdit(m_images, this);
-    m_reader->setObjectName(QStringLiteral("documentReader"));
-    m_reader->setReadOnly(true);
+    // The two views and the swap between them, in a class of their own
+    // (documents-editor-fixes-spec.md §4): nothing here needs to know that
+    // there are two widgets or in what order they sit.
+    m_views = new DocumentPageStack(m_images, this);
 
-    m_editorPage = new DocumentPageEditor(m_images, this);
-
-    m_stack = new QStackedWidget(this);
-    m_stack->setObjectName(QStringLiteral("documentPageStack"));
-    m_stack->insertWidget(kReadingPage, m_reader);
-    m_stack->insertWidget(kEditingPage, m_editorPage);
-
-    m_saving = new DocumentPageSaveGuard(m_header, m_toolbar, m_editorPage, this);
+    m_saving = new DocumentPageSaveGuard(m_header, m_toolbar, m_views->editorPage(), this);
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(m_breadcrumb);
     layout->addWidget(m_header);
     layout->addWidget(m_toolbar);
-    layout->addWidget(m_stack, 1);
+    layout->addWidget(m_views, 1);
 
-    // The page the text belongs to is this view's to know, not the guard's
-    // (§9.2): the guard says "write now", this adds which page and what text.
-    connect(m_saving, &DocumentPageSaveGuard::saveNow, this, [this] {
-        if (m_editingPageId.isEmpty()) {
-            return;
-        }
-        emit draftSaveRequested(m_editingPageId, m_header->title(), m_editorPage->content());
-    });
+    connect(m_saving, &DocumentPageSaveGuard::saveNow, this,
+            &DocumentPageView::requestDraftSave);
     connect(m_saving, &DocumentPageSaveGuard::publishRequested, this,
             &DocumentPageView::publishRequested);
     connect(m_saving, &DocumentPageSaveGuard::publishRevisionRequested, this,
@@ -92,9 +71,17 @@ DocumentPageView::~DocumentPageView()
     // §2: "immediately on ... closing the window". The destructor is the last
     // moment anything can be written, and a signal emitted from here still
     // reaches a screen that is being torn down after this widget.
-    if (m_saving->isPending() && !m_editingPageId.isEmpty()) {
-        emit draftSaveRequested(m_editingPageId, m_header->title(), m_editorPage->content());
+    if (m_saving->isPending()) {
+        requestDraftSave();
     }
+}
+
+void DocumentPageView::requestDraftSave()
+{
+    if (m_editingPageId.isEmpty()) {
+        return;
+    }
+    emit draftSaveRequested(m_editingPageId, m_header->title(), m_views->content());
 }
 
 bool DocumentPageView::leaveCurrentPage()
@@ -132,15 +119,13 @@ void DocumentPageView::showNothing(const QString& message)
     m_state         = DocumentPageState();
     m_space         = DocumentSpace();
     m_editable      = false;
-    m_previewing    = false;
     m_editingPageId.clear();
     m_saving->forget();
 
     m_breadcrumb->setText(message);
     m_header->showNothing(QString());
     m_toolbar->showNothing();
-    m_reader->clear();
-    m_stack->setCurrentIndex(kReadingPage);
+    m_views->clear();
 
     emit outlineSourceChanged(nullptr, QString());
 }
@@ -161,9 +146,12 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
     m_state      = state;
     m_space      = space;
     m_editable   = editable;
-    m_previewing = false;
 
-    m_breadcrumb->setText(trail.join(QStringLiteral(" › ")));
+    // Opening a page is never a preview of it; which view it opens in is
+    // decided below.
+    m_views->notPreviewing();
+
+    m_breadcrumb->setTrail(trail);
     m_header->showFor(state, space, revisionLine, numberPrefix, editable);
     m_toolbar->showFor(state, space, publishLabel, editable);
 
@@ -190,13 +178,14 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
     if (editable) {
         // §2: "A page you may edit opens directly in the editor, showing its
         // draft if it has one, otherwise its published content."
-        openEditorOn(state);
+        m_views->editOn(state.page.hasDraft()
+                            ? state.page.draftContent
+                            : (state.hasPublished ? state.published.content : QString()));
     } else {
         // §2: "A page you may not edit ... opens in the reading view — the
         // same rendering as Preview."
-        m_reader->setHtml(state.hasPublished ? state.published.content
-                                             : state.page.draftContent);
-        m_stack->setCurrentIndex(kReadingPage);
+        m_views->read(state.hasPublished ? state.published.content
+                                         : state.page.draftContent);
     }
     m_saving->showStatus();
 
@@ -204,27 +193,12 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
     // the save guard asks when a page is left in a bad state.
     m_saving->setChildWord(DocumentWords::child(space.kind));
 
-    // §3.1: the page's own number, which the numbers drawn beside its
-    // headings continue from. Given to both views, because Preview and the
-    // reading view have to show the same numbers as the editor.
-    m_editorPage->editor()->setPageNumber(numberPrefix);
-    m_reader->setPageNumber(numberPrefix);
+    // §3.1: the number the headings drawn beside the text continue from.
+    m_views->setPageNumber(numberPrefix);
 
     // §7: the outline follows whichever view the page landed in, and
     // numbers its headings from this page's number.
     emit outlineSourceChanged(currentEditor(), numberPrefix);
-}
-
-void DocumentPageView::openEditorOn(const DocumentPageState& state)
-{
-    if (state.page.hasDraft()) {
-        m_editorPage->startFrom(state.page.draftContent);
-    } else if (state.hasPublished) {
-        m_editorPage->startFrom(state.published.content);
-    } else {
-        m_editorPage->startFrom(QString());
-    }
-    m_stack->setCurrentIndex(kEditingPage);
 }
 
 void DocumentPageView::showPreview()
@@ -233,16 +207,13 @@ void DocumentPageView::showPreview()
     // before it is shown.
     m_saving->flush();
 
-    m_previewing = true;
-    m_reader->setHtml(m_editorPage->content());
-    m_stack->setCurrentIndex(kReadingPage);
+    m_views->showPreview(m_views->content());
     m_toolbar->setPreviewing(true);
 }
 
 void DocumentPageView::backToEditing()
 {
-    m_previewing = false;
-    m_stack->setCurrentIndex(kEditingPage);
+    m_views->backToEditing();
     m_toolbar->setPreviewing(false);
 }
 
@@ -282,12 +253,12 @@ void DocumentPageView::startEditingWithTitleSelected()
 
 bool DocumentPageView::isEditing() const
 {
-    return m_stack->currentIndex() == kEditingPage;
+    return m_views->isEditing();
 }
 
 bool DocumentPageView::isPreviewing() const
 {
-    return m_previewing;
+    return m_views->isPreviewing();
 }
 
 QString DocumentPageView::draftTitle() const
@@ -297,7 +268,7 @@ QString DocumentPageView::draftTitle() const
 
 QString DocumentPageView::draftContent() const
 {
-    return m_editorPage->content();
+    return m_views->content();
 }
 
 QString DocumentPageView::editingPageId() const
@@ -326,7 +297,7 @@ void DocumentPageView::hideEvent(QHideEvent* event)
 
 DocumentRichEdit* DocumentPageView::currentEditor() const
 {
-    return m_stack->currentIndex() == kEditingPage ? m_editorPage->editor() : m_reader;
+    return m_views->currentEditor();
 }
 
 // The five delegations to the guard. They are here rather than inline in the

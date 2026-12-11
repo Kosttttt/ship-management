@@ -1,6 +1,7 @@
 #include "DocumentAttachmentTestSupport.h"
 
 #include "modules/documents/ui/DocumentPictureActions.h"
+#include "modules/documents/ui/DocumentPictureDrag.h"
 #include "modules/documents/ui/DocumentPictureTools.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 
@@ -73,6 +74,11 @@ private slots:
     void theHandleGrabAreaIsEightPixels();
     void thePicturesOwnItemsComeFirstAndThereIsOneDelete();
     void theSelectedPictureIsNotTintedByTheTextSelection();
+
+    // documents-editor-fixes-spec.md §3.4, the half that only showed after a
+    // move: endMove() set the editor's own cursor to the picture, which put
+    // the blue wash back on the picture it had just put down.
+    void aMovedPictureIsNotTintedEither();
     void deleteAndBackspaceStillTakeASelectedPictureOut();
 
 private:
@@ -198,9 +204,9 @@ void TestDocumentPictures::draggingACornerResizesThePicture()
 
     // The bottom-right handle, dragged 40 pixels to the right.
     const QRect handle = pictures->handles().at(3);
-    QVERIFY(pictures->beginResize(handle.center()));
-    pictures->updateResize(handle.center() + QPoint(40, 0));
-    pictures->endResize();
+    QVERIFY(pictures->drag().beginResize(handle.center()));
+    pictures->drag().updateResize(handle.center() + QPoint(40, 0));
+    pictures->drag().endResize();
 
     QCOMPARE(pictures->selectedSize().width(), was.width() + 40);
 }
@@ -216,9 +222,9 @@ void TestDocumentPictures::resizingKeepsTheProportions()
     const qreal           ratio    = was.height() / was.width();
 
     const QRect handle = pictures->handles().at(3);
-    QVERIFY(pictures->beginResize(handle.center()));
-    pictures->updateResize(handle.center() + QPoint(60, 0));
-    pictures->endResize();
+    QVERIFY(pictures->drag().beginResize(handle.center()));
+    pictures->drag().updateResize(handle.center() + QPoint(60, 0));
+    pictures->drag().endResize();
 
     const QSizeF now = pictures->selectedSize();
     // §6: "keeping proportions". Within a pixel, because the height is a
@@ -235,9 +241,9 @@ void TestDocumentPictures::aPictureCannotBeDraggedDownToNothing()
 
     DocumentPictureTools* pictures = editor->pictures();
     const QRect           handle   = pictures->handles().at(3);
-    QVERIFY(pictures->beginResize(handle.center()));
-    pictures->updateResize(handle.center() - QPoint(5000, 0));
-    pictures->endResize();
+    QVERIFY(pictures->drag().beginResize(handle.center()));
+    pictures->drag().updateResize(handle.center() - QPoint(5000, 0));
+    pictures->drag().endResize();
 
     // A mis-drag must not leave a dot too small to click again.
     QVERIFY2(pictures->selectedSize().width() >= 24,
@@ -586,6 +592,38 @@ void TestDocumentPictures::thePicturesOwnItemsComeFirstAndThereIsOneDelete()
         }
     }
     QCOMPARE(deletes, 1);
+}
+
+// §3.4. A move ends by making the picture it dropped the selected one, which
+// is the frame and the handles — not by giving the editor a text selection
+// over it, which is the blue wash §3.4 took away everywhere else.
+void TestDocumentPictures::aMovedPictureIsNotTintedEither()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    editor.resize(400, 300);
+    editor.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&editor));
+
+    editor.setPlainText(QStringLiteral("A line of words to drop the picture into."));
+    QTextCursor end = editor.textCursor();
+    end.movePosition(QTextCursor::End);
+    editor.setTextCursor(end);
+
+    QString error;
+    QVERIFY2(editor.insertStoredImage(testPicture(), &error), qPrintable(error));
+    editor.pictures()->reselectEndingAt(editor.textCursor().position());
+    QVERIFY(editor.pictures()->hasSelection());
+
+    const QRect where = editor.pictures()->selectionRect();
+    QVERIFY(editor.pictures()->drag().beginMove(where.center()));
+    editor.pictures()->drag().endMove(QPoint(2, 2));
+
+    // Still a picture under the frame — the move is not what is being tested
+    // here, only what it leaves behind.
+    QVERIFY(editor.pictures()->hasSelection());
+    QVERIFY2(!editor.textCursor().hasSelection(),
+             "the picture is selected by its frame, not by a text selection");
 }
 
 void TestDocumentPictures::theSelectedPictureIsNotTintedByTheTextSelection()

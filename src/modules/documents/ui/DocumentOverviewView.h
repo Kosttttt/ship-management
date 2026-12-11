@@ -10,6 +10,7 @@
 
 #include <optional>
 
+class DocumentTrailLabel;
 class QLabel;
 class QPushButton;
 class QToolButton;
@@ -95,7 +96,7 @@ private:
     void fill(const QList<DocumentOverviewEntry>& entries, const QString& emptyMessage);
     void applyEnabled();
 
-    QLabel*      m_breadcrumb = nullptr;
+    DocumentTrailLabel* m_breadcrumb = nullptr;
     QLabel*      m_heading    = nullptr;
     QLabel*      m_subtitle   = nullptr;
 

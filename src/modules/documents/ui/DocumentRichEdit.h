@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QStringList>
+
+#include <memory>
 #include <QTextEdit>
 
 class QContextMenuEvent;
@@ -9,6 +11,7 @@ class QMouseEvent;
 class QPaintEvent;
 
 class DocumentHeadingNumbers;
+class DocumentImagePaste;
 class DocumentImageStore;
 class DocumentPictureActions;
 class DocumentPictureTools;
@@ -40,6 +43,9 @@ public:
     // `images` is where pictures are stored and loaded. A reference, because
     // the module owns it for longer than any screen.
     DocumentRichEdit(DocumentImageStore& images, QWidget* parent = nullptr);
+
+    // Out of line: the paste helper is only forward-declared above.
+    ~DocumentRichEdit() override;
 
     // Stores the picture and puts a reference to it at the cursor.
     bool insertStoredImage(const QImage& image, QString* error);
@@ -106,11 +112,12 @@ private:
     // Pulls `data:` pictures out of pasted HTML into the image store and
     // rewrites the HTML to refer to them, so a paste from a web page or a
     // modern Word keeps its pictures instead of leaving dead references.
-    QString importDataUriImages(const QString& html);
+
 
     DocumentImageStore&     m_images;
     DocumentPictureTools*   m_pictures       = nullptr;
     DocumentPictureActions* m_pictureActions = nullptr;
+    std::unique_ptr<DocumentImagePaste> m_imagePaste;
     DocumentHeadingNumbers* m_headingNumbers = nullptr;
 
     // Whether this page has ever held text (documents-editor-fixes-spec.md

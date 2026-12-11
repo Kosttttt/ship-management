@@ -4,6 +4,8 @@
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentKindIcons.h"
 
+#include "modules/documents/ui/DocumentTrailLabel.h"
+
 #include <QFont>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -40,10 +42,8 @@ QString reviewStyle(ReviewUrgency urgency)
 DocumentOverviewView::DocumentOverviewView(QWidget* parent)
     : QWidget(parent)
 {
-    m_breadcrumb = new QLabel(QString(), this);
-    m_breadcrumb->setObjectName(QStringLiteral("overviewBreadcrumb"));
-    m_breadcrumb->setWordWrap(true);
-    m_breadcrumb->setEnabled(false); // renders as secondary text
+    m_breadcrumb =
+        new DocumentTrailLabel(QStringLiteral("overviewBreadcrumb"), /*bold=*/false, this);
 
     m_heading = new QLabel(QString(), this);
     m_heading->setObjectName(QStringLiteral("overviewHeading"));
@@ -237,7 +237,7 @@ void DocumentOverviewView::fill(const QList<DocumentOverviewEntry>& entries,
 void DocumentOverviewView::showFolder(const QStringList&                  trail,
                                       const QList<DocumentOverviewEntry>& contents)
 {
-    m_breadcrumb->setText(trail.join(QStringLiteral(" › ")));
+    m_breadcrumb->setTrail(trail);
     m_heading->setText(trail.isEmpty() ? QString() : trail.last());
     m_subtitle->setText(tr("Folder"));
     m_subtitle->setVisible(true);
@@ -253,7 +253,7 @@ void DocumentOverviewView::showDocument(const QStringList&   trail,
                                         const QString& reviewLine, ReviewUrgency urgency,
                                         const QList<DocumentOverviewEntry>& sections)
 {
-    m_breadcrumb->setText(trail.join(QStringLiteral(" › ")));
+    m_breadcrumb->setTrail(trail);
     m_heading->setText(document.name);
 
     // "Manual · Rev 4 · Content · effective 12 May 2024", or "Manual · not

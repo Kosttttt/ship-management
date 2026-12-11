@@ -4,10 +4,13 @@
 
 #include <QString>
 
+#include <functional>
+
 class DocumentFolderMoves;
 class DocumentPageMoves;
 class DocumentSpaceWrites;
 class QTreeWidgetItem;
+class QWidget;
 
 // **What a drop in the library tree is allowed to do, and what it does**
 // (documents-editor-redesign-spec.md §8).
@@ -39,6 +42,18 @@ public:
 
     DocumentLibraryDrops(DocumentPageMoves& pageMoves, DocumentFolderMoves& folderMoves,
                          DocumentSpaceWrites& documentWrites);
+
+    // **Gives the tree its two rules** (documents-editor-fixes-spec.md §4).
+    // It was thirty lines of lambdas in DocumentLibraryTree's constructor,
+    // which is this class's own subject said in another class's file.
+    //
+    // `isEditable` is asked on every movement of the pointer, so it must
+    // be cheap — a read-only library is answered from a flag the tree
+    // already holds and never by a query. `afterMove` is called once a
+    // drop has been written, so the tree can rebuild from what is stored:
+    // a row moved in the widget alone would be put back by the next read.
+    void install(DocumentLibraryDropTree* tree, QWidget* dialogParent,
+                 std::function<bool()> isEditable, std::function<void()> afterMove);
 
     // Whether this drop is one of the three. Asked on every movement of the
     // pointer, so it only reads the tree — no query.

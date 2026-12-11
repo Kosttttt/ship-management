@@ -90,6 +90,7 @@ qt_add_library(ShipCore STATIC
     src/core/LookupItemRepository.h   src/core/LookupItemRepository.cpp
     src/core/LookupReferences.h       src/core/LookupReferences.cpp
     src/core/LookupItemOrder.h        src/core/LookupItemOrder.cpp
+    src/core/LookupItemWrites.h       src/core/LookupItemWrites.cpp
     src/core/LookupListDefaults.h
     src/core/AppSetting.h
     src/core/AppSettingRepository.h   src/core/AppSettingRepository.cpp
@@ -348,6 +349,10 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/WordPasteCleaner.cpp
     src/modules/documents/ui/DocumentRichEdit.h
     src/modules/documents/ui/DocumentRichEdit.cpp
+    src/modules/documents/ui/StoredImageDocument.h
+    src/modules/documents/ui/StoredImageDocument.cpp
+    src/modules/documents/ui/DocumentImagePaste.h
+    src/modules/documents/ui/DocumentImagePaste.cpp
     src/modules/documents/ui/DocumentHeadingNumbers.h
     src/modules/documents/ui/DocumentHeadingNumbers.cpp
     src/modules/documents/ui/DocumentEditorToolbar.h
@@ -378,6 +383,10 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentRegisterActions.cpp
     src/modules/documents/ui/DocumentControlWiring.h
     src/modules/documents/ui/DocumentControlWiring.cpp
+    src/modules/documents/ui/DocumentPageWiring.h
+    src/modules/documents/ui/DocumentPageWiring.cpp
+    src/modules/documents/ui/DocumentFileWiring.h
+    src/modules/documents/ui/DocumentFileWiring.cpp
     src/modules/documents/ui/DocumentAttachmentWiring.h
     src/modules/documents/ui/DocumentAttachmentWiring.cpp
     src/modules/documents/ui/DocumentControlToolbarItems.h
@@ -422,6 +431,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentParagraphStyles.cpp
     src/modules/documents/ui/DocumentTableTools.h
     src/modules/documents/ui/DocumentTableTools.cpp
+    src/modules/documents/ui/DocumentPictureDrag.h
+    src/modules/documents/ui/DocumentPictureDrag.cpp
     src/modules/documents/ui/DocumentPictureTools.h
     src/modules/documents/ui/DocumentPictureTools.cpp
     src/modules/documents/ui/DocumentPictureActions.h
@@ -442,6 +453,10 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentPageHeader.cpp
     src/modules/documents/ui/DocumentPageToolbar.h
     src/modules/documents/ui/DocumentPageToolbar.cpp
+    src/modules/documents/ui/DocumentTrailLabel.h
+    src/modules/documents/ui/DocumentTrailLabel.cpp
+    src/modules/documents/ui/DocumentPageStack.h
+    src/modules/documents/ui/DocumentPageStack.cpp
     src/modules/documents/ui/DocumentPageView.h
     src/modules/documents/ui/DocumentPageView.cpp
     src/modules/documents/ui/DocumentPageSaveGuard.h
@@ -467,6 +482,10 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentLibraryActions.cpp
     src/modules/documents/ui/DocumentLibraryTrail.h
     src/modules/documents/ui/DocumentLibraryTrail.cpp
+    src/modules/documents/ui/DocumentLibraryReader.h
+    src/modules/documents/ui/DocumentLibraryReader.cpp
+    src/modules/documents/ui/DocumentLibraryContents.h
+    src/modules/documents/ui/DocumentLibraryContents.cpp
     src/modules/documents/ui/DocumentLibraryTreeBuilder.h
     src/modules/documents/ui/DocumentLibraryTreeBuilder.cpp
     src/modules/documents/ui/DocumentLibraryTreeActions.h

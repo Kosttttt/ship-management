@@ -5,6 +5,7 @@
 #include "modules/documents/data/DocumentSpaceWrites.h"
 #include "modules/documents/ui/DocumentLibraryTreeBuilder.h"
 
+#include <QMessageBox>
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 
@@ -174,4 +175,23 @@ bool DocumentLibraryDrops::stepPage(const QString& pageId, int from, int to)
         }
     }
     return true;
+}
+
+void DocumentLibraryDrops::install(DocumentLibraryDropTree* tree, QWidget* dialogParent,
+                                   std::function<bool()> isEditable,
+                                   std::function<void()> afterMove)
+{
+    tree->setDropRules(
+        [this, isEditable](const QTreeWidgetItem* dragged, const QTreeWidgetItem* onto,
+                           Where where) {
+            return isEditable() && allows(dragged, onto, where);
+        },
+        [this, dialogParent, afterMove](const QTreeWidgetItem* dragged,
+                                        const QTreeWidgetItem* onto, Where where) {
+            if (!perform(dragged, onto, where)) {
+                QMessageBox::warning(dialogParent, QObject::tr("Could not move that"),
+                                     errorString());
+            }
+            afterMove();
+        });
 }

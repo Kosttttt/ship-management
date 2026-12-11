@@ -7,9 +7,12 @@
 #include <QSizeF>
 #include <QTextCursor>
 
+#include <memory>
+
 class QPainter;
 
 class DocumentRichEdit;
+class DocumentPictureDrag;
 
 // **Selecting, resizing and moving a picture with the mouse**
 // (documents-editor-redesign-spec.md §6). The commands on the right-click
@@ -42,6 +45,9 @@ class DocumentPictureTools : public QObject
 public:
     explicit DocumentPictureTools(DocumentRichEdit* editor);
 
+    // Out of line: the drag helper is only forward-declared above.
+    ~DocumentPictureTools() override;
+
     // Clicking: selects the picture under the point, or clears the selection
     // when there is none. Returns whether a picture is now selected.
     bool selectAt(const QPoint& viewportPoint);
@@ -51,25 +57,18 @@ public:
     // The frame and its handles, drawn by the editor after its own painting.
     void drawFrame(QPainter& painter) const;
 
-    // Which corner handle is under the point, if any. -1 for none.
-    int handleAt(const QPoint& viewportPoint) const;
-
     // The four handles, in the order top-left, top-right, bottom-left,
     // bottom-right. Public so a test can see that a selected picture has
-    // them and an unselected one has none.
+    // them and an unselected one has none, and because the drag helper hit
+    // tests against them.
     QList<QRect> handles() const;
 
-    // Dragging a corner. The editor calls these from its mouse events.
-    bool beginResize(const QPoint& viewportPoint);
-    void updateResize(const QPoint& viewportPoint);
-    void endResize();
-    bool isResizing() const { return m_resizingHandle >= 0; }
-
-    // §6: "drag to move". A press on the selected picture that then travels
-    // more than a few pixels moves the picture to where it was let go.
-    bool beginMove(const QPoint& viewportPoint);
-    void endMove(const QPoint& viewportPoint);
-    bool isMoving() const { return m_moving; }
+    // **Dragging it** — a corner handle to resize, the picture itself to
+    // move — in a helper of its own (documents-editor-fixes-spec.md §4).
+    // The state of a drag lives only between a press and its release and is
+    // of no interest to anything else; what this class holds is which
+    // picture is selected and how big it is.
+    DocumentPictureDrag& drag() { return *m_drag; }
 
     // The selected picture's size on the page, and the stored picture's own
     // pixel size. Public because the commands need both, and a test reads
@@ -108,8 +107,7 @@ private:
     QTextCursor m_cursor;
     bool        m_selected = false;
 
-    int    m_resizingHandle = -1;
-    bool   m_moving         = false;
-    QSizeF m_sizeAtPress;
-    QPoint m_pressedAt;
+    // Owned here, so there is one drag per picture and it can read this
+    // class's selection rather than keeping a second copy of it.
+    std::unique_ptr<DocumentPictureDrag> m_drag;
 };

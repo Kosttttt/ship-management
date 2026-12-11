@@ -129,9 +129,7 @@ private:
     // ~300-line rule last time (CLAUDE.md §9).
     void connectTree();
     void connectPageView();
-    void connectFileView();
 
-    DocumentSpaceRepository& m_spaces;
 
     // What is selected and what the middle and right columns therefore show
     // (§5). It holds which document and which page, because everything here

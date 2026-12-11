@@ -44,6 +44,7 @@ LookupItemRepository::LookupItemRepository(QSqlDatabase&              database,
     , m_nodeId(installation.nodeId())
     , m_isOffice(installation.mode() == InstallationMode::Office)
     , m_order(database)
+    , m_writes(database)
 {
 }
 
@@ -112,33 +113,9 @@ bool LookupItemRepository::namesFor(const QString& listKey, QHash<QString, QStri
 bool LookupItemRepository::insertItem(const QString& listKey, const QString& name, int position,
                                       QString* newId)
 {
-    const QString id  = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const QString now = nowUtc();
-
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "INSERT INTO lookup_item"
-        " (id, list_key, name, position, retired_at,"
-        "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
-        " VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, 0, ?, 1)"));
-    query.addBindValue(id);
-    query.addBindValue(listKey);
-    query.addBindValue(name.trimmed());
-    query.addBindValue(position);
-    query.addBindValue(now);
-    query.addBindValue(kSystemUser);
-    query.addBindValue(now);
-    query.addBindValue(kSystemUser);
-    query.addBindValue(m_nodeId);
-
-    if (!query.exec()) {
-        m_errorString =
-            QStringLiteral("Could not write the entry:\n%1").arg(query.lastError().text());
+    if (!m_writes.insert(listKey, name, position, m_nodeId, newId)) {
+        m_errorString = m_writes.errorString();
         return false;
-    }
-
-    if (newId != nullptr) {
-        *newId = id;
     }
     return true;
 }
@@ -190,17 +167,13 @@ bool LookupItemRepository::add(const QString& listKey, const QString& name, QStr
 
     // At the end of the list, retired entries counted, so Add never lands on
     // top of something.
-    QSqlQuery last(m_database);
-    last.prepare(QStringLiteral(
-        "SELECT COALESCE(MAX(position), -1) + 1 FROM lookup_item WHERE list_key = ?"));
-    last.addBindValue(listKey);
-    if (!last.exec() || !last.next()) {
-        m_errorString =
-            QStringLiteral("Could not read the list:\n%1").arg(last.lastError().text());
+    int position = 0;
+    if (!m_writes.nextPosition(listKey, &position)) {
+        m_errorString = m_writes.errorString();
         return false;
     }
 
-    return insertItem(listKey, name, last.value(0).toInt(), newId);
+    return insertItem(listKey, name, position, newId);
 }
 
 bool LookupItemRepository::rename(const QString& itemId, const QString& name)
@@ -215,22 +188,8 @@ bool LookupItemRepository::rename(const QString& itemId, const QString& name)
         return false;
     }
 
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "UPDATE lookup_item SET name = ?, updated_at = ?, updated_by = ?,"
-        " revision = revision + 1 WHERE id = ? AND is_deleted = 0"));
-    query.addBindValue(name.trimmed());
-    query.addBindValue(nowUtc());
-    query.addBindValue(kSystemUser);
-    query.addBindValue(itemId);
-
-    if (!query.exec()) {
-        m_errorString =
-            QStringLiteral("Could not rename the entry:\n%1").arg(query.lastError().text());
-        return false;
-    }
-    if (query.numRowsAffected() == 0) {
-        m_errorString = QStringLiteral("That entry no longer exists.");
+    if (!m_writes.rename(itemId, name)) {
+        m_errorString = m_writes.errorString();
         return false;
     }
     return true;
@@ -244,25 +203,8 @@ bool LookupItemRepository::setRetired(const QString& itemId, bool retired)
         return false;
     }
 
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "UPDATE lookup_item SET retired_at = ?, updated_at = ?, updated_by = ?,"
-        " revision = revision + 1 WHERE id = ? AND is_deleted = 0"));
-    // NULL rather than an empty string, so "in use" is one value and not two
-    // (CLAUDE.md §6: "not entered" and "deliberately blank" must not drift).
-    query.addBindValue(retired ? QVariant(nowUtc())
-                               : QVariant(QMetaType(QMetaType::QString)));
-    query.addBindValue(nowUtc());
-    query.addBindValue(kSystemUser);
-    query.addBindValue(itemId);
-
-    if (!query.exec()) {
-        m_errorString =
-            QStringLiteral("Could not change the entry:\n%1").arg(query.lastError().text());
-        return false;
-    }
-    if (query.numRowsAffected() == 0) {
-        m_errorString = QStringLiteral("That entry no longer exists.");
+    if (!m_writes.setRetired(itemId, retired)) {
+        m_errorString = m_writes.errorString();
         return false;
     }
     return true;
@@ -322,21 +264,8 @@ bool LookupItemRepository::remove(const QString& itemId)
 
     // Soft delete, as everything in this project is (CLAUDE.md §6.4): the
     // deletion has to replicate to the other side.
-    QSqlQuery query(m_database);
-    query.prepare(QStringLiteral(
-        "UPDATE lookup_item SET is_deleted = 1, updated_at = ?, updated_by = ?,"
-        " revision = revision + 1 WHERE id = ? AND is_deleted = 0"));
-    query.addBindValue(nowUtc());
-    query.addBindValue(kSystemUser);
-    query.addBindValue(itemId);
-
-    if (!query.exec()) {
-        m_errorString =
-            QStringLiteral("Could not delete the entry:\n%1").arg(query.lastError().text());
-        return false;
-    }
-    if (query.numRowsAffected() == 0) {
-        m_errorString = QStringLiteral("That entry no longer exists.");
+    if (!m_writes.softDelete(itemId)) {
+        m_errorString = m_writes.errorString();
         return false;
     }
     return true;

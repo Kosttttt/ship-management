@@ -9,13 +9,13 @@
 
 class DocumentAutosave;
 class DocumentImageStore;
-class DocumentPageEditor;
+class DocumentPageStack;
 class DocumentPageHeader;
 class DocumentPageSaveGuard;
 class DocumentPageToolbar;
 class DocumentRichEdit;
+class DocumentTrailLabel;
 class QLabel;
-class QStackedWidget;
 
 // The middle column of the Documents screen: the page, being written or being
 // read (documents-editor-redesign-spec.md §1, §2, §7).
@@ -134,30 +134,34 @@ protected:
 private:
     // Everything that must happen before this view stops showing the page it
     // is showing. Returns false when the reader asked to stay with it.
+    // The page the text belongs to is this view's to know, not the guard's
+    // (§9.2): the guard says "write now", this adds which page and what
+    // text. Asked for by the guard's signal and by the destructor, which
+    // is the last moment anything can be written.
+    void requestDraftSave();
+
     bool leaveCurrentPage();
 
     void showPreview();
     void backToEditing();
     void confirmDiscardDraft();
-    void openEditorOn(const DocumentPageState& state);
 
     DocumentImageStore& m_images;
 
-    QLabel*              m_breadcrumb = nullptr;
+    DocumentTrailLabel* m_breadcrumb = nullptr;
     DocumentPageHeader*  m_header     = nullptr;
     DocumentPageToolbar* m_toolbar    = nullptr;
 
     // Page 0 reads (and previews), page 1 writes.
-    QStackedWidget*     m_stack      = nullptr;
-    DocumentRichEdit*   m_reader     = nullptr;
-    DocumentPageEditor* m_editorPage = nullptr;
+    // The editor and the reading view, and which of them is on screen
+    // (documents-editor-fixes-spec.md §4).
+    DocumentPageStack*  m_views      = nullptr;
 
     DocumentPageSaveGuard* m_saving = nullptr;
 
     DocumentPageState m_state;
     DocumentSpace     m_space;
     bool              m_editable   = false;
-    bool              m_previewing = false;
 
     // The page the editor is on, kept apart from m_state so that it is still
     // right while m_state is being replaced.
