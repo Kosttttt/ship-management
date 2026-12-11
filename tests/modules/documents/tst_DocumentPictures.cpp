@@ -4,6 +4,8 @@
 #include "modules/documents/ui/DocumentPictureTools.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 
+#include <QAction>
+#include <QContextMenuEvent>
 #include <QMenu>
 #include <QPainter>
 #include <QTextBlock>
@@ -58,6 +60,20 @@ private slots:
 
     // §6: Delete.
     void deletingThePictureTakesItOut();
+
+    // documents-editor-fixes-spec.md §2.5: a right-click that lands slightly
+    // off the middle of a picture left Size and Align doing nothing at all,
+    // while still offering them.
+    void rightClickingAnywhereOnAPictureSelectsIt();
+    void rightClickingOffAPictureOffersNoPictureItems();
+    void everyPictureItemActsOnTheSelectedPicture();
+
+    // §3.4: the handle grab area is 8 px, and the picture's own items come
+    // first with no second "Delete".
+    void theHandleGrabAreaIsEightPixels();
+    void thePicturesOwnItemsComeFirstAndThereIsOneDelete();
+    void theSelectedPictureIsNotTintedByTheTextSelection();
+    void deleteAndBackspaceStillTakeASelectedPictureOut();
 
 private:
     QSqlDatabase& database()
@@ -414,6 +430,203 @@ void TestDocumentPictures::draggingThePictureMovesItAndKeepsIt()
     // picture is seen twice — which is what this test said the first time
     // it ran.
     QCOMPARE(pictureCount(editor->document()), 1);
+}
+
+
+void TestDocumentPictures::rightClickingAnywhereOnAPictureSelectsIt()
+{
+    DocumentImageStore               images(database(), QStringLiteral("OFFICE"));
+    std::unique_ptr<DocumentRichEdit> editor(editorWithASelectedPicture(images));
+    editor->resize(600, 400);
+    editor->show();
+    QVERIFY(QTest::qWaitForWindowExposed(editor.get()));
+
+    const QRect picture = editor->pictures()->selectionRect();
+    QVERIFY2(picture.width() > 20 && picture.height() > 20, qPrintable(
+        QStringLiteral("%1x%2").arg(picture.width()).arg(picture.height())));
+
+    // Nine places on the picture, not only the middle. The developer found
+    // this by right-clicking a little off centre.
+    const QList<QPoint> places = {
+        picture.center(),
+        QPoint(picture.left() + 2, picture.center().y()),
+        QPoint(picture.right() - 2, picture.center().y()),
+        QPoint(picture.center().x(), picture.top() + 2),
+        QPoint(picture.center().x(), picture.bottom() - 2),
+        picture.topLeft() + QPoint(2, 2),
+        picture.topRight() + QPoint(-2, 2),
+        picture.bottomLeft() + QPoint(2, -2),
+        picture.bottomRight() + QPoint(-2, -2),
+    };
+
+    for (const QPoint& where : places) {
+        editor->pictures()->clearSelection();
+        QContextMenuEvent ask(QContextMenuEvent::Mouse, where,
+                              editor->viewport()->mapToGlobal(where));
+        QVERIFY2(editor->selectPictureForMenu(&ask),
+                 qPrintable(QStringLiteral("right-click at %1,%2 of %3,%4 %5x%6")
+                                .arg(where.x())
+                                .arg(where.y())
+                                .arg(picture.left())
+                                .arg(picture.top())
+                                .arg(picture.width())
+                                .arg(picture.height())));
+        QVERIFY(editor->pictures()->hasSelection());
+    }
+}
+
+void TestDocumentPictures::rightClickingOffAPictureOffersNoPictureItems()
+{
+    DocumentImageStore               images(database(), QStringLiteral("OFFICE"));
+    std::unique_ptr<DocumentRichEdit> editor(editorWithASelectedPicture(images));
+    editor->resize(600, 400);
+    editor->show();
+    QVERIFY(QTest::qWaitForWindowExposed(editor.get()));
+
+    // A paragraph under the picture, so that "away from the picture" is a
+    // real place. With nothing else on the page every click lands on the
+    // picture, because Qt puts the cursor at the nearest thing there is.
+    QTextCursor below = editor->textCursor();
+    below.movePosition(QTextCursor::End);
+    below.insertBlock();
+    below.insertText(QStringLiteral("Ordinary words under the picture."));
+    editor->pictures()->clearSelection();
+
+    const QRect  picture = editor->pictures()->selectionRect();
+    const QPoint away(20, editor->cursorRect(below).center().y());
+    QVERIFY2(!picture.contains(away), "the chosen point really is off the picture");
+
+    QContextMenuEvent ask(QContextMenuEvent::Mouse, away,
+                          editor->viewport()->mapToGlobal(away));
+    QVERIFY(!editor->selectPictureForMenu(&ask));
+    QVERIFY(!editor->pictures()->hasSelection());
+
+    QMenu menu;
+    editor->pictureActions()->addItemsTo(&menu);
+    QVERIFY2(menu.actions().isEmpty(),
+             "an item that cannot do anything must not be offered");
+}
+
+void TestDocumentPictures::everyPictureItemActsOnTheSelectedPicture()
+{
+    DocumentImageStore               images(database(), QStringLiteral("OFFICE"));
+    std::unique_ptr<DocumentRichEdit> editor(editorWithASelectedPicture(images));
+    editor->resize(600, 400);
+    editor->show();
+    QVERIFY(QTest::qWaitForWindowExposed(editor.get()));
+
+    QMenu menu;
+    editor->pictureActions()->addItemsTo(&menu);
+
+    const auto item = [&menu](const QString& name) {
+        return menu.findChild<QAction*>(name);
+    };
+
+    // §2.5: no item may be enabled and then do nothing.
+    auto* half = item(QStringLiteral("pictureSize50Action"));
+    QVERIFY(half != nullptr);
+    QVERIFY(half->isEnabled());
+    const qreal before = editor->pictures()->selectedSize().width();
+    half->trigger();
+    QVERIFY2(!qFuzzyCompare(editor->pictures()->selectedSize().width(), before),
+             "Size 50 % changed the picture");
+
+    auto* right = item(QStringLiteral("pictureAlignRightAction"));
+    QVERIFY(right != nullptr);
+    right->trigger();
+    QCOMPARE(editor->textCursor().blockFormat().alignment(), Qt::Alignment(Qt::AlignRight));
+}
+
+void TestDocumentPictures::theHandleGrabAreaIsEightPixels()
+{
+    DocumentImageStore               images(database(), QStringLiteral("OFFICE"));
+    std::unique_ptr<DocumentRichEdit> editor(editorWithASelectedPicture(images));
+
+    const QList<QRect> handles = editor->pictures()->handles();
+    QCOMPARE(handles.size(), 4);
+
+    // §3.4: "the handle grab area is 8 px". Four pixels was too fine to hit:
+    // the first resize of the on-screen test missed by about that much.
+    for (const QRect& handle : handles) {
+        QCOMPARE(handle.width(), 16);
+        QCOMPARE(handle.height(), 16);
+    }
+}
+
+void TestDocumentPictures::thePicturesOwnItemsComeFirstAndThereIsOneDelete()
+{
+    DocumentImageStore               images(database(), QStringLiteral("OFFICE"));
+    std::unique_ptr<DocumentRichEdit> editor(editorWithASelectedPicture(images));
+    editor->resize(600, 400);
+    editor->show();
+    QVERIFY(QTest::qWaitForWindowExposed(editor.get()));
+
+    const QPoint      middle = editor->pictures()->selectionRect().center();
+    QContextMenuEvent ask(QContextMenuEvent::Mouse, middle,
+                          editor->viewport()->mapToGlobal(middle));
+    std::unique_ptr<QMenu> menu(editor->buildContextMenu(&ask));
+    QVERIFY(menu != nullptr);
+
+    const QList<QAction*> actions = menu->actions();
+    QVERIFY(!actions.isEmpty());
+
+    // §3.4: "the right-click menu puts the picture's own items first".
+    QVERIFY2(actions.first()->menu() != nullptr
+                 && actions.first()->menu()->objectName()
+                        == QStringLiteral("pictureSizeMenu"),
+             qPrintable(QStringLiteral("first item is %1").arg(actions.first()->text())));
+
+    // §3.4: "drops the generic duplicate Delete". Qt's standard menu has one
+    // called Delete, and the picture has "Delete picture"; two Deletes side
+    // by side in one menu is a question nobody should have to answer.
+    int deletes = 0;
+    for (QAction* action : actions) {
+        if (action->text().remove(QLatin1Char('&')).startsWith(QStringLiteral("Delete"))) {
+            ++deletes;
+        }
+    }
+    QCOMPARE(deletes, 1);
+}
+
+void TestDocumentPictures::theSelectedPictureIsNotTintedByTheTextSelection()
+{
+    DocumentImageStore               images(database(), QStringLiteral("OFFICE"));
+    std::unique_ptr<DocumentRichEdit> editor(editorWithASelectedPicture(images));
+    editor->resize(600, 400);
+    editor->show();
+    QVERIFY(QTest::qWaitForWindowExposed(editor.get()));
+
+    // Selected the way a reader selects one: by clicking it.
+    const QPoint middle = editor->pictures()->selectionRect().center();
+    editor->pictures()->clearSelection();
+    QVERIFY(editor->pictures()->selectAt(middle));
+
+    // §3.4: "selection shows a frame and handles without tinting the picture
+    // blue". The editor's own cursor must therefore not hold the picture as
+    // a *text* selection, which is what Qt washes over in the highlight
+    // colour — on screen the test picture went solid blue and could not be
+    // seen while it was being resized.
+    QVERIFY2(!editor->textCursor().hasSelection(),
+             "the frame says what is selected; the blue wash hides the picture");
+    QVERIFY2(editor->pictures()->hasSelection(), "and the frame is still there");
+    QCOMPARE(editor->pictures()->handles().size(), 4);
+}
+
+void TestDocumentPictures::deleteAndBackspaceStillTakeASelectedPictureOut()
+{
+    // The picture is no longer the editor's text selection (§3.4), so the
+    // two keys that used to work through that selection are answered by the
+    // editor instead. Both, because a reader reaches for either.
+    for (int key : {int(Qt::Key_Delete), int(Qt::Key_Backspace)}) {
+        DocumentImageStore               images(database(), QStringLiteral("OFFICE"));
+        std::unique_ptr<DocumentRichEdit> editor(editorWithASelectedPicture(images));
+        QCOMPARE(pictureCount(editor->document()), 1);
+
+        QTest::keyClick(editor.get(), Qt::Key(key));
+
+        QCOMPARE(pictureCount(editor->document()), 0);
+        QVERIFY(!editor->pictures()->hasSelection());
+    }
 }
 
 void TestDocumentPictures::deletingThePictureTakesItOut()

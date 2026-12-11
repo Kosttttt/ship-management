@@ -88,13 +88,17 @@ public:
     // `position` as the new selection.
     void reselectEndingAt(int position);
 
+    // Where the selected picture is drawn, in viewport coordinates. Public
+    // because the hit test uses it — a point anywhere inside this rectangle
+    // is a point on the picture (documents-editor-fixes-spec.md §2.5) — and
+    // because a test about where a right-click lands has to know where the
+    // picture is.
+    QRect selectionRect() const;
+
 private:
     // The picture under a point: the cursor just after its character, which
     // is how a QTextDocument addresses an image.
     bool pictureCursorAt(const QPoint& viewportPoint, QTextCursor* cursor) const;
-
-    // Where the selected picture is drawn, in viewport coordinates.
-    QRect selectionRect() const;
 
     DocumentRichEdit* m_editor = nullptr;
 

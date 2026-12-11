@@ -15,7 +15,7 @@ namespace {
 
 // Half a corner handle: eight pixels across, small enough not to hide the
 // corner of a small picture and large enough to grab with a trackpad.
-constexpr int kHandleReach = 4;
+constexpr int kHandleReach = 8;
 
 // No drag may squeeze a picture below this, or it would vanish into a dot
 // too small to click again.
@@ -43,9 +43,17 @@ bool DocumentPictureTools::selectAt(const QPoint& viewportPoint)
     m_cursor   = found;
     m_selected = true;
 
-    // The editor's own cursor holds the same selection, so the right-click
-    // items act on it and Delete behaves as it does everywhere else.
-    m_editor->setTextCursor(m_cursor);
+    // **The caret goes beside the picture, not over it**
+    // (documents-editor-fixes-spec.md §3.4). Giving the editor the same
+    // selection was the simple way to make Delete work, but Qt then washes
+    // the whole selection in the highlight colour — so a picture went solid
+    // blue the moment it was selected and could not be seen while it was
+    // being resized, which is the one time it matters most. The frame and
+    // the four handles say what is selected; Delete and Backspace are
+    // handled by the editor against this class's own selection.
+    QTextCursor beside = m_cursor;
+    beside.setPosition(m_cursor.selectionEnd());
+    m_editor->setTextCursor(beside);
     m_editor->viewport()->update();
     return true;
 }

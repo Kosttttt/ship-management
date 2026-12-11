@@ -191,9 +191,20 @@ void DocumentRichEdit::insertFromMimeData(const QMimeData* source)
 // elsewhere — both of which are what a reader expects there.
 void DocumentRichEdit::keyPressEvent(QKeyEvent* event)
 {
-    // Typing ends a picture selection: the frame would otherwise be left
-    // drawn around something the cursor is no longer on. The editor cursor
-    // keeps the selection, so Delete still deletes the picture.
+    // **Delete and Backspace take the selected picture out**
+    // (documents-editor-fixes-spec.md §3.4). The editor's own cursor no
+    // longer holds the picture as a text selection — that is what tinted it
+    // blue — so the two keys are answered here against the picture tools'
+    // own selection, which is what the frame on screen is drawn from.
+    if (m_pictures->hasSelection()
+        && (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)) {
+        m_pictureActions->deletePicture();
+        event->accept();
+        return;
+    }
+
+    // Any other key ends the selection: the frame would otherwise be left
+    // drawn around something the cursor is no longer on.
     m_pictures->clearSelection();
 
     const bool tab      = event->key() == Qt::Key_Tab;
@@ -211,19 +222,52 @@ void DocumentRichEdit::keyPressEvent(QKeyEvent* event)
     QTextEdit::keyPressEvent(event);
 }
 
-void DocumentRichEdit::contextMenuEvent(QContextMenuEvent* event)
+bool DocumentRichEdit::selectPictureForMenu(QContextMenuEvent* event)
 {
     // The cursor goes where the pointer is first, so the items act on what
     // was right-clicked rather than on wherever the cursor happened to be.
     // A picture under the pointer is selected instead of putting a caret
     // beside it, so §6's items act on the picture that was clicked.
-    if (!m_pictures->selectAt(event->pos())) {
-        setTextCursor(cursorForPosition(event->pos()));
+    if (m_pictures->selectAt(event->pos())) {
+        return true;
     }
+    setTextCursor(cursorForPosition(event->pos()));
+    return false;
+}
+
+QMenu* DocumentRichEdit::buildContextMenu(QContextMenuEvent* event)
+{
+    const bool onAPicture = selectPictureForMenu(event);
 
     QMenu* menu = createStandardContextMenu(event->pos());
-    m_pictureActions->addItemsTo(menu);
+
+    if (onAPicture) {
+        // **The picture's own items first** (documents-editor-fixes-spec.md
+        // §3.4). Qt's standard menu is seven general items long, and Size
+        // and Align were below all of them; and its "Delete" sat two rows
+        // from "Delete picture", which is a question nobody should have to
+        // answer about a picture they have just selected.
+        for (QAction* action : menu->actions()) {
+            if (action->text().remove(QLatin1Char('&')).startsWith(QStringLiteral("Delete"))) {
+                menu->removeAction(action);
+            }
+        }
+        QMenu* pictureItems = new QMenu(menu);
+        m_pictureActions->addItemsTo(pictureItems);
+        QAction* firstGeneral = menu->actions().value(0);
+        menu->insertActions(firstGeneral, pictureItems->actions());
+        if (firstGeneral != nullptr) {
+            menu->insertSeparator(firstGeneral);
+        }
+    }
+
     emit contextMenuBuilding(menu);
+    return menu;
+}
+
+void DocumentRichEdit::contextMenuEvent(QContextMenuEvent* event)
+{
+    QMenu* menu = buildContextMenu(event);
     menu->exec(event->globalPos());
     delete menu;
 }

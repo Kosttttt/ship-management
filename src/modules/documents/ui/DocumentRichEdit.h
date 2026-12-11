@@ -49,6 +49,17 @@ public:
     DocumentPictureTools*   pictures() const { return m_pictures; }
     DocumentPictureActions* pictureActions() const { return m_pictureActions; }
 
+    // **The two halves of a right-click**, separated so a test can drive
+    // them (documents-editor-fixes-spec.md §2.5): the menu that was offered
+    // and the picture it was offered about have to agree, and when they did
+    // not the items sat there enabled and did nothing.
+    //
+    // selectPictureForMenu selects the picture the click is about and says
+    // whether it found one; buildContextMenu returns the menu that follows,
+    // which the caller owns.
+    bool   selectPictureForMenu(QContextMenuEvent* event);
+    QMenu* buildContextMenu(QContextMenuEvent* event);
+
 signals:
     // **The right-click menu is being built**
     // (documents-editor-redesign-spec.md §3, §5, §6): the editor owns the
