@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentRevisionDialog.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/documents/domain/DocumentDiff.h"
 #include "modules/documents/ui/DocumentDiffRenderer.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
@@ -142,7 +144,7 @@ namespace {
 QString shownDate(const QDateTime& utc)
 {
     // Stored UTC, shown local (CLAUDE.md §6.2).
-    return utc.toLocalTime().toString(QStringLiteral("dd MMM yyyy"));
+    return HouseDate::text(utc.toLocalTime().date());
 }
 
 } // namespace

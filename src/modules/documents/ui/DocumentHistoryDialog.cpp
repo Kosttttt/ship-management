@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentHistoryDialog.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/documents/domain/DocumentRevisionLine.h"
 
 #include "modules/documents/data/DocumentAttachmentSets.h"
@@ -23,7 +25,7 @@ namespace {
 QString formatDate(const QDateTime& utc)
 {
     // Stored UTC, shown local (CLAUDE.md §6.2).
-    return utc.toLocalTime().toString(QStringLiteral("dd MMM yyyy"));
+    return HouseDate::text(utc.toLocalTime().date());
 }
 
 } // namespace

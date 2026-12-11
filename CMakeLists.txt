@@ -72,6 +72,7 @@ endfunction()
 # ---------------------------------------------------------------------------
 qt_add_library(ShipCore STATIC
     src/core/Logger.h                 src/core/Logger.cpp
+    src/core/HouseDate.h              src/core/HouseDate.cpp
     src/core/Database.h               src/core/Database.cpp
     src/core/SqlStatementSplitter.h   src/core/SqlStatementSplitter.cpp
     src/core/MigrationRunner.h        src/core/MigrationRunner.cpp
@@ -125,6 +126,7 @@ target_link_libraries(ShipCore PUBLIC Qt6::Core Qt6::Sql)
 qt_add_library(ShipWidgets STATIC
     src/widgets/LookupListEditor.h  src/widgets/LookupListEditor.cpp
     src/widgets/IconToolbar.h       src/widgets/IconToolbar.cpp
+    src/widgets/HouseDateEdit.h     src/widgets/HouseDateEdit.cpp
     src/widgets/TableGridPicker.h   src/widgets/TableGridPicker.cpp
 )
 
@@ -232,7 +234,7 @@ qt_add_library(ShipCertificates STATIC
     src/modules/certificates/ui/AttachmentSourceField.cpp
 )
 
-target_link_libraries(ShipCertificates PUBLIC ShipCore Qt6::Widgets Qt6::PrintSupport)
+target_link_libraries(ShipCertificates PUBLIC ShipCore ShipWidgets Qt6::Widgets Qt6::PrintSupport)
 
 # ---------------------------------------------------------------------------
 # ShipDocuments — the Document Management module.

@@ -2,6 +2,8 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include "widgets/HouseDateEdit.h"
+
 #include <QDateEdit>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -39,7 +41,7 @@ QDateEdit* makeDateEdit(QWidget* parent)
 {
     auto* edit = new QDateEdit(parent);
     edit->setCalendarPopup(true);
-    edit->setDisplayFormat(QStringLiteral("dd MMM yyyy"));
+    HouseDateEdit::apply(edit);
     edit->setDate(QDate::currentDate());
     return edit;
 }

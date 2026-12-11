@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentAttachmentRow.h"
 
+#include "core/HouseDate.h"
+
 #include <QCoreApplication>
 #include <QFont>
 #include <QHeaderView>
@@ -73,9 +75,8 @@ void DocumentAttachmentRow::fill(QTableWidget* table, const QList<DocumentAttach
                 : QString());
         auto* size = new QTableWidgetItem(
             DocumentAttachmentLimits::formatSize(attachment.latest.sizeBytes));
-        auto* date = new QTableWidgetItem(
-            attachment.latest.createdAtUtc.toLocalTime().toString(
-                QStringLiteral("dd MMM yyyy"))); // stored UTC, shown local
+        auto* date = new QTableWidgetItem( // stored UTC, shown local
+            HouseDate::text(attachment.latest.createdAtUtc.toLocalTime().date()));
         auto* change      = new QTableWidgetItem(changeLabel(attachment));
         auto* description = new QTableWidgetItem(attachment.description);
 

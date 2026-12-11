@@ -60,6 +60,13 @@ add_ship_test(tst_SettingsTabs           app/tst_SettingsTabs.cpp ShipApp)
 add_ship_test(tst_DataDirectoryOption   app/tst_DataDirectoryOption.cpp ShipApp ShipDocuments)
 target_compile_definitions(tst_DataDirectoryOption PRIVATE
     SHIP_SRC_DIR="${CMAKE_SOURCE_DIR}/src")
+
+# documents-editor-fixes-spec.md §2.4 — one date format, in English, in every
+# date editor and every date shown. It reads the source to find any that still
+# spells out a format of its own.
+add_ship_test(tst_HouseDateFormat       app/tst_HouseDateFormat.cpp ShipApp ShipDocuments)
+target_compile_definitions(tst_HouseDateFormat PRIVATE
+    SHIP_SRC_DIR="${CMAKE_SOURCE_DIR}/src")
 add_ship_test(tst_Alerts                app/tst_Alerts.cpp ShipApp ShipCertificates)
 add_ship_test(tst_VesselSelectorRefresh app/tst_VesselSelectorRefresh.cpp ShipApp)
 

@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentRevisionsDialog.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/domain/DocumentRevisionLine.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
@@ -29,7 +31,7 @@ constexpr int kManualRevisionRole = Qt::UserRole + 2;
 
 QString shownDate(const QDateTime& utc)
 {
-    return utc.toLocalTime().toString(QStringLiteral("dd MMM yyyy")); // CLAUDE.md §6.2
+    return HouseDate::text(utc.toLocalTime().date()); // CLAUDE.md §6.2
 }
 
 QString markOf(DocumentHistoryReader::RevisionPage::Kind kind)

@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentFileHistoryDialog.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/documents/domain/DocumentAttachment.h"
 #include "modules/documents/domain/DocumentRevisionLine.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
@@ -129,9 +131,9 @@ bool DocumentFileHistoryDialog::showFor(const QString& documentId,
         }
         m_table->setItem(row, StatusColumn, new QTableWidgetItem(status));
 
-        m_table->setItem(row, DateColumn,
-                         new QTableWidgetItem(version.uploadedAt.toLocalTime().toString(
-                             QStringLiteral("dd MMM yyyy")))); // stored UTC, shown local
+        m_table->setItem( // stored UTC, shown local
+            row, DateColumn,
+            new QTableWidgetItem(HouseDate::text(version.uploadedAt.toLocalTime().date())));
         m_table->setItem(row, SizeColumn,
                          new QTableWidgetItem(
                              DocumentAttachmentLimits::formatSize(version.sizeBytes)));

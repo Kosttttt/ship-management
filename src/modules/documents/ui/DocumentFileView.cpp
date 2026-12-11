@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentFileView.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/documents/domain/DocumentAttachment.h"
 
 #include <QFont>
@@ -113,7 +115,7 @@ void DocumentFileView::showFor(const DocumentSpace& document, const DocumentFile
         if (!shown->label.isEmpty()) {
             parts << shown->label;
         }
-        parts << shown->uploadedAt.toLocalTime().toString(QStringLiteral("dd MMM yyyy"));
+        parts << HouseDate::text(shown->uploadedAt.toLocalTime().date());
         m_fileLine->setText(parts.join(QStringLiteral(" · ")));
 
         m_note->setText(shown->note);

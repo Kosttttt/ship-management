@@ -1,6 +1,7 @@
 #include "DocumentTestSupport.h"
 
 #include "modules/documents/data/DocumentImageStore.h"
+#include "modules/documents/ui/DocumentBoxes.h"
 #include "modules/documents/ui/DocumentEditorToolbar.h"
 #include "modules/documents/ui/DocumentParagraphStyles.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
@@ -64,6 +65,15 @@ private slots:
     void eachTableOperationWorks();
     void theLastRowAndColumnCannotBeDeleted();
     void theSameItemsAreOnTheRightClickMenu();
+
+    // documents-editor-fixes-spec.md §2.3: a Warning / Caution / Note box is
+    // a one-cell table, so the table bar offered to add rows to it and to
+    // delete it. In a box there is no table bar, no table item on
+    // right-click, and no table operation that can change the box.
+    void theTableBarStaysHiddenInsideABox();
+    void noTableItemIsOfferedOnRightClickInsideABox();
+    void noTableOperationCanChangeABox();
+    void tabInsideABoxDoesNotAddARow();
 
     // §3: the 8×8 grid that replaced two "how many rows?" boxes.
     void theGridPickerReportsTheSizeTheMouseIsOver();
@@ -478,6 +488,92 @@ void TestDocumentToolbar::theSameItemsAreOnTheRightClickMenu()
         }
         QVERIFY2(found, qPrintable(name));
     }
+}
+
+void TestDocumentToolbar::theTableBarStaysHiddenInsideABox()
+{
+    for (DocumentBoxes::Kind kind : {DocumentBoxes::Kind::Warning,
+                                     DocumentBoxes::Kind::Caution,
+                                     DocumentBoxes::Kind::Note}) {
+        Bar bar;
+        build(&bar);
+        DocumentBoxes::insert(bar.editor, kind);
+
+        QVERIFY2(DocumentBoxes::boxAt(bar.editor->textCursor()) != nullptr,
+                 "the cursor is inside the box");
+        QVERIFY2(!bar.toolbar->tableTools()->inTable(),
+                 "a box is not a table to anybody writing a manual");
+        QVERIFY(!bar.toolbar->tableBar()->isVisibleTo(&bar.host));
+    }
+}
+
+void TestDocumentToolbar::noTableItemIsOfferedOnRightClickInsideABox()
+{
+    Bar bar;
+    build(&bar);
+    DocumentBoxes::insert(bar.editor, DocumentBoxes::Kind::Caution);
+
+    QMenu menu;
+    bar.toolbar->tableTools()->addItemsTo(&menu);
+
+    QVERIFY2(menu.actions().isEmpty(),
+             "nothing about rows and columns belongs on a Caution box");
+}
+
+void TestDocumentToolbar::noTableOperationCanChangeABox()
+{
+    for (DocumentBoxes::Kind kind : {DocumentBoxes::Kind::Warning,
+                                     DocumentBoxes::Kind::Caution,
+                                     DocumentBoxes::Kind::Note}) {
+        Bar bar;
+        build(&bar);
+        DocumentBoxes::insert(bar.editor, kind);
+        QTest::keyClicks(bar.editor, QStringLiteral("Mind the mooring lines."));
+
+        QTextTable* box = DocumentBoxes::boxAt(bar.editor->textCursor());
+        QVERIFY(box != nullptr);
+
+        // Every item §3 offers, fired straight at its action so that a bar
+        // that happens to be hidden is no defence.
+        for (const QString& name : {QStringLiteral("tableRowAboveAction"),
+                                    QStringLiteral("tableRowBelowAction"),
+                                    QStringLiteral("tableColumnLeftAction"),
+                                    QStringLiteral("tableColumnRightAction"),
+                                    QStringLiteral("tableDeleteRowAction"),
+                                    QStringLiteral("tableDeleteColumnAction"),
+                                    QStringLiteral("tableDeleteTableAction"),
+                                    QStringLiteral("tableHeaderRowAction")}) {
+            auto* action = bar.toolbar->tableTools()->findChild<QAction*>(name);
+            QVERIFY2(action != nullptr, qPrintable(name));
+            action->trigger();
+        }
+
+        DocumentBoxes::Kind readBack = DocumentBoxes::Kind::Note;
+        QTextTable* still = DocumentBoxes::boxAt(bar.editor->textCursor(), &readBack);
+        QVERIFY2(still != nullptr, qPrintable(QStringLiteral("the box survived %1")
+                                                  .arg(DocumentBoxes::label(kind))));
+        QCOMPARE(int(readBack), int(kind));
+        QCOMPARE(still->rows(), 1);
+        QCOMPARE(still->columns(), 1);
+        QCOMPARE(still->format().headerRowCount(), 0);
+        QVERIFY(bar.editor->toPlainText().contains(QStringLiteral("mooring lines")));
+    }
+}
+
+void TestDocumentToolbar::tabInsideABoxDoesNotAddARow()
+{
+    Bar bar;
+    build(&bar);
+    DocumentBoxes::insert(bar.editor, DocumentBoxes::Kind::Warning);
+    QTest::keyClicks(bar.editor, QStringLiteral("Danger"));
+
+    // Qt moves to the next cell on Tab, and from the last cell it adds a
+    // row — which in a one-cell box means a second, empty, unlabelled half.
+    QTest::keyClick(bar.editor, Qt::Key_Tab);
+
+    QTextTable* box = DocumentBoxes::boxAt(bar.editor->textCursor());
+    QVERIFY2(box != nullptr, "the cursor is still in the box");
+    QCOMPARE(box->rows(), 1);
 }
 
 void TestDocumentToolbar::theGridPickerReportsTheSizeTheMouseIsOver()

@@ -1,11 +1,12 @@
 #include "modules/documents/domain/DocumentRevisionLine.h"
 
+#include "core/HouseDate.h"
+
 namespace {
 
 // The same spelling the certificates module uses for a date on screen, so one
 // application does not show "15 Mar 2027" on one page and "2027-03-15" on the
 // next.
-const QString kDateFormat = QStringLiteral("dd MMM yyyy");
 
 // The separator §3.2 writes the line with.
 const QString kDot = QStringLiteral(" · ");
@@ -22,7 +23,7 @@ QString DocumentRevisionLine::effectivePhrase(const QDate& effective, const QDat
     if (!effective.isValid()) {
         return QString();
     }
-    const QString when = effective.toString(kDateFormat);
+    const QString when = HouseDate::text(effective);
 
     // "takes effect" while the day has not come. The distinction matters to
     // anybody reading a manual on board: it says this revision is not the one
@@ -54,7 +55,7 @@ QString DocumentRevisionLine::fullOrPublished(int number, const QString& changeT
 {
     QString line = full(number, changeTypeName, effective, today);
     if (!effective.isValid() && publishedAtUtc.isValid()) {
-        line += kDot + publishedAtUtc.toLocalTime().toString(kDateFormat);
+        line += kDot + HouseDate::text(publishedAtUtc.toLocalTime().date());
     }
     return line;
 }
@@ -63,7 +64,7 @@ QString DocumentRevisionLine::supersededBy(int currentNumber, const QDate& curre
 {
     QString mark = QStringLiteral("Superseded by %1").arg(label(currentNumber));
     if (currentDate.isValid()) {
-        mark += kDot + currentDate.toString(kDateFormat);
+        mark += kDot + HouseDate::text(currentDate);
     }
     return mark;
 }

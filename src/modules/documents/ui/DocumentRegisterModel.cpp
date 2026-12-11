@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentRegisterModel.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/documents/domain/DocumentRevisionLine.h"
 #include "modules/documents/domain/DocumentWords.h"
 
@@ -26,7 +28,7 @@ QString orDash(const QString& text)
 // QLocale, which is what the rest of the application does.
 QString formatDate(const QDate& date)
 {
-    return date.isValid() ? date.toString(QStringLiteral("dd MMM yyyy")) : kNothing;
+    return date.isValid() ? HouseDate::text(date) : kNothing;
 }
 
 // §5's "Applies to" as one readable phrase. The names are not available here

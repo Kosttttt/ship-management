@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentReviewDialog.h"
 
+#include "widgets/HouseDateEdit.h"
+
 #include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -27,7 +29,7 @@ DocumentReviewDialog::DocumentReviewDialog(const QString& documentName, QWidget*
     m_date = new QDateEdit(this);
     m_date->setObjectName(QStringLiteral("reviewDateEdit"));
     m_date->setCalendarPopup(true);
-    m_date->setDisplayFormat(QStringLiteral("d MMM yyyy"));
+    HouseDateEdit::apply(m_date);
     m_date->setDate(QDate::currentDate());
     // A review cannot have happened tomorrow. The upper bound is here rather
     // than in the repository because it is a typing slip, not a rule about

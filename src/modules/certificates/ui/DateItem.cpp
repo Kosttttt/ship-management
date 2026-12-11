@@ -1,9 +1,9 @@
 #include "modules/certificates/ui/DateItem.h"
 
-const QString DateItem::kDateFormat = QStringLiteral("dd MMM yyyy");
+#include "core/HouseDate.h"
 
 DateItem::DateItem(const QDate& date)
-    : QTableWidgetItem(date.isValid() ? date.toString(kDateFormat) : QString())
+    : QTableWidgetItem(HouseDate::text(date))
 {
     setData(kDateRole, date);
 }

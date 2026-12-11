@@ -1,5 +1,7 @@
 #include "modules/certificates/ui/CertificateRowRenderer.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/certificates/domain/CertificateState.h"
 #include "modules/certificates/service/CertificateAttachmentService.h"
 #include "modules/certificates/ui/CertificateListRow.h"
@@ -36,12 +38,12 @@ QString expiryLabel(const Certificate& certificate, const CertificateState& stat
     // filter behaviour stays exactly as it was.
     if (state.activeExtensionExpiry.has_value()) {
         return CertificateRowRenderer::tr("%1 — Short Term")
-            .arg(state.activeExtensionExpiry->toString(DateItem::kDateFormat));
+            .arg(HouseDate::text(*state.activeExtensionExpiry));
     }
     if (certificate.neverExpires()) {
         return CertificateRowRenderer::tr("Does not expire");
     }
-    return certificate.expiryDate.toString(DateItem::kDateFormat);
+    return HouseDate::text(certificate.expiryDate);
 }
 
 } // namespace

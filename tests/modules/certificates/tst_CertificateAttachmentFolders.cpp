@@ -12,6 +12,7 @@
 #include "modules/certificates/service/CertificateAttachmentService.h"
 #include "modules/certificates/ui/CertificateEditDialog.h"
 #include "modules/certificates/ui/CertificateListWidget.h"
+#include "core/HouseDate.h"
 #include "modules/certificates/ui/DateItem.h"
 
 #include <QDir>
@@ -547,8 +548,7 @@ void TestCertificateAttachmentFolders::theIssueDateColumnSortsChronologically()
     QCOMPARE(table->item(0, 1)->text(), QStringLiteral("Third"));
 
     // And the cell still reads the way every other date on this screen does.
-    QCOMPARE(table->item(0, issue)->text(),
-             QDate(2026, 12, 2).toString(DateItem::kDateFormat));
+    QCOMPARE(table->item(0, issue)->text(), HouseDate::text(QDate(2026, 12, 2)));
 }
 
 // §7 case 3, end to end through the module: the file moves, the row does not.

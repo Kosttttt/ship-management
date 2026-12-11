@@ -1,5 +1,7 @@
 #include "app/RestoreConfirmationDialog.h"
 
+#include "core/HouseDate.h"
+
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFont>
@@ -18,7 +20,7 @@ QString formatLastChange(const QDateTime& utc)
     if (!utc.isValid()) {
         return RestoreConfirmationDialog::tr("nothing recorded");
     }
-    return utc.toLocalTime().toString(QStringLiteral("dd MMM yyyy HH:mm"));
+    return HouseDate::text(utc.toLocalTime());
 }
 
 QLabel* boldLabel(const QString& text, QWidget* parent)

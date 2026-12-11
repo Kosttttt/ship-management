@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentVersionsDialog.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/documents/data/DocumentAttachmentVersions.h"
 #include "modules/documents/ui/DocumentAttachmentActions.h"
 
@@ -98,9 +100,9 @@ bool DocumentVersionsDialog::showFor(const DocumentAttachment& attachment)
         }
 
         m_table->setItem(row, VersionColumn, number);
-        m_table->setItem(row, DateColumn,
-                         new QTableWidgetItem(version.createdAtUtc.toLocalTime().toString(
-                             QStringLiteral("dd MMM yyyy")))); // stored UTC, shown local
+        m_table->setItem( // stored UTC, shown local
+            row, DateColumn,
+            new QTableWidgetItem(HouseDate::text(version.createdAtUtc.toLocalTime().date())));
         m_table->setItem(row, ByColumn, new QTableWidgetItem(version.createdBy));
         m_table->setItem(row, SizeColumn,
                          new QTableWidgetItem(

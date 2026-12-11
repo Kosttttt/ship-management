@@ -1,5 +1,7 @@
 #include "modules/certificates/domain/CertificateValidation.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/certificates/domain/Certificate.h"
 #include "modules/certificates/domain/Endorsement.h"
 
@@ -60,7 +62,7 @@ bool validateEndorsement(const Endorsement& endorsement,
     // before the certificate existed.
     if (certificateIssueDate.isValid() && endorsement.endorsementDate < certificateIssueDate) {
         *reason = QStringLiteral("The endorsement date is before the certificate was issued on %1.")
-                      .arg(certificateIssueDate.toString(QStringLiteral("dd MMM yyyy")));
+                      .arg(HouseDate::text(certificateIssueDate));
         return false;
     }
 

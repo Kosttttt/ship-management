@@ -1,5 +1,7 @@
 #include "app/DatabaseBackupSettings.h"
 
+#include "core/HouseDate.h"
+
 #include "app/RestoreFromBackup.h"
 #include "core/AutomaticBackup.h"
 #include "core/BackupFileInspector.h"
@@ -138,7 +140,7 @@ void DatabaseBackupSettings::updateAutomaticLines()
     const QDateTime last = AutomaticBackup::lastBackupTime(folder, m_nodeId);
     m_lastBackupLabel->setText(
         last.isValid()
-            ? tr("Last automatic backup: %1").arg(last.toString(QStringLiteral("dd MMM yyyy, HH:mm")))
+            ? tr("Last automatic backup: %1").arg(HouseDate::text(last))
             : tr("Last automatic backup: None yet"));
 }
 

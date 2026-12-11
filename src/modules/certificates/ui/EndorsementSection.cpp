@@ -1,5 +1,7 @@
 #include "modules/certificates/ui/EndorsementSection.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/certificates/data/EndorsementRepository.h"
 #include "modules/certificates/ui/EndorsementEditDialog.h"
 
@@ -116,9 +118,8 @@ void EndorsementSection::reload()
         typeItem->setData(kIndexRole, row);
         m_table->setItem(row, 0, typeItem);
 
-        m_table->setItem(row, 1,
-                         new QTableWidgetItem(endorsement.endorsementDate.toString(
-                             QStringLiteral("dd MMM yyyy"))));
+        m_table->setItem(
+            row, 1, new QTableWidgetItem(HouseDate::text(endorsement.endorsementDate)));
         m_table->setItem(row, 2, new QTableWidgetItem(endorsement.place));
     }
 
@@ -191,7 +192,7 @@ void EndorsementSection::deleteEndorsement()
         tr("Delete the %1 survey recorded on %2?\n\n"
            "The certificate's status will be recalculated without it.")
             .arg(surveyTypeLabel(selected->surveyType),
-                 selected->endorsementDate.toString(QStringLiteral("dd MMM yyyy"))),
+                 HouseDate::text(selected->endorsementDate)),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
 
     if (answer != QMessageBox::Yes) {

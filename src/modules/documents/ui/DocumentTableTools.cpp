@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentTableTools.h"
 
+#include "modules/documents/ui/DocumentBoxes.h"
+
 #include "modules/documents/ui/DocumentRichEdit.h"
 
 #include <QAction>
@@ -89,9 +91,35 @@ void DocumentTableTools::addItemsTo(QMenu* menu)
     menu->addAction(m_headerRow);
 }
 
+namespace {
+
+// **The table the cursor is in, unless it is a box**
+// (documents-editor-fixes-spec.md §2.3).
+//
+// A Warning, Caution or Note box is stored as a one-cell table, which is
+// what makes it survive save, publish, Compare and Word paste. The cost of
+// that choice is this: to QTextCursor a box *is* a table, so the contextual
+// table bar appeared inside one and offered to add rows to it, give it a
+// header row and delete it. "Insert row below" in a Warning produced a box
+// with an empty, unlabelled second half — which is not a box any more, and
+// which the reader of a procedure would see as a drawing mistake.
+//
+// So every table operation asks for the table through here. One place, so a
+// new operation added later cannot forget.
+QTextTable* editableTableAt(const QTextCursor& cursor)
+{
+    QTextTable* table = cursor.currentTable();
+    if (table == nullptr || DocumentBoxes::boxAt(cursor) != nullptr) {
+        return nullptr;
+    }
+    return table;
+}
+
+} // namespace
+
 bool DocumentTableTools::inTable() const
 {
-    return m_editor != nullptr && m_editor->textCursor().currentTable() != nullptr;
+    return m_editor != nullptr && editableTableAt(m_editor->textCursor()) != nullptr;
 }
 
 // §3: "when the cursor is in a table a small bar appears under the toolbar".
@@ -100,7 +128,7 @@ bool DocumentTableTools::inTable() const
 void DocumentTableTools::followCursor()
 {
     const bool  inside = inTable();
-    QTextTable* table  = inside ? m_editor->textCursor().currentTable() : nullptr;
+    QTextTable* table  = inside ? editableTableAt(m_editor->textCursor()) : nullptr;
 
     m_bar->setVisible(inside);
     for (QAction* action : {m_rowAbove, m_rowBelow, m_columnLeft, m_columnRight, m_deleteRow,
@@ -121,7 +149,7 @@ void DocumentTableTools::followCursor()
 void DocumentTableTools::insertRow(bool above)
 {
     QTextCursor cursor = m_editor->textCursor();
-    QTextTable* table  = cursor.currentTable();
+    QTextTable* table  = editableTableAt(cursor);
     if (table == nullptr) {
         return;
     }
@@ -132,7 +160,7 @@ void DocumentTableTools::insertRow(bool above)
 void DocumentTableTools::insertColumn(bool left)
 {
     QTextCursor cursor = m_editor->textCursor();
-    QTextTable* table  = cursor.currentTable();
+    QTextTable* table  = editableTableAt(cursor);
     if (table == nullptr) {
         return;
     }
@@ -143,7 +171,7 @@ void DocumentTableTools::insertColumn(bool left)
 void DocumentTableTools::deleteRow()
 {
     QTextCursor cursor = m_editor->textCursor();
-    QTextTable* table  = cursor.currentTable();
+    QTextTable* table  = editableTableAt(cursor);
     if (table == nullptr || table->rows() <= 1) {
         return;
     }
@@ -153,7 +181,7 @@ void DocumentTableTools::deleteRow()
 void DocumentTableTools::deleteColumn()
 {
     QTextCursor cursor = m_editor->textCursor();
-    QTextTable* table  = cursor.currentTable();
+    QTextTable* table  = editableTableAt(cursor);
     if (table == nullptr || table->columns() <= 1) {
         return;
     }
@@ -163,7 +191,7 @@ void DocumentTableTools::deleteColumn()
 void DocumentTableTools::deleteTable()
 {
     QTextCursor cursor = m_editor->textCursor();
-    QTextTable* table  = cursor.currentTable();
+    QTextTable* table  = editableTableAt(cursor);
     if (table == nullptr) {
         return;
     }
@@ -180,7 +208,7 @@ void DocumentTableTools::deleteTable()
 void DocumentTableTools::toggleHeaderRow()
 {
     QTextCursor cursor = m_editor->textCursor();
-    QTextTable* table  = cursor.currentTable();
+    QTextTable* table  = editableTableAt(cursor);
     if (table == nullptr) {
         return;
     }

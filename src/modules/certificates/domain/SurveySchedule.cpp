@@ -1,5 +1,7 @@
 #include "modules/certificates/domain/SurveySchedule.h"
 
+#include "core/HouseDate.h"
+
 #include <QCoreApplication>
 
 #include <algorithm>
@@ -10,7 +12,7 @@ constexpr int kWindowMonths = 3; // certificate-control-spec.md §3.2
 
 QString formatDate(const QDate& date)
 {
-    return date.toString(QStringLiteral("dd MMM yyyy"));
+    return HouseDate::text(date);
 }
 
 // The certificate's term: issue to expiry in whole years, rounded to the

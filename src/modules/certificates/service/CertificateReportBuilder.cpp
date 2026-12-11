@@ -1,5 +1,7 @@
 #include "modules/certificates/service/CertificateReportBuilder.h"
 
+#include "core/HouseDate.h"
+
 #include "core/AppSetting.h"
 #include "core/AppSettingRepository.h"
 #include "core/VesselRepository.h"
@@ -20,11 +22,10 @@
 namespace {
 
 // The same format every date on screen uses, so the paper reads like the app.
-const QString kDateFormat = QStringLiteral("dd MMM yyyy");
 
 QString formatDate(const QDate& date)
 {
-    return date.isValid() ? date.toString(kDateFormat) : QString();
+    return HouseDate::text(date);
 }
 
 QString categoryLabel(CertificateCategory category)
@@ -44,7 +45,7 @@ QString expiryText(const Certificate& certificate, const CertificateState& state
 {
     if (state.activeExtensionExpiry.has_value()) {
         return QStringLiteral("%1 (short term)")
-            .arg(state.activeExtensionExpiry->toString(kDateFormat));
+            .arg(HouseDate::text(*state.activeExtensionExpiry));
     }
     if (certificate.neverExpires()) {
         return QStringLiteral("Does not expire");
@@ -164,7 +165,7 @@ bool CertificateReportBuilder::buildHtml(const QString&   vesselId,
     }
 
     const QString generatedLine =
-        QStringLiteral("Generated %1").arg(generatedAt.toString(QStringLiteral("dd MMM yyyy HH:mm")));
+        QStringLiteral("Generated %1").arg(HouseDate::text(generatedAt));
 
     *html = QStringLiteral(
                 "<html><head><style>"

@@ -1,5 +1,7 @@
 #include "modules/certificates/domain/CertificateState.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/certificates/domain/SurveySchedule.h"
 
 #include <QCoreApplication>
@@ -8,7 +10,7 @@ namespace {
 
 QString formatDate(const QDate& date)
 {
-    return date.toString(QStringLiteral("dd MMM yyyy"));
+    return HouseDate::text(date);
 }
 
 QString tr(const char* text)

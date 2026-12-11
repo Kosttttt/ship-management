@@ -2,6 +2,8 @@
 
 #include <QComboBox>
 #include <QDate>
+#include "widgets/HouseDateEdit.h"
+
 #include <QDateEdit>
 #include <QFormLayout>
 
@@ -24,7 +26,7 @@ DocumentRevisionLineFields::DocumentRevisionLineFields(const QList<LookupItem>& 
     m_effective = new QDateEdit(this);
     m_effective->setObjectName(QStringLiteral("publishEffectiveDateEdit"));
     m_effective->setCalendarPopup(true);
-    m_effective->setDisplayFormat(QStringLiteral("d MMM yyyy"));
+    HouseDateEdit::apply(m_effective);
     // Today, which is what a revision issued now takes effect on. **No upper
     // bound**: §3.2 allows a future date, which is how an office issues a
     // revision ahead of the day it applies.

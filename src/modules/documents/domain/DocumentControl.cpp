@@ -1,5 +1,7 @@
 #include "modules/documents/domain/DocumentControl.h"
 
+#include "core/HouseDate.h"
+
 QString appliesToCode(AppliesTo appliesTo)
 {
     switch (appliesTo) {
@@ -92,7 +94,7 @@ QString nextReviewPhrase(const QDate& nextDue, const QDate& today)
     }
 
     // The same date spelling as everywhere else on screen.
-    const QString when = nextDue.toString(QStringLiteral("dd MMM yyyy"));
+    const QString when = HouseDate::text(nextDue);
     if (today.isValid() && nextDue < today) {
         return QStringLiteral("Review overdue since %1").arg(when);
     }

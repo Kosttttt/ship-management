@@ -5,6 +5,8 @@
 #include "modules/certificates/service/CertificateAttachmentService.h"
 #include "modules/certificates/ui/AttachmentSourceField.h"
 
+#include "widgets/HouseDateEdit.h"
+
 #include <QDateEdit>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -47,7 +49,7 @@ CertificateExtensionDialog::CertificateExtensionDialog(
     m_expiryEdit = new QDateEdit(this);
     m_expiryEdit->setObjectName(QStringLiteral("extensionExpiryEdit"));
     m_expiryEdit->setCalendarPopup(true);
-    m_expiryEdit->setDisplayFormat(QStringLiteral("dd MMM yyyy"));
+    HouseDateEdit::apply(m_expiryEdit);
     m_expiryEdit->setDate(QDate::currentDate().addMonths(kDefaultMonths));
 
     m_noteEdit = new QLineEdit(this);

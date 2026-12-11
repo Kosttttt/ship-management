@@ -1,6 +1,8 @@
 #include "modules/certificates/ui/EndorsementEditForm.h"
 
 #include <QComboBox>
+#include "widgets/HouseDateEdit.h"
+
 #include <QDateEdit>
 #include <QFormLayout>
 #include <QLabel>
@@ -61,7 +63,7 @@ EndorsementEditForm::EndorsementEditForm(const QString&           certificateId,
     m_dateEdit = new QDateEdit(this);
     m_dateEdit->setObjectName(QStringLiteral("endorsementDateEdit"));
     m_dateEdit->setCalendarPopup(true);
-    m_dateEdit->setDisplayFormat(QStringLiteral("dd MMM yyyy"));
+    HouseDateEdit::apply(m_dateEdit);
     m_dateEdit->setDate(QDate::currentDate());
     layout->addRow(tr("Survey &date:"), m_dateEdit);
 
