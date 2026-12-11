@@ -16,8 +16,26 @@ Database::~Database()
     close();
 }
 
+namespace {
+
+// Empty unless `--data-dir` named a folder. A file-scope string rather
+// than a member: defaultFilePath() is static, and the override has to be
+// in place before any Database object exists.
+QString g_folderOverride;
+
+} // namespace
+
+void Database::setFolderOverride(const QString& folder)
+{
+    g_folderOverride = folder;
+}
+
 QString Database::defaultFilePath()
 {
+    if (!g_folderOverride.isEmpty()) {
+        return QDir(g_folderOverride).filePath(QStringLiteral("ship-management.db"));
+    }
+
     // On Windows:  C:/Users/<user>/AppData/Roaming/<Org>/<App>
     // On macOS:    ~/Library/Application Support/<Org>/<App>
     // On Linux:    ~/.local/share/<Org>/<App>

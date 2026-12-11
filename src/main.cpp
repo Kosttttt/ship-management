@@ -1,3 +1,4 @@
+#include "app/DataDirectoryOption.h"
 #include "app/FirstRunWizard.h"
 #include "app/MainWindow.h"
 #include "app/ModuleRegistry.h"
@@ -20,7 +21,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QMessageBox>
-#include <QStandardPaths>
 
 #include <optional>
 
@@ -37,9 +37,10 @@ QString dataFolder()
 
 void startLogging()
 {
-    const QString logDir =
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
-            .filePath(QStringLiteral("logs"));
+    // Beside the database rather than asked of QStandardPaths separately, so
+    // that `--data-dir` moves the log with the data it describes. For a normal
+    // run this is the same folder it has always been.
+    const QString logDir = QDir(dataFolder()).filePath(QStringLiteral("logs"));
 
     QString reason;
     if (!Logger::initialise(logDir, &reason)) {
@@ -203,8 +204,23 @@ int main(int argc, char* argv[])
     QCoreApplication::setOrganizationName("Ship Management");
     QCoreApplication::setApplicationName("Ship Management System");
 
+    // Before logging and before anything opens the database: `--data-dir`
+    // decides where both of those go (`CLAUDE.md` §10.1).
+    QString       optionError;
+    const QString throwawayFolder =
+        DataDirectoryOption::applyFrom(QCoreApplication::arguments(), &optionError);
+    if (!optionError.isEmpty()) {
+        // Deliberately not a fall back to the real folder: a mistyped option
+        // must not open live data.
+        QMessageBox::critical(nullptr, QObject::tr("Cannot start"), optionError);
+        return 2;
+    }
+
     startLogging();
     qInfo() << "Ship Management System starting.";
+    if (!throwawayFolder.isEmpty()) {
+        qInfo() << "Running against a throwaway data folder:" << throwawayFolder;
+    }
 
     // Before anything opens the database: a restore asked for in the last
     // session is finished here, while no connection is holding either file
@@ -257,6 +273,13 @@ int main(int argc, char* argv[])
 
     MainWindow window(installation, vessels, appSettings, modules, database.connection(),
                       dataFolder());
+    if (!throwawayFolder.isEmpty()) {
+        // So that no screenshot of a manual check can be mistaken for the real
+        // installation, and nothing typed here is thought to have been kept.
+        window.setWindowTitle(window.windowTitle()
+                              + DataDirectoryOption::windowTitleMarker(throwawayFolder));
+    }
+
     window.show();
 
     // After migrations and after the installation is resolved, so the copy

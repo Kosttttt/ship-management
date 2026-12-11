@@ -137,6 +137,16 @@ otherwise meet them as a surprise.
   when the chosen entry is in use nowhere. A query that fails leaves it
   disabled, because a Delete offered on a guess is worse than no Delete.
 
+- **`--data-dir <folder>`** (editor fixes §1): `app/DataDirectoryOption`,
+  called from `main.cpp` before logging starts and before the database is
+  opened, with `Database::setFolderOverride()` as the hook in core. It moves
+  the database, the log folder and all five settings holders into one
+  throwaway folder and marks the title bar, so a manual check cannot touch
+  the real installation (`CLAUDE.md` §10.1, which now names it as **the**
+  way to run the app for a look). A malformed option refuses to start rather
+  than falling back to the real folder. `tst_DataDirectoryOption` reads the
+  source to check that a settings holder added later is redirected too.
+
 ## Certificate Control — complete ✅
 
 Tagged `certificate-control-v1.0`, patched as `certificate-control-v1.0.1`
@@ -157,8 +167,6 @@ Decided, not forgotten:
 - **Audit trail viewer** — deferred out of step 15.
 - **Ship-to-shore sync** and **role-based access control** — cross-module,
   deliberately later (`CLAUDE.md` §11).
-- **`--data-dir` startup argument** — would let a manual check run against
-  a throwaway database. Not needed so far.
 - **Reports beyond the one-vessel PDF** (fleet overview, print preview,
   certificate history) — unscheduled; added to `CertificateReportBuilder`
   if a real need appears.

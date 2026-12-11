@@ -14,8 +14,16 @@ public:
     explicit Database(const QString& connectionName = QStringLiteral("ship_management"));
     ~Database();
 
-    // Where the live database file belongs on this machine.
+    // Where the live database file belongs on this machine. The folder is
+    // the per-user one QStandardPaths chooses, unless setFolderOverride()
+    // has named another.
     static QString defaultFilePath();
+
+    // Puts the database somewhere else for this run. Used by
+    // `--data-dir` so that a manual check cannot write into the real
+    // installation (`CLAUDE.md` §10.1), and by tests. An empty folder
+    // restores the per-user default.
+    static void setFolderOverride(const QString& folder);
 
     // Creates the containing folder if needed, opens the file, and turns on
     // foreign key enforcement. Returns false and sets errorString() on failure.

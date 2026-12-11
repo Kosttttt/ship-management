@@ -514,6 +514,7 @@ qt_add_library(ShipApp STATIC
     src/app/VesselSelectorBar.h      src/app/VesselSelectorBar.cpp
     src/app/ModuleRegistry.h        src/app/ModuleRegistry.cpp
     src/app/MainWindow.h           src/app/MainWindow.cpp
+    src/app/DataDirectoryOption.h  src/app/DataDirectoryOption.cpp
     src/app/FirstRunWizard.h       src/app/FirstRunWizard.cpp
     src/app/InstallationModePage.h src/app/InstallationModePage.cpp
     src/app/VesselIdentityPage.h   src/app/VesselIdentityPage.cpp

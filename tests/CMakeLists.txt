@@ -54,6 +54,12 @@ add_ship_test(tst_ModuleRegistry        app/tst_ModuleRegistry.cpp ShipApp)
 add_ship_test(tst_ShellLayout           app/tst_ShellLayout.cpp ShipApp)
 add_ship_test(tst_WindowFits            app/tst_WindowFits.cpp ShipApp)
 add_ship_test(tst_SettingsTabs           app/tst_SettingsTabs.cpp ShipApp)
+
+# documents-editor-fixes-spec.md §1 — --data-dir. It reads the source files to
+# check that no settings holder was left pointing at the real store.
+add_ship_test(tst_DataDirectoryOption   app/tst_DataDirectoryOption.cpp ShipApp ShipDocuments)
+target_compile_definitions(tst_DataDirectoryOption PRIVATE
+    SHIP_SRC_DIR="${CMAKE_SOURCE_DIR}/src")
 add_ship_test(tst_Alerts                app/tst_Alerts.cpp ShipApp ShipCertificates)
 add_ship_test(tst_VesselSelectorRefresh app/tst_VesselSelectorRefresh.cpp ShipApp)
 
@@ -126,6 +132,7 @@ ship_add_migrations(tst_ModuleRegistry)
 ship_add_migrations(tst_ShellLayout)
 ship_add_migrations(tst_WindowFits)
 ship_add_migrations(tst_SettingsTabs)
+ship_add_migrations(tst_DataDirectoryOption)
 ship_add_migrations(tst_Alerts)
 ship_add_migrations(tst_VesselSelectorRefresh)
 ship_add_migrations(tst_CertificateRepositoryScope)

@@ -294,6 +294,28 @@ Rules going forward:
   before running it, treat that as not yet confirmed — do not assume a path
   is correct because it looks right or worked last time.
 
+**`--data-dir <folder>` is the way to run the app for a check.** It moves the
+database, the log folder and every remembered setting into that folder, and
+puts `— THROWAWAY DATA: <path>` in the title bar. A malformed option is an
+error and the app refuses to start, so a typo can never silently open live
+data. `tests/app/tst_DataDirectoryOption.cpp` holds it to all of that.
+
+```
+build\ShipManagement.exe --data-dir C:\some\throwaway\folder
+```
+
+A manual run of the application is allowed only like this (approved by the
+developer, `docs/documents-editor-fixes-spec.md` §5):
+- **always with `--data-dir`** pointing at a fresh throwaway folder;
+- the build launched is **Claude Code's own** (`build\` or `build-release\`),
+  never `dist\`, which is the developer's;
+- **never interact with the developer's own window** — not even to minimise
+  it. If that window is in the way, ask the developer to move or close it;
+- close the launched instance afterwards, and say in the report what was run
+  and what was seen.
+
+The automated test suite remains the proof; a manual run is for looking.
+
 ### 10.2 Builds and deployment
 
 Added after the step 4 follow-ups, where a report claimed "clean Debug and
