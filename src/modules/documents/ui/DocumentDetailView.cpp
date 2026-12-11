@@ -34,6 +34,13 @@ DocumentDetailView::DocumentDetailView(DocumentImageStore& images, QWidget* pare
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_stack, 1);
+
+    // §2.7: while a page is on screen the page view decides what the outline
+    // follows, because it is the one place that knows which of its two views
+    // the page landed in. Every other show*() below says "no page" for
+    // itself, next to the line that switches the stack.
+    connect(m_pageView, &DocumentPageView::outlineSourceChanged, this,
+            &DocumentDetailView::outlineSourceChanged);
 }
 
 void DocumentDetailView::showPage(const DocumentPageState& state,
@@ -53,6 +60,7 @@ void DocumentDetailView::showFile(const DocumentSpace&     document,
 {
     m_fileView->showFor(document, state, revisionLine, trail, editable);
     m_stack->setCurrentIndex(kFilePage);
+    emit outlineSourceChanged(nullptr, QString());
 }
 
 void DocumentDetailView::showFolder(const QStringList&                  trail,
@@ -61,6 +69,7 @@ void DocumentDetailView::showFolder(const QStringList&                  trail,
     m_overview->setEditable(editable);
     m_overview->showFolder(trail, contents);
     m_stack->setCurrentIndex(kOverviewPage);
+    emit outlineSourceChanged(nullptr, QString());
 }
 
 void DocumentDetailView::showDocument(const QStringList&   trail,
@@ -73,6 +82,7 @@ void DocumentDetailView::showDocument(const QStringList&   trail,
     m_overview->setEditable(editable);
     m_overview->showDocument(trail, document, revisionLine, reviewLine, urgency, sections);
     m_stack->setCurrentIndex(kOverviewPage);
+    emit outlineSourceChanged(nullptr, QString());
 }
 
 void DocumentDetailView::showEmptyLibrary(bool editable)
@@ -80,6 +90,7 @@ void DocumentDetailView::showEmptyLibrary(bool editable)
     m_overview->setEditable(editable);
     m_overview->showEmptyLibrary();
     m_stack->setCurrentIndex(kOverviewPage);
+    emit outlineSourceChanged(nullptr, QString());
 }
 
 void DocumentDetailView::showNothing(const QString& message)
@@ -90,9 +101,11 @@ void DocumentDetailView::showNothing(const QString& message)
     m_overview->setEditable(false);
     m_overview->showMessage(message);
     m_stack->setCurrentIndex(kOverviewPage);
+    emit outlineSourceChanged(nullptr, QString());
 }
 
 void DocumentDetailView::showRegister()
 {
     m_stack->setCurrentIndex(kRegisterPage);
+    emit outlineSourceChanged(nullptr, QString());
 }

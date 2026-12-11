@@ -168,6 +168,16 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
     if (samePage && m_saving->isSaved()) {
         // Keep the editor and the cursor exactly where they are: this is the
         // redraw that follows the page's own save.
+        //
+        // **Unless the draft has gone** (documents-editor-fixes-spec.md
+        // §2.8). Publishing turns the draft into a revision and the same
+        // page is shown again from what is now stored — with no draft left
+        // to describe. The status went on reading "Draft · saved 12:46"
+        // under a page that had just been published, which said the one
+        // thing that was no longer true.
+        if (!state.page.hasDraft()) {
+            m_saving->forget();
+        }
         m_saving->showStatus();
         return;
     }

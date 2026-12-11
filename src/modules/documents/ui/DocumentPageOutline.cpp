@@ -5,6 +5,7 @@
 #include "modules/documents/ui/DocumentRichEdit.h"
 #include "modules/documents/ui/DocumentWidgetState.h"
 
+#include <QLabel>
 #include <QListWidget>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -40,10 +41,17 @@ DocumentPageOutline::DocumentPageOutline(QWidget* parent)
     // rectangle left behind after a click.
     m_list->setFocusPolicy(Qt::NoFocus);
 
+    m_message = new QLabel(this);
+    m_message->setObjectName(QStringLiteral("outlineMessage"));
+    m_message->setWordWrap(true);
+    m_message->setEnabled(false); // said quietly: it is not a problem
+
     m_body = new QWidget(this);
     auto* bodyLayout = new QVBoxLayout(m_body);
     bodyLayout->setContentsMargins(0, 0, 0, 0);
     bodyLayout->addWidget(m_list);
+    bodyLayout->addWidget(m_message);
+    bodyLayout->addStretch(1);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -95,11 +103,23 @@ void DocumentPageOutline::follow(DocumentRichEdit* editor, const QString& pageNu
     refresh();
 }
 
+QString DocumentPageOutline::message() const
+{
+    return m_message->text();
+}
+
 void DocumentPageOutline::clear()
 {
     m_editor = nullptr;
     m_positions.clear();
     m_list->clear();
+    m_list->setVisible(false);
+
+    // §2.7: it empties *and says so*. Left silent, an outline that had just
+    // listed a page simply went blank, which reads as a fault rather than as
+    // "you are not on a page".
+    m_message->setText(tr("Select a section to see its headings"));
+    m_message->setVisible(true);
     m_heading->setText(tr("%1 On this page")
                            .arg(m_folded ? QStringLiteral("◂") : QStringLiteral("▾")));
 }
@@ -137,6 +157,8 @@ void DocumentPageOutline::refresh()
     // Nothing to outline is said rather than shown as an empty box: a page
     // with no headings is normal, and an empty list looks like a fault.
     m_list->setVisible(!titles.isEmpty());
+    m_message->setText(titles.isEmpty() ? tr("This section has no headings yet") : QString());
+    m_message->setVisible(titles.isEmpty());
 
     followCursor();
 }

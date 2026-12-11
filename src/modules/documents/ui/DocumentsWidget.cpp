@@ -98,7 +98,7 @@ DocumentsWidget::DocumentsWidget(
     // §7: the outline follows the page on screen. The page view says when
     // that changes, because it is the one place that knows which of its two
     // views the page landed in.
-    connect(m_detail->pageView(), &DocumentPageView::outlineSourceChanged, m_outline,
+    connect(m_detail, &DocumentDetailView::outlineSourceChanged, m_outline,
             &DocumentPageOutline::follow);
 
     auto* layout = new QVBoxLayout(this);

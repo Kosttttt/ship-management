@@ -4,6 +4,7 @@
 #include <QStringList>
 #include <QWidget>
 
+class QLabel;
 class QListWidget;
 class QToolButton;
 
@@ -41,6 +42,11 @@ public:
     // The entries as they read, for a test.
     QStringList entries() const;
 
+    // What the panel says when it has no entries to show
+    // (documents-editor-fixes-spec.md §2.7). Empty while it is listing
+    // headings.
+    QString message() const;
+
     // Which entry is highlighted, or -1.
     int currentEntry() const;
 
@@ -64,6 +70,10 @@ private:
     QToolButton* m_heading = nullptr;
     QWidget*     m_body    = nullptr;
     QListWidget* m_list    = nullptr;
+
+    // Shown instead of the list when there is nothing to list: a page with
+    // no headings, or no page at all. An empty box looks like a fault.
+    QLabel* m_message = nullptr;
 
     DocumentRichEdit* m_editor = nullptr;
     QString           m_pageNumber;

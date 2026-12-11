@@ -16,6 +16,7 @@ class DocumentFileView;
 class DocumentRegisterView;
 class DocumentImageStore;
 class DocumentPageView;
+class DocumentRichEdit;
 class QStackedWidget;
 
 // The **middle column** of the Documents screen: whatever is selected in the
@@ -68,6 +69,19 @@ public:
     // pointing at and the two cannot drift apart.
     void showRegister();
 
+signals:
+    // **What the outline should be following** — the page view's own signal
+    // when a page is on screen, and nothing at all whenever the middle
+    // column shows something that is not a page
+    // (documents-editor-fixes-spec.md §2.7).
+    //
+    // It is emitted from here rather than from the page view because only
+    // this class knows that the stack has moved on. While the page view was
+    // the only source, selecting a document left "On this page (1) 1.1
+    // Responsibilities" standing over that document's overview.
+    void outlineSourceChanged(DocumentRichEdit* editor, const QString& pageNumber);
+
+public:
     DocumentPageView*     pageView() const { return m_pageView; }
     DocumentFileView*     fileView() const { return m_fileView; }
     DocumentOverviewView* overview() const { return m_overview; }

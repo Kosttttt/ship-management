@@ -1,6 +1,7 @@
 #include "DocumentTestSupport.h"
 
 #include "modules/documents/data/DocumentImageStore.h"
+#include "modules/documents/ui/DocumentDetailView.h"
 #include "modules/documents/ui/DocumentPageOutline.h"
 #include "modules/documents/ui/DocumentParagraphStyles.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
@@ -38,6 +39,12 @@ private slots:
     void theOutlineChangesWithTheText();
     void aCollectionPageNumbersItsHeadingsWithinThePage();
     void theSectionFoldsAndTheFoldIsRemembered();
+
+    // documents-editor-fixes-spec.md §2.7: the outline went on listing the
+    // last page it saw after the middle column had moved to something that
+    // is not a page.
+    void clearingTheOutlineEmptiesItAndSaysWhatToDo();
+    void leavingAPageForSomethingElseEmptiesTheOutline();
 
 private:
     QSqlDatabase& database()
@@ -236,6 +243,59 @@ void TestDocumentOutline::theOutlineChangesWithTheText()
     QCOMPARE(outline.entries().size(), 4);
     QVERIFY2(outline.entries().last().contains(QStringLiteral("Letting go")),
              qPrintable(outline.entries().join(QStringLiteral(" | "))));
+}
+
+void TestDocumentOutline::clearingTheOutlineEmptiesItAndSaysWhatToDo()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    writeAPageInto(&editor);
+
+    DocumentPageOutline outline;
+    outline.follow(&editor, QStringLiteral("2"));
+    QCOMPARE(outline.entries().size(), 3);
+
+    outline.clear();
+
+    QVERIFY2(outline.entries().isEmpty(), "the headings of a page nobody is on");
+    QCOMPARE(outline.message(), QStringLiteral("Select a section to see its headings"));
+}
+
+void TestDocumentOutline::leavingAPageForSomethingElseEmptiesTheOutline()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentDetailView detail(images);
+
+    // Every way the middle column can stop showing a page. Each must say so,
+    // or the right-hand column goes on describing a page that is no longer
+    // there — which is what "On this page (1) 1.1 Responsibilities" over a
+    // document's overview was.
+    int        announced = 0;
+    QObject::connect(&detail, &DocumentDetailView::outlineSourceChanged, &detail,
+                     [&announced](DocumentRichEdit* editor, const QString&) {
+                         if (editor == nullptr) {
+                             ++announced;
+                         }
+                     });
+
+    detail.showFolder({QStringLiteral("Company")}, {}, /*editable=*/true);
+    QCOMPARE(announced, 1);
+
+    detail.showDocument({QStringLiteral("Company")}, DocumentSpace(), QString(), QString(),
+                        ReviewUrgency::None, {}, /*editable=*/true);
+    QCOMPARE(announced, 2);
+
+    detail.showEmptyLibrary(/*editable=*/true);
+    QCOMPARE(announced, 3);
+
+    detail.showNothing(QStringLiteral("Nothing is selected"));
+    QCOMPARE(announced, 4);
+
+    detail.showRegister();
+    QCOMPARE(announced, 5);
+
+    detail.showFile(DocumentSpace(), DocumentFileState(), QString(), {}, /*editable=*/true);
+    QCOMPARE(announced, 6);
 }
 
 void TestDocumentOutline::theSectionFoldsAndTheFoldIsRemembered()

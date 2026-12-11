@@ -63,6 +63,11 @@ private slots:
     // §2's status sentence.
     void theStatusSaysSavedWithTheTime();
 
+    // documents-editor-fixes-spec.md §2.8: the status describes the draft.
+    // Publishing takes the draft away, so "Draft · saved 12:46" went on
+    // standing under a page that no longer had one.
+    void publishingClearsTheDraftStatus();
+
     // §2: "If a save fails ... leaving the page then asks."
     void aFailedSaveKeepsTheTextAndAsksBeforeLeaving();
     void keepEditingAsksTheScreenForThatPageBack();
@@ -573,6 +578,43 @@ void TestDocumentAutosave::theStatusSaysSavedWithTheTime()
     const QString expected =
         QStringLiteral("Draft · saved %1").arg(QTime::currentTime().toString(QStringLiteral("HH:mm")));
     QCOMPARE(view.statusText(), expected);
+}
+
+void TestDocumentAutosave::publishingClearsTheDraftStatus()
+{
+    Stack   s(database(), officeContext());
+    QString manualId;
+    QString firstPageId;
+    QString secondPageId;
+    QVERIFY(aManualOfTwoSections(s, &manualId, &firstPageId, &secondPageId));
+
+    DocumentSpace manual;
+    QVERIFY(documentOf(s, manualId, &manual));
+    DocumentPageState first;
+    QVERIFY(stateOf(s, firstPageId, &first));
+
+    DocumentPageView view(s.images);
+    wireSaving(&view, &s);
+    view.showPage(first, manual, QStringLiteral("Rev 1 in force"), {}, /*editable=*/true);
+
+    typeInto(&view, QStringLiteral("Something."));
+    view.flushPendingSave();
+    QVERIFY(view.statusText().startsWith(QStringLiteral("Draft")));
+
+    // Publish, exactly as the screen does it: the draft becomes a revision
+    // and the page is shown again from what is now stored.
+    QVERIFY2(s.publisher.publishManual(manualId, QStringLiteral("First issue."), anyControl(s)),
+             qPrintable(s.publisher.errorString()));
+
+    DocumentPageState published;
+    QVERIFY(stateOf(s, firstPageId, &published));
+    QVERIFY2(!published.page.hasDraft(), "the publish took the draft");
+    view.showPage(published, manual, QStringLiteral("Rev 2 in force"), {}, /*editable=*/true);
+
+    QVERIFY2(view.statusText().isEmpty(),
+             qPrintable(QStringLiteral("the page has no draft, so the status says nothing — "
+                                       "it said %1")
+                            .arg(view.statusText())));
 }
 
 // §2: "If a save fails: red Not saved — <reason> ... leaving the page then
