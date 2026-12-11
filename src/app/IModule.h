@@ -72,4 +72,26 @@ public:
         Q_UNUSED(parent)
         return nullptr;
     }
+
+    // **A tab this module contributes to the Settings screen**
+    // (documents-editor-fixes-spec.md §3.5), titled with displayName().
+    // Owned by `parent`, like the two above.
+    //
+    // The settings a module owns were kept inside the module on purpose:
+    // §4 of document-control-register-spec.md put Documents' two short
+    // lists behind its own ⋯ menu so that adding a module needed no
+    // change in the shell (CLAUDE.md §7). The developer then looked for
+    // them in Settings, beside the vessel types, and did not find them —
+    // reasonably, since that is where settings are. This keeps the rule
+    // and fixes the problem: Settings asks every module whether it has a
+    // page, and a module that has none is not changed and is not named
+    // anywhere in the shell.
+    //
+    // **Non-pure, and nullptr by default**, so Certificates needs no
+    // edit at all.
+    virtual QWidget* createSettingsPage(QWidget* parent)
+    {
+        Q_UNUSED(parent)
+        return nullptr;
+    }
 };

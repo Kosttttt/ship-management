@@ -2,6 +2,7 @@
 
 #include "core/LookupReferences.h"
 #include "core/LookupListDefaults.h"
+#include "modules/documents/ui/DocumentListsPanel.h"
 #include "modules/documents/ui/DocumentSearchPanel.h"
 #include "modules/documents/ui/DocumentsWidget.h"
 
@@ -181,6 +182,13 @@ QWidget* DocumentsModule::createHeaderWidget(QWidget* parent)
     m_searchPanel = new DocumentSearchPanel(m_search, parent);
     joinSearchToScreen();
     return m_searchPanel;
+}
+
+QWidget* DocumentsModule::createSettingsPage(QWidget* parent)
+{
+    // §3.5. Office only in the sense that a vessel sees them and cannot
+    // change them, which the panel shows and the repository enforces.
+    return new DocumentListsPanel(m_lookups, m_installation.mode() == InstallationMode::Office, parent);
 }
 
 bool DocumentsModule::usesVesselSelector() const

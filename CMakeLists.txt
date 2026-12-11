@@ -360,6 +360,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentRevisionLineFields.cpp
     src/modules/documents/ui/DocumentListsDialog.h
     src/modules/documents/ui/DocumentListsDialog.cpp
+    src/modules/documents/ui/DocumentListsPanel.h
+    src/modules/documents/ui/DocumentListsPanel.cpp
     src/modules/documents/ui/DocumentPropertiesDialog.h
     src/modules/documents/ui/DocumentPropertiesDialog.cpp
     src/modules/documents/ui/DocumentReviewDialog.h

@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/IModule.h"
 #include "app/ModuleRegistry.h"
 #include "app/SettingsPage.h"
 #include "app/StartupNoticeBar.h"
@@ -27,6 +28,43 @@
 //
 // So: four tabs, each inside a scroll area, the last one remembered, and the
 // startup line's backup link landing on the backup tab.
+// A module that exists only here, so this test says what the *interface*
+// does rather than what today's two modules happen to do.
+class FakeModule : public IModule
+{
+public:
+    FakeModule(QString id, QString name, bool hasSettings)
+        : m_id(std::move(id))
+        , m_name(std::move(name))
+        , m_hasSettings(hasSettings)
+    {
+    }
+
+    QString id() const override { return m_id; }
+    QString displayName() const override { return m_name; }
+    QIcon   icon() const override { return {}; }
+
+    QWidget* createMainWidget(QWidget* parent) override { return new QWidget(parent); }
+
+    QList<Migration>      migrations() const override { return {}; }
+    QList<AlertProvider*> alertProviders() override { return {}; }
+
+    QWidget* createSettingsPage(QWidget* parent) override
+    {
+        if (!m_hasSettings) {
+            return nullptr;
+        }
+        auto* page = new QWidget(parent);
+        page->setObjectName(QStringLiteral("fakeModuleSettings"));
+        return page;
+    }
+
+private:
+    QString m_id;
+    QString m_name;
+    bool    m_hasSettings = false;
+};
+
 class TestSettingsTabs : public QObject
 {
     Q_OBJECT
@@ -39,6 +77,11 @@ private slots:
     void aTabScrollsRatherThanSqueezingItsContents();
     void theLastTabUsedIsRemembered();
     void theBackupLinkOpensTheBackupTab();
+
+    // documents-editor-fixes-spec.md §3.5: a module may add a tab of its own,
+    // and one that has nothing to add changes nothing.
+    void aModuleAddsItsOwnTabAfterTheCoreOnes();
+    void aModuleWithNoSettingsAddsNothing();
 
 private:
     static InstallationContext officeContext()
@@ -95,6 +138,60 @@ void TestSettingsTabs::cleanup()
     SettingsPage::setSettingsFileOverride(QString());
 }
 
+// **documents-editor-fixes-spec.md §3.5.** The developer went looking for the
+// document owner departments and change types in Settings, beside the vessel
+// types, and did not find them: they were behind Documents' own ⋯ → Lists…
+// because document-control-register-spec.md §4 kept a module's settings
+// inside the module, so that adding a module needed no change in the shell.
+//
+// Both can be true. Settings asks every module whether it has a page; one
+// that has not is not changed and is named nowhere in the shell.
+void TestSettingsTabs::aModuleAddsItsOwnTabAfterTheCoreOnes()
+{
+    QSqlDatabase              db      = database();
+    const InstallationContext context = officeContext();
+    VesselRepository          vessels(db, context);
+    AppSettingRepository      appSettings(db);
+
+    FakeModule withSettings(QStringLiteral("widgets"), QStringLiteral("Widgets"),
+                            /*hasSettings=*/true);
+    SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path(),
+                      {&withSettings});
+
+    QTabWidget* tabs = page.tabs();
+    QVERIFY(tabs != nullptr);
+
+    // After the four core tabs: those are about the installation, and a
+    // module's are about the module.
+    QCOMPARE(tabs->count(), 5);
+    QCOMPARE(tabs->tabText(4), QStringLiteral("Widgets"));
+
+    // Named from the module's own id, so a test and a later screenshot can
+    // find it without counting.
+    QVERIFY(page.findChild<QScrollArea*>(QStringLiteral("widgetsSettingsTab")) != nullptr);
+
+    // In a scroll area like every other tab (§2's rule), so a module cannot
+    // make the window taller than a laptop screen.
+    QVERIFY(qobject_cast<QScrollArea*>(tabs->widget(4)) != nullptr);
+}
+
+void TestSettingsTabs::aModuleWithNoSettingsAddsNothing()
+{
+    QSqlDatabase              db      = database();
+    const InstallationContext context = officeContext();
+    VesselRepository          vessels(db, context);
+    AppSettingRepository      appSettings(db);
+
+    // Certificates is this module: it overrides nothing and notices no
+    // difference (CLAUDE.md §7).
+    FakeModule quiet(QStringLiteral("certificates"), QStringLiteral("Certificates"),
+                     /*hasSettings=*/false);
+    SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path(), {&quiet});
+
+    QCOMPARE(page.tabs()->count(), 4);
+    QVERIFY(page.findChild<QScrollArea*>(QStringLiteral("certificatesSettingsTab")) == nullptr);
+}
+
 void TestSettingsTabs::thereAreFourTabsInTheOrderTheSpecGives()
 {
     QSqlDatabase              db      = database();
@@ -102,7 +199,7 @@ void TestSettingsTabs::thereAreFourTabsInTheOrderTheSpecGives()
     VesselRepository          vessels(db, context);
     AppSettingRepository      appSettings(db);
 
-    SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path());
+    SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path(), {});
 
     QTabWidget* tabs = page.tabs();
     QVERIFY(tabs != nullptr);
@@ -134,7 +231,7 @@ void TestSettingsTabs::aTabScrollsRatherThanSqueezingItsContents()
     VesselRepository          vessels(db, context);
     AppSettingRepository      appSettings(db);
 
-    SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path());
+    SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path(), {});
     QTabWidget*  tabs = page.tabs();
 
     // A tab given less room than its page needs. The old behaviour was to
@@ -169,13 +266,13 @@ void TestSettingsTabs::theLastTabUsedIsRemembered()
     AppSettingRepository      appSettings(db);
 
     {
-        SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path());
+        SettingsPage page(appSettings, vessels, db, context, m_dataFolder.path(), {});
         QCOMPARE(page.tabs()->currentIndex(), 0); // nothing remembered yet
         page.tabs()->setCurrentIndex(2);          // Vessel types
     }
 
     // A second page, as if the application had been restarted.
-    SettingsPage again(appSettings, vessels, db, context, m_dataFolder.path());
+    SettingsPage again(appSettings, vessels, db, context, m_dataFolder.path(), {});
     QCOMPARE(again.tabs()->currentIndex(), 2);
     QCOMPARE(again.tabs()->tabText(again.tabs()->currentIndex()),
              QStringLiteral("Vessel types"));
@@ -191,7 +288,7 @@ void TestSettingsTabs::theBackupLinkOpensTheBackupTab()
     AppSettingRepository      appSettings(db);
     ModuleRegistry            registry(db, context);
 
-    MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path());
+    MainWindow window(context, vessels, appSettings, registry, db, m_dataFolder.path(), {});
     window.showStartupNotice(QStringLiteral("The daily backup did not run."),
                              QStringLiteral("Open Settings"));
 

@@ -111,7 +111,7 @@ void TestSettingsPage::loadsTheStoredValues()
     QSqlDatabase         db = database();
     AppSettingRepository repository(db);
     VesselRepository     vessels(db, officeContext());
-    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path());
+    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path(), {});
 
     QCOMPARE(critical(page)->value(), 30);
     QCOMPARE(expiringSoon(page)->value(), 60);
@@ -125,7 +125,7 @@ void TestSettingsPage::saveIsDisabledWhenCriticalReachesExpiringSoon()
     QSqlDatabase         db = database();
     AppSettingRepository repository(db);
     VesselRepository     vessels(db, officeContext());
-    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path());
+    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path(), {});
 
     critical(page)->setValue(60); // equal to expiring soon
     QVERIFY2(!saveButton(page)->isEnabled(), "equal is not strictly increasing");
@@ -139,7 +139,7 @@ void TestSettingsPage::saveIsDisabledWhenExpiringSoonReachesDueSoon()
     QSqlDatabase         db = database();
     AppSettingRepository repository(db);
     VesselRepository     vessels(db, officeContext());
-    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path());
+    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path(), {});
 
     expiringSoon(page)->setValue(90);
     QVERIFY(!saveButton(page)->isEnabled());
@@ -153,7 +153,7 @@ void TestSettingsPage::saveReEnablesOnceTheOrderIsCorrected()
     QSqlDatabase         db = database();
     AppSettingRepository repository(db);
     VesselRepository     vessels(db, officeContext());
-    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path());
+    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path(), {});
 
     critical(page)->setValue(80);
     QVERIFY(!saveButton(page)->isEnabled());
@@ -168,7 +168,7 @@ void TestSettingsPage::theHintNamesTheOffendingPair()
     QSqlDatabase         db = database();
     AppSettingRepository repository(db);
     VesselRepository     vessels(db, officeContext());
-    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path());
+    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path(), {});
 
     critical(page)->setValue(65);
     QVERIFY(hint(page)->text().contains(QStringLiteral("Critical"), Qt::CaseInsensitive));
@@ -188,7 +188,7 @@ void TestSettingsPage::spinBoxesRefuseZeroAndNegativeValues()
     QSqlDatabase         db = database();
     AppSettingRepository repository(db);
     VesselRepository     vessels(db, officeContext());
-    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path());
+    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path(), {});
 
     critical(page)->setValue(0);
     QCOMPARE(critical(page)->value(), 1);
@@ -202,7 +202,7 @@ void TestSettingsPage::savingWritesThroughToTheRepository()
     QSqlDatabase         db = database();
     AppSettingRepository repository(db);
     VesselRepository     vessels(db, officeContext());
-    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path());
+    SettingsPage         page(repository, vessels, db, officeContext(), m_dataFolder.path(), {});
 
     critical(page)->setValue(14);
     expiringSoon(page)->setValue(45);

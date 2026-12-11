@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QString>
 #include <QWidget>
 
@@ -7,6 +8,7 @@ class AlertThresholdSettings;
 class AppSettingRepository;
 class AttachmentFolderSettings;
 class DatabaseBackupSettings;
+class IModule;
 class InstallationContext;
 class QSqlDatabase;
 class QTabWidget;
@@ -52,6 +54,7 @@ public:
                  QSqlDatabase&              connection,
                  const InstallationContext& installation,
                  const QString&             dataFolder,
+                 const QList<IModule*>&     modules,
                  QWidget*                   parent = nullptr);
 
     // Re-reads every tab: the stored settings row, the fleet's folders, the

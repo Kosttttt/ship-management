@@ -3,6 +3,7 @@
 #include "app/AlertThresholdSettings.h"
 #include "app/AttachmentFolderSettings.h"
 #include "app/DatabaseBackupSettings.h"
+#include "app/IModule.h"
 #include "app/VesselTypeSettings.h"
 
 #include <QScrollArea>
@@ -48,6 +49,7 @@ SettingsPage::SettingsPage(AppSettingRepository&      settings,
                            QSqlDatabase&              connection,
                            const InstallationContext& installation,
                            const QString&             dataFolder,
+                           const QList<IModule*>&     modules,
                            QWidget*                   parent)
     : QWidget(parent)
 {
@@ -66,6 +68,26 @@ SettingsPage::SettingsPage(AppSettingRepository&      settings,
            QStringLiteral("attachmentFoldersTab"));
     addTab(m_vesselTypes, tr("Vessel types"), QStringLiteral("vesselTypesTab"));
     addTab(m_databaseBackup, tr("Database backup"), QStringLiteral("databaseBackupTab"));
+
+    // **§3.5: one tab for each module that has settings of its own**, and
+    // nothing for one that has not. After the core tabs, because these
+    // four are about the installation and a module's are about the module.
+    //
+    // This page names no module and includes no module header: it asks the
+    // registry's list, which is how adding a module stays a change to that
+    // module alone (CLAUDE.md §7).
+    // Not kept in a member: addTab() reparents the page into its scroll
+    // area, and reload() has nothing to say to a page whose interface this
+    // class does not know. Documents' lists read themselves as they are
+    // edited, which is how the same editors behave in their own dialog.
+    for (IModule* module : modules) {
+        QWidget* page = module->createSettingsPage(nullptr);
+        if (page == nullptr) {
+            continue;
+        }
+        addTab(page, module->displayName(),
+               QStringLiteral("%1SettingsTab").arg(module->id()));
+    }
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);

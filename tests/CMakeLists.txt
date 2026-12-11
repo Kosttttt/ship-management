@@ -390,3 +390,9 @@ add_ship_test(tst_DocumentWording
 ship_add_migrations(tst_DocumentWording)
 target_compile_definitions(tst_DocumentWording PRIVATE
     SHIP_SRC_DIR="${CMAKE_SOURCE_DIR}/src")
+
+# documents-editor-fixes-spec.md §3.5 — the module's two lists in Settings as
+# well as behind its own ⋯ menu.
+add_ship_test(tst_DocumentSettingsTab
+    modules/documents/tst_DocumentSettingsTab.cpp ShipDocuments ShipWidgets)
+ship_add_migrations(tst_DocumentSettingsTab)

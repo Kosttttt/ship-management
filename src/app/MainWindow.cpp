@@ -158,7 +158,8 @@ void MainWindow::buildHeaderAndPages(const InstallationContext& installation,
     m_sections->addItem(tr("Settings"));
     m_settingsIndex = m_sections->count() - 1;
     m_settingsPage =
-        new SettingsPage(appSettings, vessels, connection, installation, dataFolder, this);
+        new SettingsPage(appSettings, vessels, connection, installation, dataFolder,
+                         modules.modules(), this);
     m_pages->addWidget(m_settingsPage);
 
     connect(m_sections, &QComboBox::currentIndexChanged, this, &MainWindow::sectionChanged);

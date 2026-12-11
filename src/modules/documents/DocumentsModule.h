@@ -75,6 +75,12 @@ public:
     // its header widget.
     QWidget* createHeaderWidget(QWidget* parent) override;
 
+    // documents-editor-fixes-spec.md §3.5: the two short lists this module
+    // owns — owner departments and change types — as a Documents tab in
+    // Settings, which is where the developer went looking for them.
+    // ⋯ → Lists… inside Documents stays, and shows the same editors.
+    QWidget* createSettingsPage(QWidget* parent) override;
+
     // §2.2: false, because a space already says which vessel a page belongs
     // to — a second selector above them would be a question nobody asked,
     // and answering it differently from the space list would be worse.
