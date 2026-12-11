@@ -4,6 +4,7 @@
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/ui/DocumentHistoryDialog.h"
@@ -59,8 +60,9 @@ bool DocumentHistoryActions::showHistory(const DocumentPageState& state,
         // through — said plainly rather than shown as an empty table.
         QMessageBox::information(
             m_parent, translated("No history yet"),
-            translated("This page has never been published, so it has no revisions. "
-                       "Publishing it is what makes its first one."));
+            translated("This %1 has never been published, so it has no revisions. "
+                       "Publishing it is what makes its first one.")
+                .arg(DocumentWords::child(space.kind)));
         return false;
     }
 
@@ -107,7 +109,7 @@ DocumentRevisionDialog* DocumentHistoryActions::draftComparisonFor(const QString
         return nullptr;
     }
     if (!page.has_value()) {
-        *whyNot = translated("That page is no longer there.");
+        *whyNot = translated("That %1 is no longer there.").arg(DocumentWords::child(m_kind));
         return nullptr;
     }
 
@@ -120,8 +122,9 @@ DocumentRevisionDialog* DocumentHistoryActions::draftComparisonFor(const QString
         return nullptr;
     }
     if (!changed) {
-        *whyNot = translated("This page has no unpublished changes, so there is nothing to "
-                             "compare it with.");
+        *whyNot = translated("This %1 has no unpublished changes, so there is nothing to "
+                             "compare it with.")
+                      .arg(DocumentWords::child(m_kind));
         return nullptr;
     }
 
@@ -134,7 +137,8 @@ DocumentRevisionDialog* DocumentHistoryActions::draftComparisonFor(const QString
         // A page that has never been published has nothing to compare
         // against: the whole of it is new.
         *whyNot =
-            translated("This page has not been published yet, so everything on it is new.");
+            translated("This %1 has not been published yet, so everything on it is new.")
+                .arg(DocumentWords::child(m_kind));
         return nullptr;
     }
 

@@ -70,6 +70,10 @@ private slots:
     void anEmptyManualSaysSoAndOffersANewSection();
     void aFolderShowsWhatIsInItAndAnEmptyLibrarySaysSo();
 
+    // documents-editor-fixes-spec.md §3.6: the invitation and the buttons it
+    // is telling the reader about, together.
+    void theInvitationSitsBesideItsButtons();
+
     // §6.
     void draggingAColumnShutFoldsItAndLeavesItsStrip();
     void resetLayoutOpensBothSidePanels();
@@ -519,6 +523,43 @@ void TestDocumentDiscoverability::anEmptyManualSaysSoAndOffersANewSection()
                 ->isVisibleTo(&detail));
 
     delete tree;
+}
+
+// documents-editor-fixes-spec.md §3.6: the invitation sat halfway up an
+// empty column with its buttons at the very bottom of the window, far enough
+// apart that the sentence and the thing it was asking for did not read as one
+// thought.
+void TestDocumentDiscoverability::theInvitationSitsBesideItsButtons()
+{
+    Stack s(database(), officeContext());
+
+    DocumentDetailView detail(s.images);
+    detail.resize(700, 600);
+    detail.showEmptyLibrary(/*editable=*/true);
+    detail.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&detail));
+
+    auto* message = detail.findChild<QLabel*>(QStringLiteral("overviewEmptyMessage"));
+    auto* newFolder =
+        detail.findChild<QPushButton*>(QStringLiteral("overviewNewFolderButton"));
+    auto* contents = detail.findChild<QTreeWidget*>(QStringLiteral("overviewContents"));
+    QVERIFY(message != nullptr);
+    QVERIFY(newFolder != nullptr);
+    QVERIFY(contents != nullptr);
+
+    // An empty tree with a header row looks like a list that failed to load,
+    // and while it is in the layout it holds the column open.
+    QVERIFY2(!contents->isVisibleTo(&detail), "no empty box above the message");
+
+    const QPoint said   = message->mapTo(&detail, QPoint(0, message->height()));
+    const QPoint asked  = newFolder->mapTo(&detail, QPoint(0, 0));
+    QVERIFY2(asked.y() - said.y() < 60,
+             qPrintable(QStringLiteral("the buttons are %1 px below the invitation")
+                            .arg(asked.y() - said.y())));
+    QVERIFY2(asked.y() < detail.height() / 2,
+             qPrintable(QStringLiteral("the buttons are %1 px down a %2 px column")
+                            .arg(asked.y())
+                            .arg(detail.height())));
 }
 
 void TestDocumentDiscoverability::aFolderShowsWhatIsInItAndAnEmptyLibrarySaysSo()

@@ -98,7 +98,7 @@ DocumentPageSaveGuard::AfterFailure DocumentPageSaveGuard::askAfterFailedSave()
 {
     QMessageBox confirm(m_dialogParent);
     confirm.setIcon(QMessageBox::Warning);
-    confirm.setWindowTitle(tr("This page has not been saved"));
+    confirm.setWindowTitle(tr("This %1 has not been saved").arg(m_childWord));
     confirm.setText(tr("The change could not be saved: %1").arg(failureReason()));
     confirm.setInformativeText(
         tr("Leaving now throws away what you have typed. This cannot be undone."));
@@ -120,7 +120,7 @@ bool DocumentPageSaveGuard::askDiscardDraft()
     QMessageBox confirm(m_dialogParent);
     confirm.setIcon(QMessageBox::Question);
     confirm.setWindowTitle(tr("Discard draft?"));
-    confirm.setText(tr("Put this page back to its published words?"));
+    confirm.setText(tr("Put this %1 back to its published words?").arg(m_childWord));
     confirm.setInformativeText(
         tr("Everything written since the last revision is thrown away. This cannot be undone."));
     confirm.setStandardButtons(QMessageBox::Yes | QMessageBox::No);

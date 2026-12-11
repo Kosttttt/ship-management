@@ -60,6 +60,10 @@ private slots:
     void removingTheBoxKeepsTheText();
     void theRightClickItemsAppearOnlyInsideABox();
 
+    // documents-editor-fixes-spec.md §3.3: the same kind of warning must not
+    // look like two different things depending on how many words are in it.
+    void aBoxSpansTheTextWidthHoweverShortTheText();
+
 private:
     QSqlDatabase& database()
     {
@@ -369,6 +373,26 @@ void TestDocumentBoxes::removingTheBoxKeepsTheText()
     QTextCursor inside = editor.textCursor();
     inside.movePosition(QTextCursor::Start);
     QVERIFY2(DocumentBoxes::boxAt(inside) == nullptr, "and the box itself is gone");
+}
+
+
+void TestDocumentBoxes::aBoxSpansTheTextWidthHoweverShortTheText()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+
+    for (const DocumentBoxes::Kind kind :
+         {DocumentBoxes::Kind::Warning, DocumentBoxes::Kind::Caution,
+          DocumentBoxes::Kind::Note}) {
+        DocumentRichEdit editor(images);
+        DocumentBoxes::insert(&editor, kind);
+        editor.insertPlainText(QStringLiteral("No."));
+
+        QTextTable* box = DocumentBoxes::boxAt(editor.textCursor());
+        QVERIFY(box != nullptr);
+        const QTextLength width = box->format().width();
+        QCOMPARE(int(width.type()), int(QTextLength::PercentageLength));
+        QCOMPARE(width.rawValue(), 100.0);
+    }
 }
 
 void TestDocumentBoxes::theRightClickItemsAppearOnlyInsideABox()

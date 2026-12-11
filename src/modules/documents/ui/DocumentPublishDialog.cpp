@@ -181,7 +181,7 @@ DocumentPublishDialog* DocumentPublishDialog::forManual(
 {
     auto* dialog = new DocumentPublishDialog(
         tr("Publish revision"),
-        tr("%1 will be published. Pages that have not changed keep the revision "
+        tr("%1 will be published. Sections that have not changed keep the revision "
            "they are at.")
             .arg(spaceName),
         willBeSentence(nextNumber), changeTypes,

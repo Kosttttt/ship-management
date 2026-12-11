@@ -97,6 +97,11 @@ bool DocumentLibraryTreeMenus::popupPageMenu(const Context& context,
         }
     }
 
+    // §3.2: the menu and everything it opens use the same word for this
+    // document's children. Here rather than in each lambda below: this is
+    // the one function through which every page action is reached.
+    m_pageActions->setDocumentKind(context.currentDocument.kind);
+
     m_pageMenu->update(/*hasSpace=*/true, onAPage, context.editable, withdrawing,
                        context.currentDocument.kind);
 

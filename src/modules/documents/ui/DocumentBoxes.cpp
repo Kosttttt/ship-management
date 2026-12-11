@@ -50,6 +50,16 @@ QTextTableFormat formatFor(DocumentBoxes::Kind kind)
     format.setCellPadding(6);
     format.setCellSpacing(0);
     format.setMargin(6);
+
+    // **The full text width, however short the text**
+    // (documents-editor-fixes-spec.md §3.3). A one-cell table sizes itself
+    // to its contents, so "Check the valve." came out as a small box
+    // floating at the left of the page while "Do not open the manhole until
+    // the space has been certified gas-free" filled the line — the same kind
+    // of warning looking like two different things. A warning in a manual is
+    // a band across the page, and its width says nothing about how many
+    // words are in it.
+    format.setWidth(QTextLength(QTextLength::PercentageLength, 100));
     return format;
 }
 

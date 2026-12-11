@@ -50,6 +50,9 @@ DocumentDetailPresenter::DocumentDetailPresenter(
 void DocumentDetailPresenter::selected(const DocumentLibraryNode& node)
 {
     m_document = m_tree->currentDocument();
+    if (m_onDocumentChanged) {
+        m_onDocumentChanged(m_document.kind);
+    }
     m_pageId   = node.isPage() ? node.id : QString();
     refresh();
 }
@@ -77,7 +80,8 @@ void DocumentDetailPresenter::updateAttachments(const DocumentLibraryNode& node)
                 .arg(DocumentWords::child(m_document.kind)));
         return;
     }
-    m_attachments->showUnavailable(translated("Choose a page to see its attachments."));
+    m_attachments->showUnavailable(translated("Choose a %1 to see its attachments.")
+                                    .arg(DocumentWords::child(m_document.kind)));
 }
 
 void DocumentDetailPresenter::refresh()
@@ -262,7 +266,7 @@ bool DocumentDetailPresenter::currentState(DocumentPageState* state)
     // DocumentPageStatus, so that a state handed to the page view can never
     // be missing the last one (documents-layout-spec.md §1.3).
     if (!m_status.stateFor(*page, m_document.isManual(), state)) {
-        QMessageBox::warning(m_parent, translated("Could not read the page"),
+        QMessageBox::warning(m_parent, translated("Could not read the %1").arg(DocumentWords::child(m_document.kind)),
                              m_status.errorString());
         return false;
     }

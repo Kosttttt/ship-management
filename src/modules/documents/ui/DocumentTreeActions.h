@@ -49,6 +49,14 @@ public:
     //
     // step4-followups-spec.md §5: the new id comes back, so the caller can
     // select the section and open it for editing with its title selected.
+    // **The word for this document's children**
+    // (documents-editor-fixes-spec.md §3.2). The tree menu already said
+    // "New section" in a Manual; the dialog it opened said "New page",
+    // and so did everything this class asks and reports. Set once by
+    // DocumentLibraryTreeMenus before any of these is reachable, which is
+    // the one place that knows which document the menu belongs to.
+    void setDocumentKind(SpaceKind kind) { m_kind = kind; }
+
     bool createPage(const DocumentSpace& space, const QString& parentId,
                     QString* newPageId = nullptr);
 
@@ -83,6 +91,7 @@ private:
     // Where the dialogs appear. The panel, so they are centred on the screen
     // the user is looking at.
     QWidget* m_parent = nullptr;
+    SpaceKind m_kind  = SpaceKind::Collection;
 
     std::function<void(const QString&)> m_onCompare;
 };

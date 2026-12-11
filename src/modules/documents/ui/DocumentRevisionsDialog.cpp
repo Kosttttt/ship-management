@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentRevisionsDialog.h"
 
+#include "modules/documents/domain/DocumentWords.h"
+
 #include "core/HouseDate.h"
 
 #include "modules/documents/data/DocumentAttachmentSets.h"
@@ -83,7 +85,8 @@ DocumentRevisionsDialog::DocumentRevisionsDialog(DocumentHistoryReader&  history
     m_tree->setHeaderLabels({tr("Revision"), tr("What"), tr("Status"), tr("Note")});
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
 
-    m_openButton    = new QPushButton(tr("&Open page revision"), this);
+    // Its word is set by showFor(), which knows the document (§3.2).
+    m_openButton    = new QPushButton(this);
     m_compareButton = new QPushButton(tr("Compare with &previous"), this);
     m_openButton->setObjectName(QStringLiteral("openRevisionPageButton"));
     m_compareButton->setObjectName(QStringLiteral("compareRevisionPageButton"));
@@ -115,6 +118,10 @@ bool DocumentRevisionsDialog::showFor(const DocumentSpace& space)
 {
     m_space = space;
     setWindowTitle(tr("Record of Revisions — %1").arg(space.name));
+
+    // §3.2: "Open section revision" in a Manual.
+    m_openButton->setText(
+        tr("&Open %1 revision").arg(DocumentWords::child(space.kind)));
 
     QList<DocumentSpaceRevision> revisions;
     if (!m_history.listSpaceRevisions(space.id, &revisions)) {
@@ -262,7 +269,8 @@ void DocumentRevisionsDialog::compareSelected()
     if (!previous.has_value()) {
         QMessageBox::information(
             this, tr("Nothing to compare"),
-            tr("This is the page's first revision, so there is nothing before it."));
+            tr("This is the %1's first revision, so there is nothing before it.")
+               .arg(DocumentWords::child(m_space.kind)));
         return;
     }
 

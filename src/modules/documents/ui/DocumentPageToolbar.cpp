@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentPageToolbar.h"
 
+#include "modules/documents/domain/DocumentWords.h"
+
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QMenu>
@@ -30,7 +32,7 @@ DocumentPageToolbar::DocumentPageToolbar(QWidget* parent)
     m_more = new QToolButton(this);
     m_more->setObjectName(QStringLiteral("pageMoreButton"));
     m_more->setText(QStringLiteral("⋯"));
-    m_more->setToolTip(tr("More actions for this page"));
+    // Its word is set by showFor(), which knows the document (§3.2).
     m_more->setPopupMode(QToolButton::InstantPopup);
 
     auto* menu = new QMenu(m_more);
@@ -119,6 +121,9 @@ void DocumentPageToolbar::showFor(const DocumentPageState& state, const Document
 
     // §2: "It shows the number it will create."
     m_publish->setText(publishLabel.isEmpty() ? tr("&Publish…") : publishLabel);
+
+    // §3.2: "More actions for this section" over a manual's section.
+    m_more->setToolTip(tr("More actions for this %1").arg(DocumentWords::child(space.kind)));
 
     // **A manual's button cannot be judged from one page.** Publishing a
     // manual covers every section of it, so it is publishable when *any*

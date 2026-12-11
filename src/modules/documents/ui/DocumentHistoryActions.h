@@ -37,6 +37,12 @@ public:
 
     // §2. True when a revision was restored into the draft, so the caller
     // re-reads the page and the tree.
+    // **The word for this document's children**
+    // (documents-editor-fixes-spec.md §3.2): "section" in a Manual, "page"
+    // in a Collection. Set by DocumentsWidget whenever the selected document
+    // changes, which is the one place that knows.
+    void setDocumentKind(SpaceKind kind) { m_kind = kind; }
+
     bool showHistory(const DocumentPageState& state, const DocumentSpace& space,
                      const QString& pageTitle, bool editable);
 
@@ -78,4 +84,7 @@ private:
     // Where the dialogs appear: the screen, so they are centred on the
     // window the user is looking at.
     QWidget* m_parent = nullptr;
+
+    // §3.2's word, for the messages that have no space to hand.
+    SpaceKind m_kind = SpaceKind::Collection;
 };

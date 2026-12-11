@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentPageView.h"
 
+#include "modules/documents/domain/DocumentWords.h"
+
 #include "modules/documents/ui/DocumentPageEditor.h"
 #include "modules/documents/ui/DocumentPageHeader.h"
 #include "modules/documents/ui/DocumentPageSaveGuard.h"
@@ -197,6 +199,16 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
         m_stack->setCurrentIndex(kReadingPage);
     }
     m_saving->showStatus();
+
+    // §3.2: the word for what the reader is looking at, for the two things
+    // the save guard asks when a page is left in a bad state.
+    m_saving->setChildWord(DocumentWords::child(space.kind));
+
+    // §3.1: the page's own number, which the numbers drawn beside its
+    // headings continue from. Given to both views, because Preview and the
+    // reading view have to show the same numbers as the editor.
+    m_editorPage->editor()->setPageNumber(numberPrefix);
+    m_reader->setPageNumber(numberPrefix);
 
     // §7: the outline follows whichever view the page landed in, and
     // numbers its headings from this page's number.

@@ -70,6 +70,12 @@ public:
     // Puts autosave's own sentence beside the title, red when it failed.
     void showStatus();
 
+    // §3.2's word for what is on screen, set by DocumentPageView from the
+    // document it is showing a page of. A member rather than a parameter
+    // on each ask(): showPage() is the only way a page gets here, so it
+    // cannot go stale.
+    void setChildWord(const QString& word) { m_childWord = word; }
+
     enum class AfterFailure {
         KeepEditing, // The reader wants the work back on screen.
         Discard      // The reader accepted losing it.
@@ -97,4 +103,7 @@ private:
     DocumentAutosave* m_autosave     = nullptr;
     DocumentPageHeader* m_header     = nullptr;
     QWidget*            m_dialogParent = nullptr;
+
+    // §3.2's word for what is on screen; see setChildWord().
+    QString             m_childWord    = QStringLiteral("page");
 };

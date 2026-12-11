@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentHistoryDialog.h"
 
+#include "modules/documents/domain/DocumentWords.h"
+
 #include "core/HouseDate.h"
 
 #include "modules/documents/domain/DocumentRevisionLine.h"
@@ -274,8 +276,10 @@ void DocumentHistoryDialog::restoreSelected()
         confirm.setWindowTitle(tr("Replace the draft?"));
         confirm.setText(tr("This replaces your unpublished changes to %1.").arg(m_pageTitle));
         confirm.setInformativeText(
-            tr("%1 becomes the page's draft. Nothing is published until you publish it.")
-                .arg(describe(entry)));
+            tr("%1 becomes the %2's draft. Nothing is published until you publish it.")
+                .arg(describe(entry),
+                     DocumentWords::child(m_manualSpace ? SpaceKind::Manual
+                                                        : SpaceKind::Collection)));
         confirm.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
         confirm.setDefaultButton(QMessageBox::No);
         if (confirm.exec() != QMessageBox::Yes) {

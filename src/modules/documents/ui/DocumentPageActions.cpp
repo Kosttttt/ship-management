@@ -2,6 +2,7 @@
 
 #include "core/LookupItemRepository.h"
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/ui/DocumentPublishDialog.h"
@@ -39,7 +40,7 @@ bool DocumentPageActions::saveDraft(const QString& pageId, const QString& title,
         return false;
     }
     if (!m_pages.saveDraft(pageId, title, content)) {
-        QMessageBox::warning(m_parent, translated("Could not save the page"),
+        QMessageBox::warning(m_parent, translated("Could not save the %1").arg(DocumentWords::child(m_kind)),
                              m_pages.errorString());
         return false;
     }
@@ -50,7 +51,7 @@ bool DocumentPageActions::saveDraftQuietly(const QString& pageId, const QString&
                                            const QString& content, QString* error)
 {
     if (pageId.isEmpty()) {
-        *error = translated("no page is open");
+        *error = translated("no %1 is open").arg(DocumentWords::child(m_kind));
         return false;
     }
     if (!m_pages.saveDraft(pageId, title, content)) {
@@ -70,9 +71,11 @@ bool DocumentPageActions::discardDraft(const QString& pageId)
     QMessageBox confirm(m_parent);
     confirm.setIcon(QMessageBox::Question);
     confirm.setWindowTitle(translated("Discard draft?"));
-    confirm.setText(translated("Throw away the unpublished changes to this page?"));
+    confirm.setText(translated("Throw away the unpublished changes to this %1?")
+                           .arg(DocumentWords::child(m_kind)));
     confirm.setInformativeText(
-        translated("The page goes back to its published version. This cannot be undone."));
+        translated("The %1 goes back to its published version. This cannot be undone.")
+            .arg(DocumentWords::child(m_kind)));
     confirm.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
     confirm.setDefaultButton(QMessageBox::No);
 
@@ -120,7 +123,7 @@ bool DocumentPageActions::publishPage(const QString& pageId)
     }
 
     if (!m_publisher.publishPage(pageId, note, control)) {
-        QMessageBox::warning(m_parent, translated("Could not publish the page"),
+        QMessageBox::warning(m_parent, translated("Could not publish the %1").arg(DocumentWords::child(m_kind)),
                              m_publisher.errorString());
         return false;
     }

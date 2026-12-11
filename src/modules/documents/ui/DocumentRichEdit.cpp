@@ -1,6 +1,7 @@
 #include "modules/documents/ui/DocumentRichEdit.h"
 
 #include "modules/documents/data/DocumentImageStore.h"
+#include "modules/documents/ui/DocumentHeadingNumbers.h"
 #include "modules/documents/ui/DocumentParagraphStyles.h"
 #include "modules/documents/ui/DocumentPictureActions.h"
 #include "modules/documents/ui/DocumentPictureTools.h"
@@ -79,6 +80,10 @@ DocumentRichEdit::DocumentRichEdit(DocumentImageStore& images, QWidget* parent)
 
     m_pictures       = new DocumentPictureTools(this);
     m_pictureActions = new DocumentPictureActions(*m_pictures, this);
+
+    // §3.1. After the document is in place: it reads the headings out of
+    // it and asks this widget for room.
+    m_headingNumbers = new DocumentHeadingNumbers(this);
 
     // **A page emptied is a page back to Normal**
     // (documents-editor-fixes-spec.md §2.6). Select all and Delete leaves
@@ -340,4 +345,19 @@ void DocumentRichEdit::paintEvent(QPaintEvent* event)
     // them reaches the saved HTML.
     QPainter painter(viewport());
     m_pictures->drawFrame(painter);
+}
+
+void DocumentRichEdit::setPageNumber(const QString& number)
+{
+    m_headingNumbers->setPageNumber(number);
+}
+
+QStringList DocumentRichEdit::headingNumbers() const
+{
+    return m_headingNumbers->numbers();
+}
+
+void DocumentRichEdit::reserveLeftMargin(int pixels)
+{
+    setViewportMargins(pixels, 0, 0, 0);
 }

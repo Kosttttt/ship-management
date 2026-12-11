@@ -382,3 +382,11 @@ ship_add_migrations(tst_LookupDelete)
 add_ship_test(tst_DocumentOutline
     modules/documents/tst_DocumentOutline.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentOutline)
+
+# documents-editor-fixes-spec.md §3.2 — one word for one thing, held to by a
+# sweep of the UI strings.
+add_ship_test(tst_DocumentWording
+    modules/documents/tst_DocumentWording.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentWording)
+target_compile_definitions(tst_DocumentWording PRIVATE
+    SHIP_SRC_DIR="${CMAKE_SOURCE_DIR}/src")

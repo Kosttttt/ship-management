@@ -348,6 +348,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/WordPasteCleaner.cpp
     src/modules/documents/ui/DocumentRichEdit.h
     src/modules/documents/ui/DocumentRichEdit.cpp
+    src/modules/documents/ui/DocumentHeadingNumbers.h
+    src/modules/documents/ui/DocumentHeadingNumbers.cpp
     src/modules/documents/ui/DocumentEditorToolbar.h
     src/modules/documents/ui/DocumentEditorToolbar.cpp
     src/modules/documents/ui/DocumentInsertActions.h

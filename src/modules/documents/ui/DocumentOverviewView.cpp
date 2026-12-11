@@ -139,6 +139,15 @@ DocumentOverviewView::DocumentOverviewView(QWidget* parent)
     layout->addWidget(m_contents, 1);
     layout->addLayout(buttons);
 
+    // **§3.6: the invitation sits beside its buttons.** The contents tree
+    // takes the free room while there is something in it, and is taken out
+    // of the layout when there is not — and then this stretch takes the room
+    // instead, so "Start with a folder, or with a document at the top level"
+    // and the New folder button it is telling the reader about end up next
+    // to each other at the top, rather than a sentence halfway up the column
+    // and its buttons at the very bottom of the window.
+    layout->addStretch();
+
     connect(m_newFolder, &QPushButton::clicked, this,
             &DocumentOverviewView::newFolderRequested);
     connect(m_newChild, &QPushButton::clicked, this,
@@ -217,6 +226,11 @@ void DocumentOverviewView::fill(const QList<DocumentOverviewEntry>& entries,
     const bool nothingThere = entries.isEmpty();
     m_empty->setText(nothingThere ? emptyMessage : QString());
     m_empty->setVisible(nothingThere);
+
+    // §3.6. Hidden rather than shown empty: an empty tree with a header row
+    // is a box that looks as though it failed to load, and while it is there
+    // it holds the whole column open.
+    m_contents->setVisible(!nothingThere);
     m_contents->setVisible(!nothingThere);
 }
 

@@ -1,5 +1,7 @@
 #include "modules/documents/ui/DocumentAttachmentActions.h"
 
+#include "modules/documents/domain/DocumentWords.h"
+
 #include "modules/documents/data/DocumentAttachmentRemovals.h"
 #include "modules/documents/data/DocumentAttachmentRepository.h"
 #include "modules/documents/data/DocumentAttachmentVersions.h"
@@ -144,10 +146,11 @@ bool DocumentAttachmentActions::uploadVersion(const QString& attachmentId)
     // know that reading it still shows the old version.
     QMessageBox::information(
         m_parent, translated("New version stored"),
-        translated("'%1' is now v%2 in the draft. The page shows the published version "
+        translated("'%1' is now v%2 in the draft. The %3 shows the published version "
                    "until you publish it.")
             .arg(attachment->name)
-            .arg(attachment->latest.sequence + 1));
+            .arg(attachment->latest.sequence + 1)
+            .arg(DocumentWords::child(m_kind)));
     return true;
 }
 
@@ -258,13 +261,15 @@ bool DocumentAttachmentActions::removeOrUndo(const QString& attachmentId)
     QMessageBox confirm(m_parent);
     confirm.setIcon(QMessageBox::Question);
     confirm.setWindowTitle(translated("Remove the file?"));
-    confirm.setText(translated("Remove '%1' from this page?").arg(attachment->name));
+    confirm.setText(translated("Remove '%1' from this %2?")
+                            .arg(attachment->name, DocumentWords::child(m_kind)));
     confirm.setInformativeText(
         published
             // §1.2: a published form leaves with the next revision, and can
             // be put back until then.
-            ? translated("It stays on the page, struck through, until the page's next "
+            ? translated("It stays on the %1, struck through, until the %1's next "
                          "revision is published. You can undo this until then.")
+                  .arg(DocumentWords::child(m_kind))
             // Never published, so there is no revision for its removal to be
             // recorded in.
             : translated("It has never been published, so it goes now. Nothing is "

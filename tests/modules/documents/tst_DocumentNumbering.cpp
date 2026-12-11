@@ -3,7 +3,10 @@
 #include "modules/documents/domain/DocumentNumbering.h"
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/service/DocumentPageStatus.h"
+#include "modules/documents/data/DocumentImageStore.h"
 #include "modules/documents/ui/DocumentPageView.h"
+#include "modules/documents/ui/DocumentParagraphStyles.h"
+#include "modules/documents/ui/DocumentRichEdit.h"
 
 #include <QLabel>
 #include <QLineEdit>
@@ -52,16 +55,30 @@ private slots:
     // §4: shown in the page header, in front of the title box.
     void theHeaderDrawsTheNumberBesideTheTitle();
 
+    // documents-editor-fixes-spec.md §3.1: and beside the headings in the
+    // text itself, not only in the outline.
+    void theHeadingsAreNumberedBesideTheTextTheyName();
+    void aCollectionPagesHeadingsAreNotNumbered();
+    void theDrawnNumbersAreInNoneOfTheStoredText();
+    void theNumbersFollowTheHeadingsAsTheyAreEdited();
+
     // §4: "Existing titles that already begin with a typed number are left
     // alone."
     void aTypedNumberInAnOldTitleIsLeftAlone();
 
 private:
-    QSqlDatabase database() { return QSqlDatabase::database(m_connectionName); }
+    // A member, not a temporary: DocumentImageStore takes a reference, and a
+    // QSqlDatabase returned by value would be dead before it used it.
+    QSqlDatabase& database()
+    {
+        m_openDatabase = QSqlDatabase::database(m_connectionName);
+        return m_openDatabase;
+    }
 
     // A page with just the fields numbering looks at.
     static DocumentPage pageOf(const QString& id, const QString& parentId, int position);
 
+    QSqlDatabase  m_openDatabase;
     QString       m_connectionName;
     QTemporaryDir m_settingsFolder;
 };
@@ -256,6 +273,73 @@ void TestDocumentNumbering::aNewManualsFirstSectionIsCalledGeneral()
                  DocumentNumbering::forPage(pages, SpaceKind::Manual, pageId),
                  page->draftTitle),
              QStringLiteral("1 General"));
+}
+
+// documents-editor-fixes-spec.md §3.1: "in section 1, a Heading 1 reads
+// '1.1 Purpose' in the editor, Preview and reading view".
+void TestDocumentNumbering::theHeadingsAreNumberedBesideTheTextTheyName()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    editor.setHtml(QStringLiteral("<h1>Purpose</h1><p>Words.</p>"
+                                  "<h2>Who does it</h2><h1>Scope</h1>"));
+    editor.setPageNumber(QStringLiteral("1"));
+
+    QCOMPARE(editor.headingNumbers(),
+             QStringList({QStringLiteral("1.1"), QStringLiteral("1.1.1"),
+                          QStringLiteral("1.2")}));
+}
+
+void TestDocumentNumbering::aCollectionPagesHeadingsAreNotNumbered()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    editor.setHtml(QStringLiteral("<h1>Bunkering</h1><h1>Sounding</h1>"));
+
+    // §4: "Collections are not numbered", so their pages pass no number and
+    // nothing is drawn — not "1", not an empty strip taking up room.
+    editor.setPageNumber(QString());
+    QVERIFY(editor.headingNumbers().isEmpty());
+}
+
+void TestDocumentNumbering::theDrawnNumbersAreInNoneOfTheStoredText()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    editor.setHtml(QStringLiteral("<h1>Purpose</h1><h2>Who does it</h2>"));
+    editor.setPageNumber(QStringLiteral("2.1"));
+
+    QCOMPARE(editor.headingNumbers().first(), QStringLiteral("2.1.1"));
+
+    // §4's rule, which §3.1 must not break: "The stored content and the
+    // stored title contain no number." The numbers are painted beside the
+    // text, so they are in neither the words nor the HTML that is saved —
+    // and a section that moves is simply renumbered on the next repaint.
+    QVERIFY2(!editor.toPlainText().contains(QStringLiteral("2.1.1")),
+             qPrintable(editor.toPlainText()));
+    QVERIFY2(!editor.toHtml().contains(QStringLiteral("2.1.1")),
+             "nothing of the number reaches the database");
+}
+
+void TestDocumentNumbering::theNumbersFollowTheHeadingsAsTheyAreEdited()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    editor.setHtml(QStringLiteral("<h1>Purpose</h1><h1>Scope</h1>"));
+    editor.setPageNumber(QStringLiteral("1"));
+    QCOMPARE(editor.headingNumbers().size(), 2);
+
+    // A third heading at the end: the numbers are read again, not kept.
+    QTextCursor end = editor.textCursor();
+    end.movePosition(QTextCursor::End);
+    end.insertBlock();
+    editor.setTextCursor(end);
+    DocumentParagraphStyles::apply(&editor, DocumentParagraphStyles::Style::Heading1);
+    editor.insertPlainText(QStringLiteral("Responsibilities"));
+
+    QCOMPARE(editor.headingNumbers(),
+             QStringList({QStringLiteral("1.1"), QStringLiteral("1.2"),
+                          QStringLiteral("1.3")}));
 }
 
 void TestDocumentNumbering::theHeaderDrawsTheNumberBesideTheTitle()

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentSpace.h"
+
 #include <QString>
 
 class DocumentAttachmentFiles;
@@ -50,6 +52,12 @@ public:
     // Versions… — every version, each openable and saveable (§1.1).
     void showVersions(const QString& attachmentId);
 
+    // **The word for this document's children**
+    // (documents-editor-fixes-spec.md §3.2): "section" in a Manual, "page"
+    // in a Collection. Set by DocumentsWidget whenever the selected document
+    // changes, which is the one place that knows.
+    void setDocumentKind(SpaceKind kind) { m_kind = kind; }
+
     // Opens or saves one named version, which Versions… also offers.
     void openVersion(const QString& versionId);
     void saveVersionAs(const QString& versionId);
@@ -65,4 +73,5 @@ private:
     DocumentAttachmentRemovals&   m_removals;
     DocumentAttachmentFiles&      m_files;
     QWidget*                      m_parent = nullptr;
+    SpaceKind                     m_kind   = SpaceKind::Collection;
 };

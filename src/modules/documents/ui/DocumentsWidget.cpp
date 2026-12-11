@@ -108,6 +108,19 @@ DocumentsWidget::DocumentsWidget(
         spaces, pages, status, filePublisher, revisions, lookups, registerReader, m_tree,
         m_detail, m_attachmentPanel, this);
 
+    // **§3.2: one word for one thing.** The three action classes that ask and
+    // report in the document's own words — "Delete section?", "Throw away the
+    // unpublished changes to this section?", "Remove 'Form 4' from this
+    // section?" — have no document to hand at the moment they speak. They are
+    // told here, from the single place that knows a different document is on
+    // screen, so no screen has to remember to pass it and none of them can
+    // disagree with the menu that opened it.
+    m_presenter->setOnDocumentChanged([this](SpaceKind kind) {
+        m_pageActions->setDocumentKind(kind);
+        m_historyActions->setDocumentKind(kind);
+        m_attachmentActions->setDocumentKind(kind);
+    });
+
     connectTree();
     connectPageView();
     connectFileView();

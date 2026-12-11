@@ -1,5 +1,7 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentSpace.h"
+
 #include <QString>
 
 class DocumentPageRepository;
@@ -29,6 +31,12 @@ public:
                         DocumentPublisher& publisher, LookupItemRepository& lookups,
                         QWidget* dialogParent);
 
+    // **The word for this document's children**
+    // (documents-editor-fixes-spec.md §3.2): "section" in a Manual, "page"
+    // in a Collection. Set by DocumentsWidget whenever the selected document
+    // changes, which is the one place that knows.
+    void setDocumentKind(SpaceKind kind) { m_kind = kind; }
+
     bool saveDraft(const QString& pageId, const QString& title, const QString& content);
 
     // **Autosave's save** (documents-editor-redesign-spec.md §2): no dialog
@@ -54,4 +62,5 @@ private:
     DocumentPublisher&      m_publisher;
     LookupItemRepository&   m_lookups;
     QWidget*                m_parent = nullptr;
+    SpaceKind               m_kind   = SpaceKind::Collection;
 };

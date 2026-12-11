@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QStringList>
 #include <QTextEdit>
 
 class QContextMenuEvent;
@@ -7,6 +8,7 @@ class QMenu;
 class QMouseEvent;
 class QPaintEvent;
 
+class DocumentHeadingNumbers;
 class DocumentImageStore;
 class DocumentPictureActions;
 class DocumentPictureTools;
@@ -60,6 +62,18 @@ public:
     bool   selectPictureForMenu(QContextMenuEvent* event);
     QMenu* buildContextMenu(QContextMenuEvent* event);
 
+    // §3.1: the page's own number, which the heading numbers beside the
+    // text continue from. Empty leaves them off, which is what a
+    // Collection page wants.
+    void setPageNumber(const QString& number);
+
+    // The numbers drawn beside this page's headings, for a test.
+    QStringList headingNumbers() const;
+
+    // Room on the left for the strip that draws them. Called by the
+    // strip itself, which is the only thing that knows how wide it is.
+    void reserveLeftMargin(int pixels);
+
 signals:
     // **The right-click menu is being built**
     // (documents-editor-redesign-spec.md §3, §5, §6): the editor owns the
@@ -97,6 +111,7 @@ private:
     DocumentImageStore&     m_images;
     DocumentPictureTools*   m_pictures       = nullptr;
     DocumentPictureActions* m_pictureActions = nullptr;
+    DocumentHeadingNumbers* m_headingNumbers = nullptr;
 
     // Whether this page has ever held text (documents-editor-fixes-spec.md
     // §2.6). "Cleared" means it had something and now has nothing; a page

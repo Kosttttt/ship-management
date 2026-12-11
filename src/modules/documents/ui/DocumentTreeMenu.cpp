@@ -14,8 +14,13 @@ DocumentTreeMenu::DocumentTreeMenu(QWidget* parent)
     //
     // Their texts are set by update(), which is the only thing that knows
     // whether this document holds sections or pages (§4).
-    m_newHere      = new QAction(tr("New page"), this);
-    m_newChild     = new QAction(tr("New child page"), this);
+    // Through DocumentWords even here, so the words are in one place and
+    // no literal "page" is left to be forgotten if update() is ever
+    // reached late (§3.2).
+    m_newHere      = new QAction(
+        tr("New %1").arg(DocumentWords::child(SpaceKind::Collection)), this);
+    m_newChild     = new QAction(
+        tr("New %1").arg(DocumentWords::grandChild(SpaceKind::Collection)), this);
     m_up           = new QAction(tr("Move up"), this);
     m_down         = new QAction(tr("Move down"), this);
     m_moveTo       = new QAction(tr("Move to…"), this);

@@ -8,6 +8,7 @@
 #include "modules/documents/ui/DocumentOverviewView.h"
 
 #include <QList>
+#include <functional>
 #include <QString>
 
 class DocumentAttachmentPanel;
@@ -56,6 +57,17 @@ public:
     // The document the selection is in, and the page when the selection is
     // one — what the screen's buttons act on.
     DocumentSpace document() const { return m_document; }
+
+    // **Told whenever the selected document changes**
+    // (documents-editor-fixes-spec.md §3.2). The action classes that ask
+    // and report in the document's own words have no space to hand, and
+    // this is the one place that knows a different document is on screen.
+    // A callback rather than pointers to them: the presenter arranges the
+    // middle column and has no business owning the screen's buttons.
+    void setOnDocumentChanged(std::function<void(SpaceKind)> hook)
+    {
+        m_onDocumentChanged = std::move(hook);
+    }
     QString       pageId() const { return m_pageId; }
 
     // The selected page's state, so History and Compare ask the same
@@ -103,4 +115,7 @@ private:
 
     DocumentSpace m_document;
     QString       m_pageId;
+
+    // §3.2; see setOnDocumentChanged().
+    std::function<void(SpaceKind)> m_onDocumentChanged;
 };

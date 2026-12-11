@@ -5,6 +5,7 @@
 #include "modules/documents/data/DocumentPageRemovals.h"
 #include "modules/documents/data/DocumentPageRepository.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/service/DocumentPublisher.h"
 #include "modules/documents/ui/DocumentPublishDialog.h"
 
@@ -46,7 +47,7 @@ bool DocumentTreeActions::createPage(const DocumentSpace& space, const QString& 
                                      QString* newPageId)
 {
     bool          accepted = false;
-    const QString title    = QInputDialog::getText(m_parent, translated("New page"),
+    const QString title    = QInputDialog::getText(m_parent, translated("New %1").arg(DocumentWords::childCapitalised(m_kind)),
                                                    translated("Title:"), QLineEdit::Normal,
                                                    QString(), &accepted);
     if (!accepted || title.trimmed().isEmpty()) {
@@ -54,7 +55,7 @@ bool DocumentTreeActions::createPage(const DocumentSpace& space, const QString& 
     }
 
     if (!m_pages.create(space.id, parentId, title, newPageId)) {
-        QMessageBox::warning(m_parent, translated("Could not create the page"),
+        QMessageBox::warning(m_parent, translated("Could not create the %1").arg(DocumentWords::child(m_kind)),
                              m_pages.errorString());
         return false;
     }
@@ -83,7 +84,7 @@ bool DocumentTreeActions::moveTo(const QString& pageId, const QList<DocumentPage
 
     bool          accepted = false;
     const QString chosen =
-        QInputDialog::getItem(m_parent, translated("Move page"), translated("New parent:"),
+        QInputDialog::getItem(m_parent, translated("Move %1").arg(DocumentWords::child(m_kind)), translated("New parent:"),
                               labels, 0, false, &accepted);
     if (!accepted) {
         return false;
@@ -94,7 +95,7 @@ bool DocumentTreeActions::moveTo(const QString& pageId, const QList<DocumentPage
         return false;
     }
     if (!m_moves.moveTo(pageId, ids.at(index))) {
-        QMessageBox::warning(m_parent, translated("Could not move the page"),
+        QMessageBox::warning(m_parent, translated("Could not move the %1").arg(DocumentWords::child(m_kind)),
                              m_moves.errorString());
         return false;
     }
@@ -123,7 +124,7 @@ bool DocumentTreeActions::deleteOrWithdraw(const DocumentSpace& space, const QSt
 
     std::optional<DocumentPageRevision> published;
     if (!m_revisions.latestPageRevision(pageId, &published)) {
-        QMessageBox::warning(m_parent, translated("Could not read the page"),
+        QMessageBox::warning(m_parent, translated("Could not read the %1").arg(DocumentWords::child(m_kind)),
                              m_revisions.errorString());
         return false;
     }
@@ -137,7 +138,7 @@ bool DocumentTreeActions::deleteOrWithdraw(const DocumentSpace& space, const QSt
     if (published.has_value() && space.isManual()) {
         QMessageBox confirm(m_parent);
         confirm.setIcon(QMessageBox::Question);
-        confirm.setWindowTitle(translated("Withdraw page?"));
+        confirm.setWindowTitle(translated("Withdraw %1?").arg(DocumentWords::child(m_kind)));
         confirm.setText(translated("Mark '%1' to be withdrawn?").arg(title));
         confirm.setInformativeText(translated(
             "It stays in the manual, struck through, until the next revision is published. "
@@ -148,7 +149,7 @@ bool DocumentTreeActions::deleteOrWithdraw(const DocumentSpace& space, const QSt
             return false;
         }
         if (!m_removals.setWithdrawPending(pageId, true)) {
-            QMessageBox::warning(m_parent, translated("Could not mark the page"),
+            QMessageBox::warning(m_parent, translated("Could not mark the %1").arg(DocumentWords::child(m_kind)),
                                  m_removals.errorString());
             return false;
         }
@@ -158,17 +159,20 @@ bool DocumentTreeActions::deleteOrWithdraw(const DocumentSpace& space, const QSt
     if (published.has_value() || descendants > 0) {
         QMessageBox confirm(m_parent);
         confirm.setIcon(QMessageBox::Question);
-        confirm.setWindowTitle(translated("Delete page?"));
+        confirm.setWindowTitle(translated("Delete %1?").arg(DocumentWords::child(m_kind)));
         confirm.setText(translated("Delete '%1'?").arg(title));
         confirm.setInformativeText(
             descendants > 0
-                ? QCoreApplication::translate(
-                      "DocumentTreeActions",
-                      "Its %n page(s) beneath it go with it. Nothing is destroyed — deleted "
-                      "pages and their revisions stay in the database.",
-                      nullptr, descendants)
-                : translated("Nothing is destroyed — a deleted page and its revisions stay in "
-                             "the database."));
+                // §3.2, and DocumentWords' own warning about %n: with no
+                // translation file loaded Qt renders the plural form
+                // literally, so this read "Its 3 page(s) beneath it".
+                ? translated("Its %1 beneath it go with it. Nothing is destroyed — deleted "
+                             "%2 and their revisions stay in the database.")
+                      .arg(DocumentWords::childCount(m_kind, descendants),
+                           DocumentWords::childPlural(m_kind))
+                : translated("Nothing is destroyed — a deleted %1 and its revisions stay in "
+                             "the database.")
+                      .arg(DocumentWords::child(m_kind)));
         confirm.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
         confirm.setDefaultButton(QMessageBox::No);
         if (confirm.exec() != QMessageBox::Yes) {
@@ -179,7 +183,7 @@ bool DocumentTreeActions::deleteOrWithdraw(const DocumentSpace& space, const QSt
     // A never-published page with nothing beneath it goes straight away
     // (§6.3): there is nothing to lose and nothing to warn about.
     if (!m_removals.softDeleteWithDescendants(pageId, nullptr)) {
-        QMessageBox::warning(m_parent, translated("Could not delete the page"),
+        QMessageBox::warning(m_parent, translated("Could not delete the %1").arg(DocumentWords::child(m_kind)),
                              m_removals.errorString());
         return false;
     }
@@ -200,7 +204,8 @@ bool DocumentTreeActions::publishManual(const DocumentSpace& space)
     }
     if (changes.isEmpty()) {
         QMessageBox::information(m_parent, translated("Nothing to publish"),
-                                 translated("No page has changed since the last revision."));
+                                 translated("No %1 has changed since the last revision.")
+                                     .arg(DocumentWords::child(space.kind)));
         return false;
     }
 
