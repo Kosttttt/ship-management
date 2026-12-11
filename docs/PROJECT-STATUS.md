@@ -5502,6 +5502,124 @@ output**, 8 people & sign-in + approval, 9 office → vessel distribution,
 between pages, templates and flowcharts in the editor. Word import and
 printing moved ahead of sign-in because the developer asked for them first.
 
+### Documents step 5 fixes — eight bugs, six improvements, a tidy-up (11 Dec 2026)
+
+Spec `docs/documents-editor-fixes-spec.md`, committed on its own first
+(`c9ed5cf`). It came out of the developer's own hands-on round after step 5:
+he ran the application, listed what was broken and what was awkward, and the
+spec is that list. One round, no migration — nothing in it touches the
+schema.
+
+**Each of §2's eight bugs was proved failing before it was fixed.** That was
+the instruction and it earned its keep: one of the eight did not reproduce,
+and two failed for a reason other than the one guessed.
+
+| § | The bug | How it was proved | Fix |
+|---|---|---|---|
+| 2.1 | "+ Add section" in the tree did nothing | 3 cases failed, `after.size()` 1 vs 2 | `7b3bfd7` |
+| 2.2 | A heading looked like body text while being typed | `fontWeight()` 400 vs 700 | `7b3bfd7` |
+| 2.3 | The table bar appeared inside a Warning box | 3 of 4 cases failed | `0251c12` |
+| 2.4 | The publish dialog showed a Cyrillic month | `"11 гру 2026"` vs `"11 Dec 2026"` | `0251c12` |
+| 2.5 | Picture Size/Align silently did nothing | **did not reproduce** | `f11bd81` |
+| 2.6 | Clearing a page kept the old heading style | `headingLevel()` 2 vs 0 | `7b3bfd7` |
+| 2.7 | The outline went stale | counting test: six paths announced nothing | `2a7e105` |
+| 2.8 | "Draft · saved 12:46" stayed after Publish | `statusText().isEmpty()` FALSE | `2a7e105` |
+
+**§2.5 is worth reading as a result in itself.** The developer saw Size and
+Align do nothing on a right-click near a picture. The test written to prove
+it **passed**: the code already widened the hit area and already fell back to
+the picture under the cursor. So the report was answered honestly — the bug
+is not in that code — and three tests were added to hold the behaviour where
+it is, in case the cause was a near-miss the developer could not repeat.
+What *was* real in that area was §3.4's blue wash: selecting a picture
+selected the text around it, and `editor->textCursor().hasSelection()`
+proved it, on the resize path and again on the move path.
+
+**§2.4 was not one date in one dialog.** `QDate::toString()` and `QDateEdit`
+both take `MMM` from `QLocale::system()`, so every month name in the
+application was in the machine's language while the rest of the screen was
+in English. `core/HouseDate` now holds the one pattern and
+`widgets/HouseDateEdit` puts it on a date field, and
+`tst_HouseDateFormat` sweeps the source: the first sweep named 5 files
+spelling out their own `MMM`, the second 25 calling
+`setDisplayFormat` without the locale.
+
+**§2.7 and §2.8 were both about something that outlived what it described.**
+The outline followed the page view, and only the page view emitted the signal
+— so the six other things the middle column can show (a file, four kinds of
+overview, the register) left the last page's headings on screen. The signal
+moved up to `DocumentDetailView`, which is the one class that knows what the
+middle column is showing, and now announces `nullptr` beside each of those
+six. The draft status was the same shape of mistake: Publish turns a draft
+into a revision and redraws the same page, and the status line went on
+saying "Draft · saved 12:46" under a page that no longer had a draft.
+
+**§3's improvements.** Heading numbers drawn beside the text, so "1.1
+Purpose" reads as a heading and the number is still computed, never typed
+(`282a51e`); **one word for one thing** — `DocumentWords` everywhere, with
+`tst_DocumentWording` sweeping every string in the module's UI and failing on
+a stray "page", four files allow-listed with their reasons; boxes that span
+the text width; pictures without the blue wash, with an 8 px grab area and
+the picture's own items first in the menu (`f11bd81`); **Settings gained a
+Documents tab** (`ed17463`); and the empty-library invitation moved beside
+its buttons.
+
+**`IModule::createSettingsPage` is the one piece of shared code this round
+added.** The two editable lists — owner departments, change types — were
+reachable only from a dialog behind the library toolbar, and the developer
+went looking for them in Settings. Rather than the shell learning about the
+documents module, `IModule` gained a non-pure virtual returning `nullptr`,
+`SettingsPage` asks every module after its four core tabs, and the module
+returns the panel. **A later module adds a Settings tab and nothing else
+moves.**
+
+A correction belongs in this entry. Commit `282a51e`'s message claimed §3.4
+and §3.5 "were done earlier". §3.4 was; §3.5 was not. `grep -rn
+"createSettingsPage" src/` found nothing, which is how it was caught, and
+§3.5 was then built for real in `ed17463`, whose message says so.
+
+**§4, the tidy-up (`e78db89`).** Six files were over `CLAUDE.md` §9's ~300
+lines; five came down past it, by eight new seams and with no behaviour
+change — 1372 tests passed before and after.
+
+`LookupItemRepository.cpp` 343 → **272** (`core/LookupItemWrites`);
+`DocumentLibraryTreeBuilder.cpp` 336 → **300** (`DocumentLibraryContents`);
+`DocumentPictureTools.cpp` 322 → **233** (`DocumentPictureDrag`);
+`DocumentRichEdit.cpp` 363 → **264** (`DocumentImagePaste`,
+`StoredImageDocument`); `DocumentPageView.cpp` 338 → **309**
+(`DocumentPageStack`); `DocumentsWidget.cpp` 372 → **271**
+(`DocumentPageWiring`, `DocumentFileWiring`); `DocumentLibraryTree.cpp`
+370 → **321** (`DocumentLibraryReader`, and the drop rules moved into
+`DocumentLibraryDrops`). Plus `DocumentTrailLabel`, because the
+`Company › Deck › Mooring` line was written out three times with two
+different separators.
+
+Two of the seams are not the ones step 5 predicted. **There is no
+`DocumentsWidgetWiring`:** `DocumentAttachmentWiring` already existed, so the
+screen now has three small wiring classes, one per view of the middle column,
+each handed the few pieces it joins — which is why none of the screen's
+private members had to become public, the thing step 5 was worried about.
+And **`DocumentLibraryDrops` installs its own rules on the tree**, because
+thirty lines of drop lambdas in the tree's constructor were that class's
+subject written in another class's file.
+
+**`DocumentLibraryTree.cpp` is 321 and did not come down past the line.**
+What is left is `reload()` and the selection — which row is current, which
+document that opens, which row is waiting to be opened after a create. That
+is one thing, and every way of cutting it needed `m_documentId` and
+`reload()` handed back in, which reads worse than the long function. Said
+plainly here rather than split for the sake of the number.
+
+**§1 finished `--data-dir`** (`40c6f1f`): `tst_DataDirectoryOption`'s 13
+cases, and `CLAUDE.md` §10.1 now names it as **the** way to run the
+application for a look. §5's rule on running it — always `--data-dir` at a
+fresh throwaway folder, always Claude Code's own build and never `dist\`,
+and never touching the developer's own window — was approved by the
+developer and is in §10.1 too.
+
+**§3.7, the `»` toolbar overflow: left alone**, deliberately, as the spec
+asked.
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The
@@ -6238,8 +6356,8 @@ were all updated to match.
 ## Next step
 
 **Document Management, step 6 — Word import: a `.docx` split into sections by
-its headings.** Steps 1, 2, 3, 3b, 3c, 4, the follow-ups round and now step 5
-are in: the library of folders and documents, the page tree, the editor,
+its headings.** Steps 1, 2, 3, 3b, 3c, 4, the follow-ups round, step 5 and
+its fixes round are in: the library of folders and documents, the page tree, the editor,
 draft → publish, history, comparison, restore, attachments, search, File
 documents, the standard vessel folder structure, the discoverability round,
 the document control register — numbers, owners, change types and effective
@@ -6250,7 +6368,10 @@ the editor and library redesign: no edit mode and drafts that save
 themselves, an icon toolbar with a contextual table bar, computed section
 numbers, Warning/Caution/Note boxes, pictures that resize and move, the "On
 this page" outline, the library filter and drag-and-drop, and Delete for an
-unused list entry.
+unused list entry — and then the fixes round after the developer ran it:
+eight bugs, heading numbers in the text, one word for one thing, a
+Documents tab in Settings, and the tidy-up that took five of six oversized
+files back under the line.
 
 **Word import and printing now come before sign-in.** The developer asked for
 that in `docs/documents-editor-redesign-spec.md` §12: a manual that exists as

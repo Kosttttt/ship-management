@@ -137,6 +137,24 @@ otherwise meet them as a surprise.
   when the chosen entry is in use nowhere. A query that fails leaves it
   disabled, because a Delete offered on a guess is worse than no Delete.
 
+- **`IModule::createSettingsPage(QWidget*)`** (editor fixes §3.5): a new
+  non-pure virtual on `IModule`, returning `nullptr` by default, so **a
+  module adds its own Settings tab and nothing in the shell changes**.
+  `SettingsPage` takes the module list, asks each one after the four core
+  tabs, and names the tab after the module (`displayName()`, objectName
+  `<id>SettingsTab`). The documents module returns `DocumentListsPanel`,
+  which is the two editable lists that used to be reachable only from a
+  dialog behind the library toolbar — the developer looked for them in
+  Settings and they were not there. A module that wants no tab overrides
+  nothing. The four core tabs and their order are unchanged.
+- **The house date format** (editor fixes §2.4): `core/HouseDate` holds the
+  one pattern — `dd MMM yyyy`, always `QLocale::c()` — and
+  `widgets/HouseDateEdit::apply(QDateEdit*)` puts it on a date field, locale
+  included. `QDate::toString()` and `QDateEdit` take `MMM` from
+  `QLocale::system()`, so on this machine the publish dialog read
+  "11 гру 2026" on an otherwise English screen. `tst_HouseDateFormat` sweeps
+  every source file and fails on a new `MMM` pattern or a bare
+  `QDateEdit::setDisplayFormat`, so the next screen cannot reintroduce it.
 - **`--data-dir <folder>`** (editor fixes §1): `app/DataDirectoryOption`,
   called from `main.cpp` before logging starts and before the database is
   opened, with `Database::setFolderOverride()` as the hook in core. It moves
@@ -180,35 +198,51 @@ after step 5:
 - `VesselRepository.cpp` (435) — grew by five lines in step 4 for
   `vessel_type_id`, which is one column's worth of read, insert and update.
   §8 of that spec asked for it not to grow further than it had to.
-- **The two screens flagged in the follow-ups round went further over in step
-  5 and are still the next ones to split:** `DocumentsWidget.cpp` (318 →
-  **359**) and `DocumentLibraryTree.cpp` (315 → **362**), which gained §7's
-  outline wiring and §8's filter and drop wiring. Both are wiring rather than
-  rules, and the seam is the wiring itself — a `DocumentsWidgetWiring` for
-  the first, a pending-open helper or moving that flow up into the screen for
-  the second. Step 5 left them alone on purpose: the three `connect*()`
-  methods of `DocumentsWidget` reach almost every private member and private
-  slot it has, so moving them out would mean making most of the class public,
-  which is a worse file than a long one.
-- **Two more went over in step 5:** `DocumentLibraryTreeBuilder.cpp` (279 →
-  **336**), from §8's italic "+ New section" row and the filter's re-apply,
-  and `LookupItemRepository.cpp` (286 → **343**), from §9.1's `isInUse()` and
-  `remove()`. The builder splits along the kind of row it is building; the
-  repository along the in-use question, which `core/LookupReferences` already
-  holds half of.
+- **The six files step 5 left over the line were split in the fixes round**
+  (editor fixes §4), and five came down past it. Measured after that round:
+
+  | File | Before | After | Taken out |
+  |---|---|---|---|
+  | `LookupItemRepository.cpp` | 343 | **272** | `core/LookupItemWrites` |
+  | `DocumentLibraryTreeBuilder.cpp` | 336 | **300** | `DocumentLibraryContents` |
+  | `DocumentPictureTools.cpp` | 322 | **233** | `DocumentPictureDrag` |
+  | `DocumentRichEdit.cpp` | 363 | **264** | `DocumentImagePaste`, `StoredImageDocument` |
+  | `DocumentPageView.cpp` | 338 | **309** | `DocumentPageStack` |
+  | `DocumentsWidget.cpp` | 372 | **271** | `DocumentPageWiring`, `DocumentFileWiring` |
+  | `DocumentLibraryTree.cpp` | 370 | **321** | `DocumentLibraryReader`; the drop rules into `DocumentLibraryDrops` |
+
+  Two seams are not the ones step 5 predicted, and the reasons are worth
+  keeping. **There is no `DocumentsWidgetWiring`:** `DocumentAttachmentWiring`
+  already existed, so the screen now has three small wiring classes, one per
+  view of the middle column, each given the few pieces it joins — which is
+  why none of `DocumentsWidget`'s privates had to become public, the thing
+  step 5 feared. And **`DocumentLibraryDrops` now installs its own rules on
+  the tree**, because thirty lines of drop lambdas in the tree's constructor
+  were that class's subject written in another class's file.
+
+- **`DocumentLibraryTree.cpp` is 321 and is the one that did not come down.**
+  What is left is `reload()` and the selection — which row is current, which
+  document that opens, and which row is waiting to be opened after a create.
+  That is one thing: every way of cutting it needed `m_documentId` and
+  `reload()` handed back in, which reads worse than the long function does.
+  Left long on purpose; if it grows again, the piece to move is the
+  pending-open flow.
 - **Three files were split in step 5 for this rule alone**, and two came
   down past it: `DocumentPictureActions` out of `DocumentPictureTools`,
   `DocumentInsertActions` out of `DocumentEditorToolbar` (375 → **276**), and
   `DocumentPageSaveGuard` out of `DocumentPageView` (365 → **316**). Each
   header says why, so the next reader does not have to guess at the seam.
-  `DocumentPictureTools.cpp` is **314** after its own split.
+  `DocumentPictureTools.cpp` is **233** after the fixes round split it
+  again, and `DocumentPageView.cpp` **309**.
 - `ManagedFileStore.cpp` (424), `CertificateListWidget.cpp` (416),
   `CertificateRepository.cpp` (413), `EndorsementRepository.cpp` (401),
   `VesselAttachmentRoots.cpp` (342), `MainWindow.cpp` (332),
   `CertificateCsvImporter.cpp` (311), `DocumentAttachmentRepository.cpp`
   (310), `DocumentPageRepository.cpp` (305),
-  `DocumentAttachmentActions.cpp` (303), `CertificateCsvFormat.cpp` (302).
-  None of these was touched in step 5.
+  `DocumentAttachmentActions.cpp` (308), `DocumentOverviewView.cpp` (307),
+  `CertificateCsvFormat.cpp` (302). **None of these is documents-module
+  work that step 5 or the fixes round went over**, and none was on that
+  round's list; they are the standing debt, to tidy when next touched.
 - Tests run longer than source by the house habit; the largest are
   `tst_CertificateAttachment.cpp` (711), `tst_DocumentDiscoverability.cpp`
   (682), `tst_ManagedFileStore.cpp` (635) and `tst_Alerts.cpp` (623).
