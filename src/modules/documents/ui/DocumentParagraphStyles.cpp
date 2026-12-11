@@ -43,12 +43,19 @@ void DocumentParagraphStyles::apply(QTextEdit* editor, Style style)
 
     const double body = bodySize(editor->document());
 
-    QTextCursor cursor = editor->textCursor();
+    const QTextCursor original = editor->textCursor();
+
+    QTextCursor cursor = original;
     cursor.beginEditBlock();
 
     // The whole paragraph: a style is a property of the paragraph, so
     // applying one with half a word selected still restyles the paragraph.
-    cursor.select(QTextCursor::BlockUnderCursor);
+    //
+    // Start and end of the block rather than BlockUnderCursor, which reaches
+    // back over the separator into the paragraph before and would restyle
+    // its last character.
+    cursor.movePosition(QTextCursor::StartOfBlock);
+    cursor.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
 
     QTextBlockFormat block = cursor.blockFormat();
     QTextCharFormat  text;
@@ -88,9 +95,24 @@ void DocumentParagraphStyles::apply(QTextEdit* editor, Style style)
     }
 
     cursor.setBlockFormat(block);
+
+    // **Three places, not one** (documents-editor-fixes-spec.md §2.2).
+    //
+    // mergeCharFormat styles the text that is already in the paragraph. A
+    // heading is almost always chosen on an *empty* paragraph, where there
+    // is no such text and that call therefore did nothing at all: the
+    // heading level was set, so the style box and the outline both said
+    // "Heading 1", and the words came out the size of body text until the
+    // page was saved and read back. So the block's own character format is
+    // set too — that is what an empty paragraph gives to whatever is typed
+    // into it — and the editor's current format with it, so that typing
+    // continues in the style without having to click away and back.
     cursor.mergeCharFormat(text);
+    cursor.mergeBlockCharFormat(text);
     cursor.endEditBlock();
 
+    editor->setTextCursor(original);
+    editor->mergeCurrentCharFormat(text);
     editor->setFocus();
 }
 
@@ -168,4 +190,29 @@ QList<int> DocumentParagraphStyles::headingPositionsIn(const QTextDocument* docu
         }
     }
     return positions;
+}
+
+void DocumentParagraphStyles::normaliseEmptyDocument(QTextEdit* editor)
+{
+    // **An empty page starts as Normal** (documents-editor-fixes-spec.md
+    // §2.6). Select all and Delete leaves one paragraph behind, and that
+    // paragraph keeps the format of whatever was last there — so clearing a
+    // page that ended in a Heading 2 and typing again gave a Heading 2, with
+    // nothing on screen to say so.
+    //
+    // Only when the page holds no text at all, so this can never undo a
+    // style the writer chose: a document with one empty heading in it is a
+    // document somebody is in the middle of writing.
+    if (editor == nullptr || !editor->document()->isEmpty()) {
+        return;
+    }
+
+    const QTextBlock block = editor->document()->firstBlock();
+    if (block.blockFormat().headingLevel() == 0
+        && block.charFormat().fontWeight() == QFont::Normal
+        && !block.charFormat().fontItalic()) {
+        return; // already plain; nothing to announce or undo
+    }
+
+    apply(editor, Style::Normal);
 }

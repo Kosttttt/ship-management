@@ -60,17 +60,25 @@ DocumentLibraryTree::DocumentLibraryTree(
                 }
                 emit nodeSelected(node);
             });
-    // §8: the "+ Add section" row is a button, not a selection. Clicked, it
+    // §8: the "+ Add section" row is a button, not a selection. Pressed, it
     // selects the document it belongs to and creates another section in it,
     // which is what the New ▾ item and the right-click item already do.
-    connect(m_tree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item, int) {
-        const QString documentId = DocumentLibraryTreeBuilder::addRowDocumentId(item);
-        if (documentId.isEmpty()) {
-            return;
-        }
-        select(documentId, /*isFolder=*/false);
-        m_actions->newChild();
-    });
+    //
+    // **Not `itemClicked`** (documents-editor-fixes-spec.md §2.1). Qt does
+    // not emit that for a row it will not select, and this row is
+    // deliberately unselectable, so for the whole of step 5 pressing it did
+    // nothing whatsoever. The tree reports it instead.
+    connect(m_tree, &DocumentLibraryDropTree::unselectableItemClicked, this,
+            [this](QTreeWidgetItem* item) {
+                const QString documentId = DocumentLibraryTreeBuilder::addRowDocumentId(item);
+                if (documentId.isEmpty()) {
+                    return;
+                }
+                // Through exactly the code the overview button uses: select
+                // the document, then ask for another child of it.
+                select(documentId, /*isFolder=*/false);
+                m_actions->newChild();
+            });
 
     connect(m_tree, &QTreeWidget::customContextMenuRequested, this,
             &DocumentLibraryTree::showContextMenu);

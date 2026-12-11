@@ -86,4 +86,10 @@ private:
     DocumentImageStore&     m_images;
     DocumentPictureTools*   m_pictures       = nullptr;
     DocumentPictureActions* m_pictureActions = nullptr;
+
+    // Whether this page has ever held text (documents-editor-fixes-spec.md
+    // §2.6). "Cleared" means it had something and now has nothing; a page
+    // that was always empty is one about to be written, and the style chosen
+    // for its first line must stand.
+    bool m_hasHadText = false;
 };

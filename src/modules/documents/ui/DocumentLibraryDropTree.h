@@ -50,7 +50,24 @@ public:
     // not Qt's drag machinery. Returns whether the move was allowed.
     bool dropOnto(const QTreeWidgetItem* dragged, const QTreeWidgetItem* onto, Where where);
 
+signals:
+    // **A row that cannot be selected was pressed and released on**
+    // (documents-editor-fixes-spec.md §2.1).
+    //
+    // Qt emits `itemClicked` only for a row it is willing to select. The
+    // library has one row that is deliberately a button rather than a thing
+    // — "+ Add section" — and pressing it therefore announced nothing at
+    // all. The row was there, the pointer landed on it, and nothing
+    // happened.
+    //
+    // So this tree says so itself: on release, and only when the press and
+    // the release were on the same row, which is what a button means by
+    // "clicked".
+    void unselectableItemClicked(QTreeWidgetItem* item);
+
 protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
@@ -61,4 +78,8 @@ private:
 
     Allow   m_allow;
     Perform m_perform;
+
+    // The unselectable row the current press started on, so that a press on
+    // one row and a release on another counts as a click on neither.
+    QTreeWidgetItem* m_pressedUnselectable = nullptr;
 };

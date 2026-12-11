@@ -45,8 +45,17 @@ enum class Style {
 // The names for the drop-down, in Style's own order.
 QStringList names();
 
-// Applies the style to the paragraph the cursor is in.
+// Applies the style to the paragraph the cursor is in: its existing text,
+// its block character format (what an empty paragraph types in) and the
+// editor's current format, so a heading chosen on an empty line looks like
+// one at once (documents-editor-fixes-spec.md §2.2).
 void apply(QTextEdit* editor, Style style);
+
+// Puts a document that has become completely empty back to Normal
+// (documents-editor-fixes-spec.md §2.6). Select all, Delete and type used to
+// go on producing headings, because the one paragraph Qt leaves behind keeps
+// the format of what was deleted.
+void normaliseEmptyDocument(QTextEdit* editor);
 
 // What the cursor is in.
 Style styleAt(const QTextCursor& cursor);

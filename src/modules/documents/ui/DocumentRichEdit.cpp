@@ -1,6 +1,7 @@
 #include "modules/documents/ui/DocumentRichEdit.h"
 
 #include "modules/documents/data/DocumentImageStore.h"
+#include "modules/documents/ui/DocumentParagraphStyles.h"
 #include "modules/documents/ui/DocumentPictureActions.h"
 #include "modules/documents/ui/DocumentPictureTools.h"
 #include "modules/documents/ui/WordPasteCleaner.h"
@@ -78,6 +79,29 @@ DocumentRichEdit::DocumentRichEdit(DocumentImageStore& images, QWidget* parent)
 
     m_pictures       = new DocumentPictureTools(this);
     m_pictureActions = new DocumentPictureActions(*m_pictures, this);
+
+    // **A page emptied is a page back to Normal**
+    // (documents-editor-fixes-spec.md §2.6). Select all and Delete leaves
+    // one paragraph behind with the format of whatever was last in it, so
+    // clearing a page that ended in a heading and typing again went on
+    // producing headings. Watched here rather than in a key handler because
+    // a page can be emptied by Cut, by a paste that replaces everything, and
+    // by Undo as well as by Delete.
+    connect(document(), &QTextDocument::contentsChanged, this, [this] {
+        if (!document()->isEmpty()) {
+            m_hasHadText = true;
+            return;
+        }
+        // **Only a page that had something in it and now has nothing.** A
+        // page that was empty all along is a page somebody is about to
+        // write: choosing Heading 1 on its first line must stand, and an
+        // unconditional reset here undid it before the first word was typed.
+        if (!m_hasHadText) {
+            return;
+        }
+        m_hasHadText = false;
+        DocumentParagraphStyles::normaliseEmptyDocument(this);
+    });
 }
 
 bool DocumentRichEdit::insertStoredImage(const QImage& image, QString* error)

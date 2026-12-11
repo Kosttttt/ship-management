@@ -3,6 +3,8 @@
 #include <QDragEnterEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QMouseEvent>
+#include <QDebug>
 
 namespace {
 
@@ -103,4 +105,47 @@ bool DocumentLibraryDropTree::dropOnto(const QTreeWidgetItem* dragged,
     }
     m_perform(dragged, onto, where);
     return true;
+}
+
+void DocumentLibraryDropTree::mousePressEvent(QMouseEvent* event)
+{
+    m_pressedUnselectable = nullptr;
+
+    QTreeWidgetItem* item = itemAt(event->position().toPoint());
+    if (item != nullptr && !item->flags().testFlag(Qt::ItemIsSelectable)) {
+        // **Not passed on to QTreeWidget** (documents-editor-fixes-spec.md
+        // §2.1). Qt moves the current row onto whatever was pressed, even a
+        // row it will not select, and the library reads "the current row
+        // stands for nothing" as "no document is open" — so pressing
+        // "+ Add section" shut the manual it belongs to and rebuilt the
+        // tree, which is what the developer saw as "the first click only
+        // selects the document".
+        //
+        // Swallowing the press also keeps this row from starting a drag,
+        // which is right: it is a button, not a thing that can be moved.
+        m_pressedUnselectable = item;
+        event->accept();
+        return;
+    }
+
+    QTreeWidget::mousePressEvent(event);
+}
+
+void DocumentLibraryDropTree::mouseReleaseEvent(QMouseEvent* event)
+{
+    QTreeWidgetItem* pressed = m_pressedUnselectable;
+    m_pressedUnselectable    = nullptr;
+
+    if (pressed != nullptr) {
+        event->accept();
+        // Only when the pointer is still on the row it went down on — what a
+        // button means by "clicked". Emitted last: a handler may rebuild the
+        // tree and delete this very item.
+        if (itemAt(event->position().toPoint()) == pressed) {
+            emit unselectableItemClicked(pressed);
+        }
+        return;
+    }
+
+    QTreeWidget::mouseReleaseEvent(event);
 }

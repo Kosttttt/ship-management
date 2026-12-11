@@ -341,6 +341,12 @@ add_ship_test(tst_DocumentBoxes
     modules/documents/tst_DocumentBoxes.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentBoxes)
 
+# documents-editor-fixes-spec.md §2.2 and §2.6 — a heading that looks like one
+# while it is being written.
+add_ship_test(tst_DocumentHeadingLook
+    modules/documents/tst_DocumentHeadingLook.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentHeadingLook)
+
 # documents-editor-redesign-spec.md §6: a picture that can be resized, aligned
 # and moved, and whose size and alignment survive the page being stored.
 add_ship_test(tst_DocumentPictures

@@ -9,7 +9,10 @@
 #include "modules/documents/ui/DocumentLibraryTreeBuilder.h"
 #include "modules/documents/ui/DocumentLibraryTreeFilter.h"
 
+#include <QApplication>
+#include <QInputDialog>
 #include <QKeyEvent>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QtTest>
 
@@ -50,6 +53,12 @@ private slots:
     void aCollectionOffersAddPage();
     void theAddRowIsNotASelectableThingInTheLibrary();
 
+    // documents-editor-fixes-spec.md §2.1: the row is a button. The old test
+    // only checked it was there; these press it.
+    void clickingTheAddRowCreatesASectionAndOpensIt();
+    void oneClickOnTheAddRowAddsOneSection();
+    void clickingTheAddRowOnACollectionCreatesAPage();
+
     // §8's drops, each through the existing move code.
     void droppingASectionOnAnotherMakesItAChild();
     void droppingBetweenTwoSectionsReordersThem();
@@ -78,6 +87,12 @@ private:
     // Every row's text, visible ones only — what the reader sees after a
     // filter.
     static QStringList visibleRows(QTreeWidget* tree);
+
+    // Creating a section asks for its title in a modal QInputDialog, which
+    // would stop a test dead. This arms an answer for the next one to open:
+    // the text, then Enter. A dialog that never opens fails the test rather
+    // than hanging, because the timer gives up.
+    static void answerNextTitleDialog(const QString& title);
 
     QSqlDatabase  m_database;
     QString       m_connectionName;
@@ -328,6 +343,131 @@ void TestDocumentLibraryMoves::theAddRowIsNotASelectableThingInTheLibrary()
              int(DocumentLibraryNode::Kind::None));
     QCOMPARE(DocumentLibraryTreeBuilder::addRowDocumentId(add), manual);
     QVERIFY2(!add->flags().testFlag(Qt::ItemIsSelectable), "and it cannot be selected");
+}
+
+// documents-editor-fixes-spec.md §2.1: the row is a button, so pressing it
+// must do what the button says — once, not twice, and not never.
+void TestDocumentLibraryMoves::answerNextTitleDialog(const QString& title)
+{
+    // Polled rather than fired once: the dialog opens from inside the click,
+    // so it is not on screen when this is armed.
+    auto* timer = new QTimer;
+    timer->setInterval(20);
+    auto* tries = new int(0);
+    QObject::connect(timer, &QTimer::timeout, timer, [timer, tries, title] {
+        if (auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget())) {
+            dialog->setTextValue(title);
+            dialog->accept();
+            timer->stop();
+            delete tries;
+            timer->deleteLater();
+            return;
+        }
+        if (++(*tries) > 100) { // two seconds: it is not coming
+            timer->stop();
+            delete tries;
+            timer->deleteLater();
+        }
+    });
+    timer->start();
+}
+
+void TestDocumentLibraryMoves::clickingTheAddRowCreatesASectionAndOpensIt()
+{
+    Stack   s(database(), officeContext());
+    QString manual;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Manual, &manual));
+    QString section;
+    QVERIFY(s.pages.create(manual, QString(), QStringLiteral("General"), &section));
+
+    std::unique_ptr<DocumentLibraryTree> tree(newTree(s));
+    QTreeWidget*                         widget = treeWidgetOf(tree.get());
+    tree->selectPage(manual, section);
+
+    tree->resize(360, 480);
+    tree->show();
+    QVERIFY(QTest::qWaitForWindowExposed(tree.get()));
+
+    QSignalSpy opened(tree.get(), &DocumentLibraryTree::openForEditing);
+
+    QTreeWidgetItem* document = rowFor(widget, manual);
+    QVERIFY(document != nullptr);
+    QTreeWidgetItem* add = document->child(document->childCount() - 1);
+    QVERIFY2(!DocumentLibraryTreeBuilder::addRowDocumentId(add).isEmpty(), "the add row");
+
+    QList<DocumentPage> before;
+    QVERIFY(s.pages.listTree(manual, &before));
+
+    answerNextTitleDialog(QStringLiteral("Mooring"));
+    QTest::mouseClick(widget->viewport(), Qt::LeftButton, Qt::KeyboardModifiers(),
+                      widget->visualItemRect(add).center());
+
+    QList<DocumentPage> after;
+    QVERIFY(s.pages.listTree(manual, &after));
+    QCOMPARE(after.size(), before.size() + 1);
+
+    // §2.1: "open it with the title selected — exactly as the overview's
+    // button does, through the same code."
+    QCOMPARE(opened.size(), 1);
+}
+
+// One click, one section. The first version selected the document and left
+// the creating to a second press that never came.
+void TestDocumentLibraryMoves::oneClickOnTheAddRowAddsOneSection()
+{
+    Stack   s(database(), officeContext());
+    QString manual;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Manual, &manual));
+    QString section;
+    QVERIFY(s.pages.create(manual, QString(), QStringLiteral("General"), &section));
+
+    std::unique_ptr<DocumentLibraryTree> tree(newTree(s));
+    QTreeWidget*                         widget = treeWidgetOf(tree.get());
+    tree->selectPage(manual, section);
+    tree->resize(360, 480);
+    tree->show();
+    QVERIFY(QTest::qWaitForWindowExposed(tree.get()));
+
+    for (int press = 0; press < 3; ++press) {
+        QTreeWidgetItem* document = rowFor(widget, manual);
+        QVERIFY(document != nullptr);
+        QTreeWidgetItem* add = document->child(document->childCount() - 1);
+        QVERIFY(!DocumentLibraryTreeBuilder::addRowDocumentId(add).isEmpty());
+        answerNextTitleDialog(QStringLiteral("Section %1").arg(press + 2));
+        QTest::mouseClick(widget->viewport(), Qt::LeftButton, Qt::KeyboardModifiers(),
+                          widget->visualItemRect(add).center());
+    }
+
+    QList<DocumentPage> after;
+    QVERIFY(s.pages.listTree(manual, &after));
+    QCOMPARE(after.size(), 4); // the original plus one per press
+}
+
+// The same row on a Collection creates a page, through the same code.
+void TestDocumentLibraryMoves::clickingTheAddRowOnACollectionCreatesAPage()
+{
+    Stack   s(database(), officeContext());
+    QString collection;
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &collection));
+    QString page;
+    QVERIFY(s.pages.create(collection, QString(), QStringLiteral("Circular 01"), &page));
+
+    std::unique_ptr<DocumentLibraryTree> tree(newTree(s));
+    QTreeWidget*                         widget = treeWidgetOf(tree.get());
+    tree->selectPage(collection, page);
+    tree->resize(360, 480);
+    tree->show();
+    QVERIFY(QTest::qWaitForWindowExposed(tree.get()));
+
+    QTreeWidgetItem* document = rowFor(widget, collection);
+    QTreeWidgetItem* add      = document->child(document->childCount() - 1);
+    answerNextTitleDialog(QStringLiteral("Circular 02"));
+    QTest::mouseClick(widget->viewport(), Qt::LeftButton, Qt::KeyboardModifiers(),
+                      widget->visualItemRect(add).center());
+
+    QList<DocumentPage> after;
+    QVERIFY(s.pages.listTree(collection, &after));
+    QCOMPARE(after.size(), 2);
 }
 
 void TestDocumentLibraryMoves::droppingASectionOnAnotherMakesItAChild()
