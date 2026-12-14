@@ -44,6 +44,7 @@ private slots:
     // last page it saw after the middle column had moved to something that
     // is not a page.
     void clearingTheOutlineEmptiesItAndSaysWhatToDo();
+    void theOutlineSpeaksInTheDocumentsOwnWord();
     void leavingAPageForSomethingElseEmptiesTheOutline();
 
 private:
@@ -113,7 +114,7 @@ void TestDocumentOutline::theOutlineListsThePagesHeadings()
     writeAPageInto(&editor);
 
     DocumentPageOutline outline;
-    outline.follow(&editor, QStringLiteral("2"));
+    outline.follow(&editor, QStringLiteral("2"), SpaceKind::Manual);
 
     QCOMPARE(outline.entries().size(), 3);
     QVERIFY2(outline.entries().at(0).contains(QStringLiteral("Responsibilities")),
@@ -131,7 +132,7 @@ void TestDocumentOutline::theHeadingsAreNumberedFromThePageNumber()
     writeAPageInto(&editor);
 
     DocumentPageOutline outline;
-    outline.follow(&editor, QStringLiteral("2.1"));
+    outline.follow(&editor, QStringLiteral("2.1"), SpaceKind::Manual);
 
     // §4: "in 2.1, a Heading 1 is 2.1.1". The same numbers the tree and the
     // printed output use, so one number means one place in the manual.
@@ -155,7 +156,7 @@ void TestDocumentOutline::aCollectionPageNumbersItsHeadingsWithinThePage()
     // is as much easier to refer to as a manual section is. What a
     // Collection has no part of is the document-wide numbering of pages.
     DocumentPageOutline outline;
-    outline.follow(&editor, QString());
+    outline.follow(&editor, QString(), SpaceKind::Collection);
 
     QCOMPARE(outline.entries().at(0), QStringLiteral("1 Responsibilities"));
     QCOMPARE(outline.entries().at(2), QStringLiteral("2.1 Snap-back zones"));
@@ -168,7 +169,7 @@ void TestDocumentOutline::aPageWithNoHeadingsSaysSoRatherThanShowingAnEmptyBox()
     editor.setPlainText(QStringLiteral("One paragraph and nothing else."));
 
     DocumentPageOutline outline;
-    outline.follow(&editor, QStringLiteral("1"));
+    outline.follow(&editor, QStringLiteral("1"), SpaceKind::Manual);
 
     QVERIFY(outline.entries().isEmpty());
     // A page with no headings is ordinary; an empty box looks like a fault.
@@ -184,7 +185,7 @@ void TestDocumentOutline::theOutlineFollowsTheCursor()
     writeAPageInto(&editor);
 
     DocumentPageOutline outline;
-    outline.follow(&editor, QStringLiteral("2"));
+    outline.follow(&editor, QStringLiteral("2"), SpaceKind::Manual);
 
     // §7: "it follows the cursor while editing" — the heading the cursor is
     // in or under, which is the last one at or before it.
@@ -206,7 +207,7 @@ void TestDocumentOutline::clickingAnEntryMovesTheCursorToThatHeading()
     writeAPageInto(&editor);
 
     DocumentPageOutline outline;
-    outline.follow(&editor, QStringLiteral("2"));
+    outline.follow(&editor, QStringLiteral("2"), SpaceKind::Manual);
 
     auto* list = outline.findChild<QListWidget*>(QStringLiteral("outlineList"));
     QVERIFY(list != nullptr);
@@ -227,7 +228,7 @@ void TestDocumentOutline::theOutlineChangesWithTheText()
     writeAPageInto(&editor);
 
     DocumentPageOutline outline;
-    outline.follow(&editor, QStringLiteral("2"));
+    outline.follow(&editor, QStringLiteral("2"), SpaceKind::Manual);
     QCOMPARE(outline.entries().size(), 3);
 
     // A fourth heading typed while the outline is on screen. Nothing is
@@ -245,6 +246,46 @@ void TestDocumentOutline::theOutlineChangesWithTheText()
              qPrintable(outline.entries().join(QStringLiteral(" | "))));
 }
 
+
+// **The outline's own messages must use the document's word too**
+// (documents-editor-fixes-spec.md §3.2). Seen on screen: in a Collection,
+// with a page open that had no headings, the panel said "This **section**
+// has no headings yet".
+//
+// The panel's title, "On this page", is its own name and stays as it is —
+// that is the one allowed use of the word, recorded in tst_DocumentWording.
+// These two sentences are about the reader's document and must follow it.
+//
+// Where there is no document to speak of — the register, a File document,
+// an empty library — neither word is right, so neither is used.
+void TestDocumentOutline::theOutlineSpeaksInTheDocumentsOwnWord()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    editor.setHtml(QStringLiteral("<p>Words, and not one heading.</p>"));
+
+    DocumentPageOutline outline;
+
+    outline.follow(&editor, QStringLiteral("2"), SpaceKind::Manual);
+    QCOMPARE(outline.message(), QStringLiteral("This section has no headings yet"));
+
+    outline.follow(&editor, QString(), SpaceKind::Collection);
+    QCOMPARE(outline.message(), QStringLiteral("This page has no headings yet"));
+
+    // Nothing open, but the reader is looking at a manual: the invitation
+    // names what to pick.
+    outline.follow(nullptr, QString(), SpaceKind::Manual);
+    QCOMPARE(outline.message(), QStringLiteral("Select a section to see its headings"));
+
+    outline.follow(nullptr, QString(), SpaceKind::Collection);
+    QCOMPARE(outline.message(), QStringLiteral("Select a page to see its headings"));
+
+    // The register, a File document, an empty library: no document, so no
+    // word for its children either.
+    outline.follow(nullptr, QString(), SpaceKind::Unset);
+    QCOMPARE(outline.message(), QStringLiteral("Open a document to see its headings"));
+}
+
 void TestDocumentOutline::clearingTheOutlineEmptiesItAndSaysWhatToDo()
 {
     DocumentImageStore images(database(), QStringLiteral("OFFICE"));
@@ -252,7 +293,7 @@ void TestDocumentOutline::clearingTheOutlineEmptiesItAndSaysWhatToDo()
     writeAPageInto(&editor);
 
     DocumentPageOutline outline;
-    outline.follow(&editor, QStringLiteral("2"));
+    outline.follow(&editor, QStringLiteral("2"), SpaceKind::Manual);
     QCOMPARE(outline.entries().size(), 3);
 
     outline.clear();
@@ -306,7 +347,7 @@ void TestDocumentOutline::theSectionFoldsAndTheFoldIsRemembered()
 
     {
         DocumentPageOutline outline;
-        outline.follow(&editor, QStringLiteral("2"));
+        outline.follow(&editor, QStringLiteral("2"), SpaceKind::Manual);
         QVERIFY2(!outline.isFolded(), "open to begin with, like the attachments section");
 
         auto* fold = outline.findChild<QToolButton*>(QStringLiteral("outlineFoldButton"));

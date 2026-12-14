@@ -77,6 +77,10 @@ public:
     // selected may have been a page of a document that is no longer the open
     // one. Here rather than in the panel because finding an item by node is
     // this class's own encoding (CLAUDE.md §9).
+    // The row standing for a node, or nullptr. Used both to restore a
+    // selection after a rebuild and to put back a row the rebuild dropped.
+    static QTreeWidgetItem* rowFor(QTreeWidget* tree, const DocumentLibraryNode& wanted);
+
     static void restoreSelection(QTreeWidget* tree, const DocumentLibraryNode& previous);
 
     QString errorString() const;

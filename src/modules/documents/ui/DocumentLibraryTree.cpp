@@ -122,6 +122,7 @@ void DocumentLibraryTree::reload()
     {
         const QSignalBlocker blocker(m_tree);
         m_builder->fill(m_tree, m_contents, &m_pageTitles, &m_documentRevisions);
+
         DocumentLibraryTreeBuilder::restoreSelection(m_tree, previous);
         DocumentLibraryTreeFilter::apply(m_tree, m_filterText);
     }
@@ -145,6 +146,7 @@ void DocumentLibraryTree::reload()
     // to open, and following the row left by the *previous* selection would
     // undo that. One extra pass at most, after which m_documentId is set.
     const DocumentLibraryNode now = selectedNode();
+    m_shown                       = now;
     if (m_documentId.isEmpty()) {
         const QString open = now.isPage() ? now.documentId
                              : now.isDocument() ? now.id
@@ -296,6 +298,29 @@ void DocumentLibraryTree::applyFilter(const QString& text)
 
 void DocumentLibraryTree::rowSelected(QTreeWidgetItem* current)
 {
+    // **No row is not a choice** (documents-editor-fixes-spec.md §2.10).
+    // A rebuild empties the tree, and the view finishes laying itself out
+    // on the next turn of the event loop — after the signal block is
+    // lifted — dropping the current row as it goes. Taken for a selection,
+    // that cleared m_documentId and reloaded with nothing open, which fell
+    // back to the library's first row: on screen, clicking a File document
+    // while a section was open landed on that section's manual instead.
+    //
+    // Put back, not merely ignored, or the highlight and the keyboard's
+    // place are lost. m_shown is what reload() last told the screen it was
+    // showing. If the row has genuinely gone — deleted — there is nothing
+    // to restore, and that reload has already said what to show instead.
+    if (current == nullptr) {
+        if (m_shown.isNone()) {
+            return;
+        }
+        if (QTreeWidgetItem* row = DocumentLibraryTreeBuilder::rowFor(m_tree, m_shown)) {
+            const QSignalBlocker blocker(m_tree); // nothing changed, so nothing to say
+            m_tree->setCurrentItem(row);
+        }
+        return;
+    }
+
     const DocumentLibraryNode node = DocumentLibraryTreeBuilder::nodeOf(current);
 
     const QString document =

@@ -104,7 +104,12 @@ signals:
     // §7: the page on screen changed, so the outline has a new document to
     // follow — or none, when nothing is selected. The number prefix is what
     // §4 continues the heading numbers from.
-    void outlineSourceChanged(DocumentRichEdit* editor, const QString& pageNumber);
+    // The outline panel follows this editor, numbering its headings from
+    // this page number. `kind` is the document the reader is in, so the
+    // panel can use its own word for a child of it — Unset where there is
+    // no document at all (§3.2).
+    void outlineSourceChanged(DocumentRichEdit* editor, const QString& pageNumber,
+                              SpaceKind kind);
 
     // Write this text as this page's draft. The page id is carried so the
     // save cannot land on whatever is selected now (§9.2).

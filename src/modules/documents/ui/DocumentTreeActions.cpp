@@ -43,20 +43,35 @@ DocumentTreeActions::DocumentTreeActions(DocumentPageRepository& pages, Document
 {
 }
 
+// **The word comes from `space`, not from m_kind**
+// (documents-editor-fixes-spec.md §3.2). This is the one method here that
+// is handed the document it is working on, so it need not depend on
+// anyone having called setDocumentKind() first — and that dependency is
+// exactly what went wrong: the kind was set only when a *right-click
+// menu* was opened, so pressing "+ Add section" under a Manual, which
+// opens no menu, asked in a window titled "New Page".
+//
+// An argument cannot go stale the way a remembered value can. Where a
+// method below has no document to hand, m_kind is still the only way.
 bool DocumentTreeActions::createPage(const DocumentSpace& space, const QString& parentId,
                                      QString* newPageId)
 {
     bool          accepted = false;
-    const QString title    = QInputDialog::getText(m_parent, translated("New %1").arg(DocumentWords::childCapitalised(m_kind)),
-                                                   translated("Title:"), QLineEdit::Normal,
-                                                   QString(), &accepted);
+    const QString title =
+        QInputDialog::getText(m_parent,
+                              translated("New %1")
+                                  .arg(DocumentWords::childCapitalised(space.kind)),
+                              translated("Title:"), QLineEdit::Normal, QString(),
+                              &accepted);
     if (!accepted || title.trimmed().isEmpty()) {
         return false;
     }
 
     if (!m_pages.create(space.id, parentId, title, newPageId)) {
-        QMessageBox::warning(m_parent, translated("Could not create the %1").arg(DocumentWords::child(m_kind)),
-                             m_pages.errorString());
+        QMessageBox::warning(
+            m_parent,
+            translated("Could not create the %1").arg(DocumentWords::child(space.kind)),
+            m_pages.errorString());
         return false;
     }
     return true;

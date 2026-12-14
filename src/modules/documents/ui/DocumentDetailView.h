@@ -79,7 +79,12 @@ signals:
     // this class knows that the stack has moved on. While the page view was
     // the only source, selecting a document left "On this page (1) 1.1
     // Responsibilities" standing over that document's overview.
-    void outlineSourceChanged(DocumentRichEdit* editor, const QString& pageNumber);
+    // The outline panel follows this editor, numbering its headings from
+    // this page number. `kind` is the document the reader is in, so the
+    // panel can use its own word for a child of it — Unset where there is
+    // no document at all (§3.2).
+    void outlineSourceChanged(DocumentRichEdit* editor, const QString& pageNumber,
+                              SpaceKind kind);
 
 public:
     DocumentPageView*     pageView() const { return m_pageView; }

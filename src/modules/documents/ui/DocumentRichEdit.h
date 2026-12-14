@@ -76,6 +76,9 @@ public:
     // The numbers drawn beside this page's headings, for a test.
     QStringList headingNumbers() const;
 
+    // How much room the strip has, for the test that it is enough.
+    int headingNumbersWidth() const;
+
     // Room on the left for the strip that draws them. Called by the
     // strip itself, which is the only thing that knows how wide it is.
     void reserveLeftMargin(int pixels);

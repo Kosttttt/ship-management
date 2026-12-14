@@ -127,7 +127,7 @@ void DocumentPageView::showNothing(const QString& message)
     m_toolbar->showNothing();
     m_views->clear();
 
-    emit outlineSourceChanged(nullptr, QString());
+    emit outlineSourceChanged(nullptr, QString(), SpaceKind::Unset);
 }
 
 void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSpace& space,
@@ -198,7 +198,7 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
 
     // §7: the outline follows whichever view the page landed in, and
     // numbers its headings from this page's number.
-    emit outlineSourceChanged(currentEditor(), numberPrefix);
+    emit outlineSourceChanged(currentEditor(), numberPrefix, space.kind);
 }
 
 void DocumentPageView::showPreview()

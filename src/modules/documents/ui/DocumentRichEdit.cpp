@@ -258,6 +258,11 @@ QStringList DocumentRichEdit::headingNumbers() const
     return m_headingNumbers->numbers();
 }
 
+int DocumentRichEdit::headingNumbersWidth() const
+{
+    return m_headingNumbers->widthNeeded();
+}
+
 void DocumentRichEdit::reserveLeftMargin(int pixels)
 {
     setViewportMargins(pixels, 0, 0, 0);

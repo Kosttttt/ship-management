@@ -57,6 +57,8 @@ private slots:
     // only checked it was there; these press it.
     void clickingTheAddRowCreatesASectionAndOpensIt();
     void oneClickOnTheAddRowAddsOneSection();
+    void theAddRowAsksInTheDocumentsOwnWord();
+    void aFileDocumentOpensWhileASectionIsOpen();
     void clickingTheAddRowOnACollectionCreatesAPage();
 
     // §8's drops, each through the existing move code.
@@ -93,6 +95,10 @@ private:
     // the text, then Enter. A dialog that never opens fails the test rather
     // than hanging, because the timer gives up.
     static void answerNextTitleDialog(const QString& title);
+
+    // The window title the next title dialog opened with, so a test can
+    // read the word the application used.
+    static QString s_titleDialogHeading;
 
     QSqlDatabase  m_database;
     QString       m_connectionName;
@@ -347,6 +353,8 @@ void TestDocumentLibraryMoves::theAddRowIsNotASelectableThingInTheLibrary()
 
 // documents-editor-fixes-spec.md §2.1: the row is a button, so pressing it
 // must do what the button says — once, not twice, and not never.
+QString TestDocumentLibraryMoves::s_titleDialogHeading;
+
 void TestDocumentLibraryMoves::answerNextTitleDialog(const QString& title)
 {
     // Polled rather than fired once: the dialog opens from inside the click,
@@ -356,6 +364,7 @@ void TestDocumentLibraryMoves::answerNextTitleDialog(const QString& title)
     auto* tries = new int(0);
     QObject::connect(timer, &QTimer::timeout, timer, [timer, tries, title] {
         if (auto* dialog = qobject_cast<QInputDialog*>(QApplication::activeModalWidget())) {
+            s_titleDialogHeading = dialog->windowTitle();
             dialog->setTextValue(title);
             dialog->accept();
             timer->stop();
@@ -370,6 +379,118 @@ void TestDocumentLibraryMoves::answerNextTitleDialog(const QString& title)
         }
     });
     timer->start();
+}
+
+
+// **The dialog the add row opens must use the document's own word**
+// (documents-editor-fixes-spec.md §3.2). The developer pressed
+// "+ Add section" under a Manual and was asked by a window titled
+// **"New Page"**.
+//
+// The word was set on DocumentTreeActions by DocumentLibraryTreeMenus, which
+// only runs when a *right-click menu* is opened. The add row reaches the
+// same code without ever opening a menu, so it asked with whatever kind had
+// been set last — and on a fresh screen, with nothing set, that was the
+// enum's first value.
+//
+// Both routes are checked here, because the right-click one was already
+// correct and must stay so.
+void TestDocumentLibraryMoves::theAddRowAsksInTheDocumentsOwnWord()
+{
+    Stack   s(database(), officeContext());
+    QString manual;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Manual, &manual));
+    QString collection;
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &collection));
+    QString section;
+    QVERIFY(s.pages.create(manual, QString(), QStringLiteral("General"), &section));
+    QString page;
+    QVERIFY(s.pages.create(collection, QString(), QStringLiteral("Circular 01"), &page));
+
+    std::unique_ptr<DocumentLibraryTree> tree(newTree(s));
+    QTreeWidget*                         widget = treeWidgetOf(tree.get());
+    tree->resize(360, 480);
+    tree->show();
+    QVERIFY(QTest::qWaitForWindowExposed(tree.get()));
+
+    // **No menu is opened first** — which is the whole point: pressing the
+    // add row is a route of its own.
+    const auto pressAddRowUnder = [&](const QString& document) {
+        // Opened first, because a document's pages — and so its add row —
+        // are only in the tree while it is the one open. Still no menu.
+        tree->select(document, /*isFolder=*/false);
+        QTreeWidgetItem* row = rowFor(widget, document);
+        QVERIFY2(row != nullptr, "the document's row");
+        row->setExpanded(true);
+        QTreeWidgetItem* add = row->child(row->childCount() - 1);
+        QVERIFY2(!DocumentLibraryTreeBuilder::addRowDocumentId(add).isEmpty(), "the add row");
+        s_titleDialogHeading.clear();
+        answerNextTitleDialog(QStringLiteral("Another"));
+        QTest::mouseClick(widget->viewport(), Qt::LeftButton, Qt::KeyboardModifiers(),
+                          widget->visualItemRect(add).center());
+    };
+
+    pressAddRowUnder(manual);
+    QCOMPARE(s_titleDialogHeading, QStringLiteral("New Section"));
+
+    pressAddRowUnder(collection);
+    QCOMPARE(s_titleDialogHeading, QStringLiteral("New Page"));
+}
+
+
+// **Clicking another document must open that document**, even when a page of
+// a different one is open (documents-editor-fixes-spec.md §2.10).
+//
+// Found on screen: with a section of a manual open, clicking a File document
+// in the tree landed on the **manual's own overview**. Clicking it again did
+// nothing; it opened only after some other document had been selected first.
+//
+// Written against a File document because that is where it was seen, and
+// against a Collection too, because the fault is in the selection and not in
+// what kind of document it is.
+void TestDocumentLibraryMoves::aFileDocumentOpensWhileASectionIsOpen()
+{
+    Stack   s(database(), officeContext());
+    QString manual;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Manual, &manual));
+    QString section;
+    QVERIFY(s.pages.create(manual, QString(), QStringLiteral("General"), &section));
+    QString file;
+    QVERIFY(addDocument(s, QStringLiteral("Fleet Instruction 01"), SpaceKind::File, &file));
+    QString collection;
+    QVERIFY(addDocument(s, QStringLiteral("Circulars"), SpaceKind::Collection, &collection));
+
+    std::unique_ptr<DocumentLibraryTree> tree(newTree(s));
+    QTreeWidget*                         widget = treeWidgetOf(tree.get());
+    tree->resize(360, 480);
+    tree->show();
+    QVERIFY(QTest::qWaitForWindowExposed(tree.get()));
+
+    const auto clickRow = [&](const QString& id) {
+        QTreeWidgetItem* row = rowFor(widget, id);
+        QVERIFY2(row != nullptr, qPrintable(QStringLiteral("no row for %1").arg(id)));
+        widget->scrollToItem(row);
+        QTest::mouseClick(widget->viewport(), Qt::LeftButton, Qt::KeyboardModifiers(),
+                          widget->visualItemRect(row).center());
+    };
+
+    // A section of the manual is what the screen is showing.
+    tree->selectPage(manual, section);
+    QCOMPARE(tree->selectedNode().id, section);
+
+    // One click on the File document.
+    QSignalSpy announced(tree.get(), &DocumentLibraryTree::nodeSelected);
+    clickRow(file);
+
+    QCOMPARE(tree->selectedNode().id, file);
+    QVERIFY2(tree->selectedNode().isDocument(), "the file document is what is selected");
+    QVERIFY2(announced.size() >= 1, "the screen was told");
+
+    // And the same from a section straight to a Collection.
+    tree->selectPage(manual, section);
+    QCOMPARE(tree->selectedNode().id, section);
+    clickRow(collection);
+    QCOMPARE(tree->selectedNode().id, collection);
 }
 
 void TestDocumentLibraryMoves::clickingTheAddRowCreatesASectionAndOpensIt()

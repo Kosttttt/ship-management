@@ -279,20 +279,29 @@ QString DocumentLibraryTreeBuilder::errorString() const
     return m_errorString;
 }
 
+// The row standing for this node, or nothing if the tree has no such row
+// — it was deleted, or filtered out of a library that was reloaded.
+QTreeWidgetItem* DocumentLibraryTreeBuilder::rowFor(QTreeWidget*               tree,
+                                                    const DocumentLibraryNode& wanted)
+{
+    for (QTreeWidgetItem* item : allItems(tree)) {
+        const DocumentLibraryNode node = nodeOf(item);
+        if (node.kind == wanted.kind && node.id == wanted.id) {
+            return item;
+        }
+    }
+    return nullptr;
+}
+
 void DocumentLibraryTreeBuilder::restoreSelection(QTreeWidget*               tree,
                                                   const DocumentLibraryNode& previous)
 {
-    const QList<QTreeWidgetItem*> all     = allItems(tree);
-    QTreeWidgetItem*              restore = nullptr;
-    for (QTreeWidgetItem* item : all) {
-        const DocumentLibraryNode node = nodeOf(item);
-        if (node.kind == previous.kind && node.id == previous.id) {
-            restore = item;
-            break;
+    QTreeWidgetItem* restore = rowFor(tree, previous);
+    if (restore == nullptr) {
+        const QList<QTreeWidgetItem*> all = allItems(tree);
+        if (!all.isEmpty()) {
+            restore = all.first();
         }
-    }
-    if (restore == nullptr && !all.isEmpty()) {
-        restore = all.first();
     }
     if (restore != nullptr) {
         tree->setCurrentItem(restore);

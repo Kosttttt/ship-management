@@ -11,6 +11,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QTemporaryDir>
+#include <QFontMetrics>
+#include <QTextBlock>
 #include <QtTest>
 
 using namespace DocumentTestSupport;
@@ -61,6 +63,7 @@ private slots:
     void aCollectionPagesHeadingsAreNotNumbered();
     void theDrawnNumbersAreInNoneOfTheStoredText();
     void theNumbersFollowTheHeadingsAsTheyAreEdited();
+    void theStripIsWideEnoughForTheNumbersAsTheyAreDrawn();
 
     // §4: "Existing titles that already begin with a typed number are left
     // alone."
@@ -340,6 +343,61 @@ void TestDocumentNumbering::theNumbersFollowTheHeadingsAsTheyAreEdited()
     QCOMPARE(editor.headingNumbers(),
              QStringList({QStringLiteral("1.1"), QStringLiteral("1.2"),
                           QStringLiteral("1.3")}));
+}
+
+// **The number must fit the room reserved for it** — the defect the
+// developer saw on screen: a heading just given Heading 1 read ".2", with
+// the leading digit cut off at the left edge, while a heading already on the
+// page read "1.1".
+//
+// The cause is one font. widthNeeded() measured every number in the
+// editor's own body font, and paintEvent drew each one in **the heading's
+// font**, which is half as large again. The strip was therefore reserved
+// narrower than the text it had to hold, and the painter — drawing
+// right-aligned, as it must for "1.10" to line up under "1.9" — threw away
+// the left of it.
+//
+// Asserted the way the painter works rather than against a pixel count, so
+// this holds whatever the house heading sizes become.
+void TestDocumentNumbering::theStripIsWideEnoughForTheNumbersAsTheyAreDrawn()
+{
+    DocumentImageStore images(database(), QStringLiteral("OFFICE"));
+    DocumentRichEdit   editor(images);
+    editor.setHtml(QStringLiteral("<h1>Scope and application</h1>"
+                                  "<h1>Who this applies to</h1>"));
+    editor.setPageNumber(QStringLiteral("1"));
+
+    const QStringList drawn = editor.headingNumbers();
+    QCOMPARE(drawn.size(), 2);
+
+    // Every number, measured in the font its own heading is drawn in.
+    int widest = 0;
+    int index  = 0;
+    for (QTextBlock block = editor.document()->begin(); block.isValid();
+         block = block.next()) {
+        const int level = block.blockFormat().headingLevel();
+        if (level < 1 || level > 3) {
+            continue;
+        }
+        QFont font = block.charFormat().font();
+        if (block.charFormat().fontPointSize() > 0) {
+            font.setPointSizeF(block.charFormat().fontPointSize());
+        }
+        widest = qMax(widest, QFontMetrics(font).horizontalAdvance(drawn.at(index)));
+        ++index;
+    }
+    QCOMPARE(index, drawn.size());
+
+    // A heading's font is bigger than the body's, which is the whole point
+    // of the bug: if this ever stops being true the test below proves
+    // nothing and should be reconsidered rather than deleted.
+    QVERIFY2(widest > QFontMetrics(editor.font()).horizontalAdvance(drawn.first()),
+             "a heading is drawn larger than body text");
+
+    QVERIFY2(editor.headingNumbersWidth() >= widest,
+             qPrintable(QStringLiteral("reserved %1 px for numbers that need %2 px")
+                            .arg(editor.headingNumbersWidth())
+                            .arg(widest)));
 }
 
 void TestDocumentNumbering::theHeaderDrawsTheNumberBesideTheTitle()

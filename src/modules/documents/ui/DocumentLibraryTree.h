@@ -96,6 +96,10 @@ public:
 
     DocumentLibraryNode selectedNode() const;
 
+    // What reload() last told the screen it is showing. Used to put the
+    // current row back when a rebuild drops it — see rowSelected().
+    DocumentLibraryNode m_shown;
+
     // **A row was selected.** Selecting a document loads its pages, which
     // is how a document is "opened" — there is no second click for it, so
     // this either rebuilds the tree with those pages in it or simply says

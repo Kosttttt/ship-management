@@ -1,6 +1,7 @@
 #include "modules/documents/ui/DocumentPageOutline.h"
 
 #include "modules/documents/domain/DocumentNumbering.h"
+#include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentParagraphStyles.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 #include "modules/documents/ui/DocumentWidgetState.h"
@@ -79,8 +80,10 @@ DocumentPageOutline::DocumentPageOutline(QWidget* parent)
     setFolded(DocumentWidgetState::foldedState(QString::fromLatin1(kFoldKey), false));
 }
 
-void DocumentPageOutline::follow(DocumentRichEdit* editor, const QString& pageNumber)
+void DocumentPageOutline::follow(DocumentRichEdit* editor, const QString& pageNumber,
+                                 SpaceKind kind)
 {
+    m_kind = kind;
     if (m_editor != nullptr && m_editor != editor) {
         m_editor->document()->disconnect(this);
         m_editor->disconnect(this);
@@ -103,6 +106,27 @@ void DocumentPageOutline::follow(DocumentRichEdit* editor, const QString& pageNu
     refresh();
 }
 
+// Nothing is open. In a Manual or a Collection the reader can pick a
+// child of it, and the panel says which word to look for; anywhere else
+// — the register, a File document, an empty library — there is no such
+// word, so it names the step before that instead.
+QString DocumentPageOutline::invitation() const
+{
+    if (m_kind == SpaceKind::Unset) {
+        return tr("Open a document to see its headings");
+    }
+    return tr("Select a %1 to see its headings").arg(DocumentWords::child(m_kind));
+}
+
+// Something is open and there is nothing in it to list.
+QString DocumentPageOutline::nothingHere() const
+{
+    if (m_kind == SpaceKind::Unset) {
+        return tr("Nothing here has headings yet");
+    }
+    return tr("This %1 has no headings yet").arg(DocumentWords::child(m_kind));
+}
+
 QString DocumentPageOutline::message() const
 {
     return m_message->text();
@@ -118,7 +142,7 @@ void DocumentPageOutline::clear()
     // §2.7: it empties *and says so*. Left silent, an outline that had just
     // listed a page simply went blank, which reads as a fault rather than as
     // "you are not on a page".
-    m_message->setText(tr("Select a section to see its headings"));
+    m_message->setText(invitation());
     m_message->setVisible(true);
     m_heading->setText(tr("%1 On this page")
                            .arg(m_folded ? QStringLiteral("◂") : QStringLiteral("▾")));
@@ -157,7 +181,7 @@ void DocumentPageOutline::refresh()
     // Nothing to outline is said rather than shown as an empty box: a page
     // with no headings is normal, and an empty list looks like a fault.
     m_list->setVisible(!titles.isEmpty());
-    m_message->setText(titles.isEmpty() ? tr("This section has no headings yet") : QString());
+    m_message->setText(titles.isEmpty() ? nothingHere() : QString());
     m_message->setVisible(titles.isEmpty());
 
     followCursor();

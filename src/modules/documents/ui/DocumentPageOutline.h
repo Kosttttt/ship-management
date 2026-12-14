@@ -1,5 +1,7 @@
 #pragma once
 
+#include "modules/documents/domain/DocumentSpace.h"
+
 #include <QList>
 #include <QStringList>
 #include <QWidget>
@@ -34,7 +36,18 @@ public:
     // Follows this editor's document from now on. The page number is what
     // §4 continues the heading numbers from — in page 2.1, a Heading 1 is
     // 2.1.1. Empty for a Collection page, which §4 leaves unnumbered.
-    void follow(DocumentRichEdit* editor, const QString& pageNumber);
+    //
+    // `kind` is the document the reader is in, so the panel's own two
+    // sentences can use its word (documents-editor-fixes-spec.md §3.2):
+    // sections in a Manual, pages in a Collection. `Unset` where there is
+    // no document — the register, a File document, an empty library — and
+    // then neither word is used.
+    //
+    // Passed in rather than remembered, and with no default, so no
+    // caller can leave it out and get whatever was set last. That is
+    // the mistake §3.2 was fixing in two places at once: the dialog for
+    // a new section took its word from a value the add row never set.
+    void follow(DocumentRichEdit* editor, const QString& pageNumber, SpaceKind kind);
 
     // No page, or a page with nothing to outline.
     void clear();
@@ -65,6 +78,10 @@ private:
     // Highlights the heading the cursor is in or under.
     void followCursor();
 
+    // The panel's two sentences, in the open document's own word.
+    QString invitation() const;  // nothing open yet
+    QString nothingHere() const; // open, but no headings in it
+
     void setFolded(bool folded);
 
     QToolButton* m_heading = nullptr;
@@ -74,6 +91,9 @@ private:
     // Shown instead of the list when there is nothing to list: a page with
     // no headings, or no page at all. An empty box looks like a fault.
     QLabel* m_message = nullptr;
+
+    // The document the reader is in, for those two sentences.
+    SpaceKind m_kind = SpaceKind::Unset;
 
     DocumentRichEdit* m_editor = nullptr;
     QString           m_pageNumber;

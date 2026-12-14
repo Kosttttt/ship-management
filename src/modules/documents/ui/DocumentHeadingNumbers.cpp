@@ -17,6 +17,23 @@ namespace {
 // Between the number and the text it belongs to.
 constexpr int kGap = 8;
 
+// **The font a heading's number is drawn in: the heading's own.** So
+// "1.1" beside a Heading 1 is as large as the words it numbers.
+//
+// In one function because measuring and painting have to agree. They did
+// not: widthNeeded() measured in the editor's body font while paintEvent
+// drew in this one, so the strip was reserved too narrow and the painter,
+// drawing right-aligned, cut the left off the number — a new heading read
+// ".2" on screen (documents-editor-fixes-spec.md §2.9).
+QFont fontOf(const QTextBlock& block)
+{
+    QFont font = block.charFormat().font();
+    if (block.charFormat().fontPointSize() > 0) {
+        font.setPointSizeF(block.charFormat().fontPointSize());
+    }
+    return font;
+}
+
 } // namespace
 
 DocumentHeadingNumbers::DocumentHeadingNumbers(DocumentRichEdit* editor)
@@ -64,10 +81,22 @@ int DocumentHeadingNumbers::widthNeeded() const
 
     // As wide as the longest number this page holds, so "2.1.10.3" is not
     // clipped and a page of plain Heading 1s does not waste half the column.
-    const QFontMetrics metrics(m_editor->font());
-    int                widest = 0;
-    for (const QString& number : drawn) {
-        widest = qMax(widest, metrics.horizontalAdvance(number));
+    //
+    // **Each number measured in the font it will be drawn in** — walking
+    // the blocks exactly as paintEvent does, because a Heading 1's number
+    // is half as large again as a Heading 3's and measuring them all in
+    // the body font reserved too little room for any of them.
+    int widest = 0;
+    int index  = 0;
+    for (QTextBlock block = m_editor->document()->begin();
+         block.isValid() && index < drawn.size(); block = block.next()) {
+        const int level = block.blockFormat().headingLevel();
+        if (level < 1 || level > 3) {
+            continue;
+        }
+        widest = qMax(widest,
+                      QFontMetrics(fontOf(block)).horizontalAdvance(drawn.at(index)));
+        ++index;
     }
     return widest + kGap;
 }
@@ -113,12 +142,9 @@ void DocumentHeadingNumbers::paintEvent(QPaintEvent* event)
             qRound(line.top()) - m_editor->verticalScrollBar()->value()
             + qRound(m_editor->document()->documentMargin());
 
-        // The number takes the heading's own font, so "1.1" beside a
-        // Heading 1 is as large as the words it numbers.
-        QFont font = block.charFormat().font();
-        if (block.charFormat().fontPointSize() > 0) {
-            font.setPointSizeF(block.charFormat().fontPointSize());
-        }
+        // The heading's own font — the same one widthNeeded() reserved
+        // room for.
+        const QFont font = fontOf(block);
         painter.setFont(font);
 
         const QFontMetrics metrics(font);
