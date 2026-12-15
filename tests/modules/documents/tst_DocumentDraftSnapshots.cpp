@@ -9,6 +9,7 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QImage>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTableWidget>
@@ -55,6 +56,7 @@ private slots:
     void theScreenItselfStartsAndEndsTheSession();
     void historyShowsTheEarlierDraftsAndHidesThemWhenThereAreNone();
     void restoringAnEarlierDraftKeepsTheCurrentOneFirst();
+    void picturesInARestoredSnapshotStillShow();
 
 private:
     QSqlDatabase& database()
@@ -611,6 +613,75 @@ void TestDocumentDraftSnapshots::restoringAnEarlierDraftKeepsTheCurrentOneFirst(
     QCOMPARE(earlier.first().reason, DraftSnapshotReason::BeforeRestoring);
     QVERIFY2(earlier.first().content.contains(QStringLiteral("WRONG TEXT")),
              "a restore must not be the one thing that loses text");
+}
+
+// §6's last snapshot bullet. A picture in the editor is a `doc-image:<id>`
+// reference, not the bytes (documents-editor-redesign-spec.md §6), so what
+// a snapshot stores is the reference. That is the right thing to store —
+// five copies of a draft holding five copies of a photograph would be a
+// rolling buffer measured in megabytes — but it only works while the image
+// itself is still in `document_image`, which nothing in this round
+// deletes. This is what holds that together: restore an earlier draft, and
+// the picture it referred to still loads.
+void TestDocumentDraftSnapshots::picturesInARestoredSnapshotStillShow()
+{
+    Stack   s(database(), officeContext());
+    QString manual;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Manual, &manual));
+    QString section;
+    QVERIFY(s.pages.create(manual, QString(), QStringLiteral("Mooring"), &section));
+
+    QImage picture(40, 30, QImage::Format_RGB32);
+    picture.fill(Qt::darkBlue);
+    QString imageId;
+    QVERIFY2(s.images.store(picture, &imageId), qPrintable(s.images.errorString()));
+
+    const QString withPicture =
+        QStringLiteral("<p>Snap-back zones.</p><p><img src=\"doc-image:%1\"></p>")
+            .arg(imageId);
+
+    DocumentPageActions actions(s.pages, s.revisions, s.publisher, s.lookups, s.snapshots,
+                               nullptr);
+    s.snapshots.startSession(section);
+    QVERIFY(saveThrough(actions, section, QStringLiteral("Mooring"), withPicture));
+    s.snapshots.endSession(section);
+
+    // Pasted over, the way §1's first case does it.
+    s.snapshots.startSession(section);
+    QVERIFY(saveThrough(actions, section, QStringLiteral("Mooring"),
+                        QStringLiteral("<p>WRONG TEXT FROM THE CLIPBOARD</p>")));
+    s.snapshots.endSession(section);
+
+    QList<DocumentDraftSnapshot> earlier;
+    QVERIFY(s.snapshots.listFor(section, &earlier));
+    QCOMPARE(earlier.size(), 1);
+    QVERIFY2(earlier.first().content.contains(QStringLiteral("doc-image:%1").arg(imageId)),
+             "the snapshot keeps the reference, not the bytes");
+
+    std::optional<DocumentPage> page;
+    QVERIFY(s.pages.findById(section, &page) && page.has_value());
+
+    DocumentDraftHistoryPanel panel(s.snapshots, s.pages, s.images);
+    QVERIFY(panel.showFor(*page, QStringLiteral("Mooring"), /*editable=*/true));
+
+    auto* restore = panel.findChild<QPushButton*>(QStringLiteral("restoreDraftButton"));
+    QVERIFY(restore != nullptr);
+    answerNextConfirmation(QMessageBox::Yes);
+    restore->click();
+    QVERIFY(panel.didRestore());
+
+    std::optional<DocumentPage> after;
+    QVERIFY(s.pages.findById(section, &after) && after.has_value());
+    QVERIFY2(after->draftContent.contains(QStringLiteral("doc-image:%1").arg(imageId)),
+             qPrintable(after->draftContent));
+
+    // **And the picture still loads.** The reference is only as good as the
+    // row it points at.
+    const QByteArray bytes = s.images.load(imageId);
+    QVERIFY2(!bytes.isEmpty(), "the image row must outlive the draft that referred to it");
+    QImage loaded;
+    QVERIFY(loaded.loadFromData(bytes));
+    QCOMPARE(loaded.size(), QSize(40, 30));
 }
 
 QTEST_MAIN(TestDocumentDraftSnapshots)
