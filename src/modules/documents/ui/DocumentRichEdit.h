@@ -76,6 +76,10 @@ public:
     // The numbers drawn beside this page's headings, for a test.
     QStringList headingNumbers() const;
 
+    // The computed number of the heading the cursor is in, for §2's Copy
+    // reference. Empty when there is none above the cursor.
+    QString headingNumberAtCursor() const;
+
     // How much room the strip has, for the test that it is enough.
     int headingNumbersWidth() const;
 

@@ -258,6 +258,11 @@ QStringList DocumentRichEdit::headingNumbers() const
     return m_headingNumbers->numbers();
 }
 
+QString DocumentRichEdit::headingNumberAtCursor() const
+{
+    return m_headingNumbers->numberAt(textCursor());
+}
+
 int DocumentRichEdit::headingNumbersWidth() const
 {
     return m_headingNumbers->widthNeeded();

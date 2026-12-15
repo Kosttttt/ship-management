@@ -4,6 +4,8 @@
 
 #include "modules/documents/ui/DocumentPageEditor.h"
 #include "modules/documents/ui/DocumentPageStack.h"
+#include "modules/documents/ui/DocumentReferenceCopier.h"
+#include "modules/documents/ui/DocumentRichEdit.h"
 #include "modules/documents/ui/DocumentTrailLabel.h"
 #include "modules/documents/ui/DocumentPageHeader.h"
 #include "modules/documents/ui/DocumentPageSaveGuard.h"
@@ -35,6 +37,19 @@ DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
     m_views = new DocumentPageStack(m_images, this);
 
     m_saving = new DocumentPageSaveGuard(m_header, m_toolbar, m_views->editorPage(), this);
+
+    // §2: Copy reference in both of the stack's widgets — the editor and
+    // the reading view, which is also what Preview shows. The heading
+    // number comes from whichever one was right-clicked, because only it
+    // knows where its cursor is.
+    m_references = new DocumentReferenceCopier(this, this);
+    for (DocumentRichEdit* text : {m_views->editorPage()->editor(), m_views->reader()}) {
+        connect(text, &DocumentRichEdit::contextMenuBuilding, this, [this, text](QMenu* menu) {
+            m_references->addItemTo(menu, text->headingNumberAtCursor());
+        });
+    }
+    connect(m_references, &DocumentReferenceCopier::copied, this,
+            &DocumentPageView::referenceCopied);
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(m_breadcrumb);
@@ -203,6 +218,13 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
 
     // §3.1: the number the headings drawn beside the text continue from.
     m_views->setPageNumber(numberPrefix);
+
+    // §2: what Copy reference will cite. Set here, before any menu can
+    // open, so the item can never describe the page before this one.
+    m_references->setDocument(space);
+    m_references->setPart(numberPrefix, state.page.draftTitle.isEmpty()
+                                            ? m_header->title()
+                                            : state.page.draftTitle);
 
     // §7: the outline follows whichever view the page landed in, and
     // numbers its headings from this page's number.

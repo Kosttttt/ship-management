@@ -21,6 +21,8 @@ class QWidget;
 // It decides no rule. "Undo withdraw" appears only while something is
 // waiting to be withdrawn, and everything that writes is greyed on a
 // read-only space — both of which are told to it, not worked out here.
+class QMenu;
+
 class DocumentTreeMenu : public QObject
 {
     Q_OBJECT
@@ -44,6 +46,13 @@ public:
     void popupAt(QWidget* host, const QPoint& globalWhere, bool onAPage);
 
 signals:
+    // **Anything the caller wants on this menu** — §2's Copy reference.
+    // Emitted while the menu is being built, so an item added here is in
+    // it when it opens. The same arrangement DocumentRichEdit uses, and
+    // for the same reason: this class knows how a tree menu is laid out
+    // and nothing about documents' numbering.
+    void menuBuilding(QMenu* menu);
+
     void newPageHere();
     void newChildPage();
     void moveUpRequested();

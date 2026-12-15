@@ -87,5 +87,7 @@ void DocumentTreeMenu::popupAt(QWidget* host, const QPoint& globalWhere, bool on
         }
     }
 
+    emit menuBuilding(&menu);
+
     menu.exec(globalWhere);
 }

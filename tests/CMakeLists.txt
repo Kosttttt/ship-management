@@ -400,3 +400,10 @@ ship_add_migrations(tst_DocumentSettingsTab)
 add_ship_test(tst_DocumentDraftSnapshots
     modules/documents/tst_DocumentDraftSnapshots.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentDraftSnapshots)
+
+add_ship_test(tst_DocumentReference
+    modules/documents/tst_DocumentReference.cpp ShipDocuments)
+
+add_ship_test(tst_DocumentCopyReference
+    modules/documents/tst_DocumentCopyReference.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentCopyReference)

@@ -260,6 +260,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/domain/DocumentWords.cpp
     src/modules/documents/domain/DocumentFolder.h
     src/modules/documents/domain/DocumentFileVersion.h
+    src/modules/documents/domain/DocumentReference.h
+    src/modules/documents/domain/DocumentReference.cpp
     src/modules/documents/domain/DocumentDraftSnapshot.h
     src/modules/documents/domain/DocumentDraftSnapshot.cpp
     src/modules/documents/domain/DocumentPage.h
@@ -406,6 +408,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentDiffMarks.cpp
     src/modules/documents/ui/DocumentDiffRenderer.h
     src/modules/documents/ui/DocumentDiffRenderer.cpp
+    src/modules/documents/ui/DocumentReferenceCopier.h
+    src/modules/documents/ui/DocumentReferenceCopier.cpp
     src/modules/documents/ui/DocumentRevisionRows.h
     src/modules/documents/ui/DocumentRevisionRows.cpp
     src/modules/documents/ui/DocumentRevisionDialog.h

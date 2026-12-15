@@ -1,6 +1,7 @@
 #include "modules/documents/ui/DocumentLibraryTreeMenus.h"
 
 #include "modules/documents/data/DocumentPageMoves.h"
+#include "modules/documents/domain/DocumentNumbering.h"
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentLibraryActions.h"
 #include "modules/documents/ui/DocumentLibraryMenu.h"
@@ -31,6 +32,7 @@ DocumentLibraryTreeMenus::DocumentLibraryTreeMenus(
           // screen's job and not a menu's (document-history-spec §4.1).
           [this](const QString& pageId) { emit compareWithPublishedRequested(pageId); }))
     , m_parent(parent)
+    , m_references(parent)
 {
     m_libraryMenu = new DocumentLibraryMenu(this);
     // A QWidget parent, which is what DocumentTreeMenu takes: its actions
@@ -105,9 +107,23 @@ bool DocumentLibraryTreeMenus::popupPageMenu(const Context& context,
     m_pageMenu->update(/*hasSpace=*/true, onAPage, context.editable, withdrawing,
                        context.currentDocument.kind);
 
+    // §2: Copy reference on a tree row. The number is computed from the
+    // pages already in hand — the same DocumentNumbering the page header
+    // and the outline ask, so the three cannot disagree about what §4.3
+    // is. A document row cites the document, which is what an empty number
+    // gives.
+    m_references.setDocument(context.currentDocument);
+    m_references.setPart(onAPage ? DocumentNumbering::forPage(context.contents.pages,
+                                                              context.currentDocument.kind,
+                                                              context.node.id)
+                                 : QString(),
+                         onAPage ? context.pageTitles.value(context.node.id) : QString());
+
     bool changed = false;
 
     QList<QMetaObject::Connection> connections;
+    connections << connect(m_pageMenu, &DocumentTreeMenu::menuBuilding, this,
+                           [this](QMenu* menu) { m_references.addItemTo(menu); });
     connections << connect(m_pageMenu, &DocumentTreeMenu::newPageHere, this,
                                  [&] { changed = createPage(context, /*asChild=*/false); });
     connections << connect(m_pageMenu, &DocumentTreeMenu::newChildPage, this,

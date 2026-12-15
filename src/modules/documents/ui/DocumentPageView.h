@@ -12,6 +12,7 @@ class DocumentImageStore;
 class DocumentPageStack;
 class DocumentPageHeader;
 class DocumentPageSaveGuard;
+class DocumentReferenceCopier;
 class DocumentPageToolbar;
 class DocumentRichEdit;
 class DocumentTrailLabel;
@@ -125,6 +126,11 @@ signals:
     // every autosave keep a copy of the draft it had just written.
     void editingSessionChanged(const QString& leftPageId, const QString& openedPageId);
 
+    // §2 of documents-polish-before-import-spec.md: a reference was put on
+    // the clipboard. The screen says "Copied" somewhere the reader will
+    // see it.
+    void referenceCopied(const QString& text);
+
     // §2's ⋯ → Discard draft…, already confirmed by this view.
     void draftDiscardRequested();
 
@@ -172,6 +178,12 @@ private:
     DocumentPageStack*  m_views      = nullptr;
 
     DocumentPageSaveGuard* m_saving = nullptr;
+
+    // §2's Copy reference, offered in the editor, in Preview and in the
+    // reading view — which are two widgets between them, both fed from
+    // here, because this is where the document and the page's number are
+    // known.
+    DocumentReferenceCopier* m_references = nullptr;
 
     DocumentPageState m_state;
     DocumentSpace     m_space;

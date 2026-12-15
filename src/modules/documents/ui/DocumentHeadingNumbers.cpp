@@ -114,6 +114,39 @@ void DocumentHeadingNumbers::layOut()
     update();
 }
 
+// **The nearest heading at or above the cursor**, walked exactly as
+// paintEvent walks: `numbers()` holds one entry per *heading*, not per
+// block, so the index only advances on a heading. Counting per block was the
+// first version of this, and it answered "1.1" for a cursor sitting in the
+// paragraph above the first heading.
+//
+// One walk rather than a stored map: the document is re-numbered on every
+// edit, and a map would be a second thing to keep right.
+QString DocumentHeadingNumbers::numberAt(const QTextCursor& cursor) const
+{
+    const QStringList drawn = numbers();
+    if (drawn.isEmpty() || m_editor == nullptr) {
+        return QString();
+    }
+
+    const int wanted = cursor.blockNumber();
+    QString   found;
+    int       index = 0;
+    for (QTextBlock block = m_editor->document()->begin(); block.isValid();
+         block = block.next()) {
+        // A heading below the cursor is not what the cursor is in.
+        if (block.blockNumber() > wanted) {
+            break;
+        }
+        const int level = block.blockFormat().headingLevel();
+        if (level >= 1 && level <= 3 && index < drawn.size()) {
+            found = drawn.at(index);
+            ++index;
+        }
+    }
+    return found;
+}
+
 void DocumentHeadingNumbers::paintEvent(QPaintEvent* event)
 {
     Q_UNUSED(event);

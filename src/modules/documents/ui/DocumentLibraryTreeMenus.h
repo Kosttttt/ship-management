@@ -1,6 +1,7 @@
 #pragma once
 
 #include "modules/documents/ui/DocumentLibraryTreeBuilder.h"
+#include "modules/documents/ui/DocumentReferenceCopier.h"
 
 #include <QHash>
 #include <QObject>
@@ -65,6 +66,11 @@ public:
     ~DocumentLibraryTreeMenus() override;
 
     // What the menu needs to know to decide what applies.
+    // §2's Copy reference, offered on a row of the tree. Told what it is
+    // citing each time a menu opens, from the Context, which already
+    // carries the document and its pages.
+    DocumentReferenceCopier& references() { return m_references; }
+
     struct Context {
         DocumentLibraryNode                  node;
         DocumentLibraryTreeBuilder::Contents contents;
@@ -133,4 +139,7 @@ private:
     DocumentTreeMenu*    m_pageMenu    = nullptr;
 
     QWidget* m_parent = nullptr;
+
+    // §2: the Copy reference item for a tree row.
+    DocumentReferenceCopier m_references;
 };

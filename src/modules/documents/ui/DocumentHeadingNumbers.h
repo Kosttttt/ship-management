@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStringList>
+#include <QTextCursor>
 #include <QWidget>
 
 class DocumentRichEdit;
@@ -48,6 +49,12 @@ public:
     // How wide the strip has to be for the numbers this page holds. Zero
     // when there is nothing to number.
     int widthNeeded() const;
+
+    // **The number of the heading the cursor is in** — the nearest heading
+    // at or above it (documents-polish-before-import-spec.md §2). Empty
+    // when the cursor is above the first heading, or when the page is not
+    // numbered at all, and then Copy reference cites the page itself.
+    QString numberAt(const QTextCursor& cursor) const;
 
     // The numbers against the headings, top to bottom — what is painted,
     // for a test and for whatever prints the page later.
