@@ -50,6 +50,9 @@ signals:
 
 private:
     QAction* m_newFolder             = nullptr;
+    // §4: the item that opens the dialog with nothing preselected.
+    QAction* m_newAnyKind            = nullptr;
+
     QAction* m_newManual             = nullptr;
     QAction* m_newCollection         = nullptr;
     QAction* m_newFile               = nullptr;

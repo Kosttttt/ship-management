@@ -16,6 +16,9 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include "modules/documents/ui/DocumentNewDialog.h"
+
+#include <QRadioButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -65,6 +68,13 @@ private:
     // and nothing else happens until it is answered.
     static void answerNextTextDialog(const QString& text, bool* appeared);
 
+    // **New document… is a dialog of its own now**
+    // (documents-polish-before-import-spec.md §4), not a QInputDialog with
+    // a Name box. It is answered the same way — a timer that waits for the
+    // modal to appear — but it has a kind to choose as well as a title.
+    static void answerNextNewDocumentDialog(const QString& title, SpaceKind kind,
+                                            bool* appeared);
+
     DocumentLibraryTree* newTree(Stack& s)
     {
         auto* tree = new DocumentLibraryTree(s.folders, s.folderMoves, s.folderRemovals,
@@ -95,6 +105,36 @@ void TestDocumentFirstSection::cleanup()
 {
     DocumentWidgetState::setSettingsFileOverride(QString());
     closeDatabase(m_connectionName);
+}
+
+void TestDocumentFirstSection::answerNextNewDocumentDialog(const QString& title,
+                                                           SpaceKind      kind,
+                                                           bool*          appeared)
+{
+    *appeared   = false;
+    auto* timer = new QTimer;
+    timer->setInterval(10);
+    QObject::connect(timer, &QTimer::timeout, timer, [timer, title, kind, appeared] {
+        auto* dialog = qobject_cast<DocumentNewDialog*>(QApplication::activeModalWidget());
+        if (dialog == nullptr) {
+            return;
+        }
+        *appeared = true;
+        auto* button = dialog->findChild<QRadioButton*>(
+            QStringLiteral("kind%1").arg(static_cast<int>(kind)));
+        if (button != nullptr) {
+            button->setChecked(true);
+        }
+        auto* titleBox =
+            dialog->findChild<QLineEdit*>(QStringLiteral("newDocumentTitle"));
+        if (titleBox != nullptr) {
+            titleBox->setText(title);
+        }
+        dialog->accept();
+        timer->stop();
+        timer->deleteLater();
+    });
+    timer->start();
 }
 
 void TestDocumentFirstSection::answerNextTextDialog(const QString& text, bool* appeared)
@@ -221,9 +261,12 @@ void TestDocumentFirstSection::theNewSectionIsSelectedAndAskedToBeOpened()
     QSignalSpy           opened(tree, &DocumentLibraryTree::openForEditing);
 
     bool asked = false;
-    answerNextTextDialog(QStringLiteral("Deck Manual"), &asked);
+    // §4: the dialog, with Manual preselected by the menu item — the test
+    // chooses it again here because that is what a reader does when they
+    // arrive through New document… instead.
+    answerNextNewDocumentDialog(QStringLiteral("Deck Manual"), SpaceKind::Manual, &asked);
     tree->actions()->newDocument(SpaceKind::Manual);
-    QVERIFY2(asked, "New Manual asks for a name");
+    QVERIFY2(asked, "New Manual opens the New document dialog");
 
     QCOMPARE(opened.size(), 1);
     const QString pageId = opened.first().first().toString();

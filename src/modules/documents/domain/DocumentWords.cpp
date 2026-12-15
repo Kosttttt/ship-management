@@ -100,3 +100,21 @@ QString DocumentWords::firstChildTitle(SpaceKind kind)
     // documents are unchanged").
     return QString();
 }
+
+QString DocumentWords::kindExplanation(SpaceKind kind)
+{
+    switch (kind) {
+    case SpaceKind::Manual:
+        return translated("Chapters and sections, published together as one revision. "
+                          "For an SMS manual or a procedure manual.");
+    case SpaceKind::Collection:
+        return translated("Pages published one at a time, each with its own revision. "
+                          "For circulars, notices, standing orders.");
+    case SpaceKind::File:
+        return translated("A PDF, Word or other file kept under revision control. "
+                          "Not edited here.");
+    case SpaceKind::Unset:
+        break;
+    }
+    return QString();
+}

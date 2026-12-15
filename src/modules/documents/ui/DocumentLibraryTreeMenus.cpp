@@ -232,8 +232,10 @@ bool DocumentLibraryTreeMenus::createDocument(const Context& context, SpaceKind 
 
     QString documentId;
     QString pageId;
-    if (!m_libraryActions->createDocument(context.vesselId, targets.folderId, kind, &documentId,
-                                          &pageId)) {
+    // §4: `kind` preselects in the dialog; the folder's name is its
+    // heading, so the reader can see where the document is about to go.
+    if (!m_libraryActions->createDocument(context.vesselId, targets.folderId, kind,
+                                          &documentId, &pageId, targets.folderName)) {
         return false;
     }
 

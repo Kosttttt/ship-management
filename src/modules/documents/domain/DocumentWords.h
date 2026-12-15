@@ -65,4 +65,16 @@ QString kindCapitalised(SpaceKind kind);
 // wrote the number into the title because nothing computed one yet.
 QString firstChildTitle(SpaceKind kind);
 
+// **What choosing this kind means**, for §4's New document dialog
+// (documents-polish-before-import-spec.md): two sentences — how it
+// publishes, then what it is for.
+//
+// Here, with the other words, rather than written into the dialog: the
+// difference between a Manual and a Collection is a rule of the domain
+// (one revision for the whole manual, or one per page), and a sentence
+// that explains it belongs beside the word it explains. A tooltip was
+// considered and rejected by §4 — "shown in the dialog, not in a tooltip":
+// the one moment the reader needs this is the moment they are choosing.
+QString kindExplanation(SpaceKind kind);
+
 } // namespace DocumentWords

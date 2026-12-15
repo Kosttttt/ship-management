@@ -19,7 +19,7 @@ DocumentCreation::DocumentCreation(QSqlDatabase& database, DocumentSpaceWrites& 
 bool DocumentCreation::create(const QString& vesselId, const QString& folderId,
                               const QString& name, SpaceKind kind,
                               const QString& description, QString* newDocumentId,
-                              QString* newPageId)
+                              QString* newPageId, const QString& documentNumber)
 {
     m_errorString.clear();
     if (newDocumentId != nullptr) {
@@ -38,7 +38,8 @@ bool DocumentCreation::create(const QString& vesselId, const QString& folderId,
     }
 
     QString documentId;
-    if (!m_documents.create(vesselId, folderId, name, kind, description, &documentId)) {
+    if (!m_documents.create(vesselId, folderId, name, kind, description, &documentId,
+                            documentNumber)) {
         // The repository's own words: it is the one that knows whether this
         // library may be written to at all (§4 of the library spec).
         m_errorString = m_documents.errorString();

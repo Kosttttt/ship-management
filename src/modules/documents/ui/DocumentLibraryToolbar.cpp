@@ -78,6 +78,13 @@ void DocumentLibraryToolbar::buildNewMenu()
     // where each one would create. Created with a placeholder rather than
     // empty so that a menu shown before the first update is still readable.
     m_newFolder     = m_newMenu->addAction(tr("New folder"));
+
+    // §4 of documents-polish-before-import-spec.md: one item for somebody
+    // who does not yet know which of the three they want — it opens the
+    // dialog that explains them. First of the three, because it is the one
+    // that answers a question rather than assuming the answer.
+    m_newDocument   = m_newMenu->addAction(tr("New document…"));
+
     m_newManual     = m_newMenu->addAction(tr("New Manual…"));
     m_newCollection = m_newMenu->addAction(tr("New Collection…"));
     m_newFile       = m_newMenu->addAction(tr("New File document…"));
@@ -92,6 +99,7 @@ void DocumentLibraryToolbar::buildNewMenu()
     m_newGrandChild  = m_newMenu->addAction(tr("New subsection"));
 
     m_newFolder->setObjectName(QStringLiteral("toolbarNewFolderAction"));
+    m_newDocument->setObjectName(QStringLiteral("toolbarNewDocumentAction"));
     m_newManual->setObjectName(QStringLiteral("toolbarNewManualAction"));
     m_newCollection->setObjectName(QStringLiteral("toolbarNewCollectionAction"));
     m_newFile->setObjectName(QStringLiteral("toolbarNewFileAction"));
@@ -100,6 +108,10 @@ void DocumentLibraryToolbar::buildNewMenu()
 
     connect(m_newFolder, &QAction::triggered, this,
             &DocumentLibraryToolbar::newFolderRequested);
+    // §4: the three kinds now *preselect* in that dialog rather than
+    // deciding on their own, so all four items go through one signal.
+    connect(m_newDocument, &QAction::triggered, this,
+            [this] { emit newDocumentRequested(SpaceKind::Unset); });
     connect(m_newManual, &QAction::triggered, this,
             [this] { emit newDocumentRequested(SpaceKind::Manual); });
     connect(m_newCollection, &QAction::triggered, this,

@@ -33,8 +33,13 @@ public:
     // Replaces DocumentSpaceRepository::createCompanySpace(), which could
     // only make a company space of two kinds — a vessel's one space was
     // created for it by DocumentVesselSpaces, which §3.2 retires.
+    // `documentNumber` is §4 of documents-polish-before-import-spec.md: the
+    // New document dialog asks for it, optionally, and it is written with
+    // the rest of the row. Free text, no format enforced — the register's
+    // §2 settled that, because the company scheme is inconsistent.
     bool create(const QString& vesselId, const QString& folderId, const QString& name,
-                SpaceKind kind, const QString& description, QString* newId = nullptr);
+                SpaceKind kind, const QString& description, QString* newId = nullptr,
+                const QString& documentNumber = QString());
 
     bool rename(const QString& documentId, const QString& name);
 

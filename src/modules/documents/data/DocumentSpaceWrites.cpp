@@ -18,7 +18,8 @@ DocumentSpaceWrites::DocumentSpaceWrites(QSqlDatabase&            database,
 
 bool DocumentSpaceWrites::create(const QString& vesselId, const QString& folderId,
                                      const QString& name, SpaceKind kind,
-                                     const QString& description, QString* newId)
+                                     const QString& description, QString* newId,
+                                     const QString& documentNumber)
 {
     m_errorString.clear();
 
@@ -48,7 +49,7 @@ bool DocumentSpaceWrites::create(const QString& vesselId, const QString& folderI
     insert.prepare(QStringLiteral(
         "INSERT INTO document_space"
         " (id, name, kind, vessel_id, description, position, folder_id,"
-        "  first_revision_number,"
+        "  document_number, first_revision_number,"
         "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
         // **first_revision_number 0** — Rev 0 for every document created from
         // this step on (document-control-register-spec.md §6). Written here
@@ -56,7 +57,7 @@ bool DocumentSpaceWrites::create(const QString& vesselId, const QString& folderI
         // the default is what keeps the documents that already existed
         // starting at Rev 1, and renumbering their published history is not
         // something this program may do.
-        " VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, 1)"));
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, 1)"));
     insert.addBindValue(id);
     insert.addBindValue(name.trimmed());
     insert.addBindValue(kindToCode(kind));
@@ -64,6 +65,7 @@ bool DocumentSpaceWrites::create(const QString& vesselId, const QString& folderI
     insert.addBindValue(DocumentSql::nullableText(description.trimmed()));
     insert.addBindValue(m_documents.nextPosition(vesselId, folderId));
     insert.addBindValue(DocumentSql::nullableText(folderId));
+    insert.addBindValue(DocumentSql::nullableText(documentNumber.trimmed()));
     insert.addBindValue(now);
     insert.addBindValue(DocumentSql::systemUser());
     insert.addBindValue(now);

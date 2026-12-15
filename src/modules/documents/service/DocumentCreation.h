@@ -36,9 +36,14 @@ public:
     // `newPageId` is set only for a Manual or a Collection, and left empty
     // for a File document — which is how the caller knows whether there is
     // anything to open for editing.
+    // `documentNumber` is §4 of documents-polish-before-import-spec.md:
+    // the New document dialog asks for it and it is optional. Written with
+    // the document's own row, inside the same transaction as its first
+    // section — a document that exists without the number somebody typed
+    // for it would be a document they then have to go and fix.
     bool create(const QString& vesselId, const QString& folderId, const QString& name,
                 SpaceKind kind, const QString& description, QString* newDocumentId,
-                QString* newPageId);
+                QString* newPageId, const QString& documentNumber = QString());
 
     QString errorString() const;
 

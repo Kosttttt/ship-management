@@ -11,6 +11,7 @@ DocumentLibraryMenu::DocumentLibraryMenu(QObject* parent)
     // DocumentTreeMenu already uses, so the two menus of this tree are built
     // the same way, and so a test can find each item by name.
     m_newFolder            = new QAction(tr("New folder…"), this);
+    m_newAnyKind           = new QAction(tr("Choose a kind…"), this);
     m_newManual            = new QAction(tr("Manual…"), this);
     m_newCollection        = new QAction(tr("Collection…"), this);
     m_newFile              = new QAction(tr("File…"), this);
@@ -21,6 +22,7 @@ DocumentLibraryMenu::DocumentLibraryMenu(QObject* parent)
     m_applyStandardFolders = new QAction(tr("Apply standard folders"), this);
 
     m_newFolder->setObjectName(QStringLiteral("newFolderAction"));
+    m_newAnyKind->setObjectName(QStringLiteral("newAnyKindAction"));
     m_newManual->setObjectName(QStringLiteral("newManualAction"));
     m_newCollection->setObjectName(QStringLiteral("newCollectionAction"));
     m_newFile->setObjectName(QStringLiteral("newFileDocumentAction"));
@@ -31,6 +33,8 @@ DocumentLibraryMenu::DocumentLibraryMenu(QObject* parent)
     m_applyStandardFolders->setObjectName(QStringLiteral("applyStandardFoldersAction"));
 
     connect(m_newFolder, &QAction::triggered, this, &DocumentLibraryMenu::newFolderRequested);
+    connect(m_newAnyKind, &QAction::triggered, this,
+            [this] { emit newDocumentRequested(SpaceKind::Unset); });
     connect(m_newManual, &QAction::triggered, this,
             [this] { emit newDocumentRequested(SpaceKind::Manual); });
     connect(m_newCollection, &QAction::triggered, this,
@@ -61,6 +65,7 @@ void DocumentLibraryMenu::update(const DocumentLibraryNode& node, bool libraryEd
     m_somethingChosen = node.isFolder() || node.isDocument();
 
     m_newFolder->setEnabled(libraryEditable);
+    m_newAnyKind->setEnabled(libraryEditable);
     m_newManual->setEnabled(libraryEditable);
     m_newCollection->setEnabled(libraryEditable);
     m_newFile->setEnabled(libraryEditable);
@@ -94,6 +99,12 @@ void DocumentLibraryMenu::popupAt(QWidget* owner, const QPoint& globalPosition)
         // is about.
         QMenu* newDocument = menu.addMenu(tr("New document"));
         newDocument->setEnabled(m_newManual->isEnabled());
+
+        // §4 of documents-polish-before-import-spec.md: the first item
+        // opens the dialog with nothing chosen, for somebody who does not
+        // know which of the three they want; the three below preselect.
+        newDocument->addAction(m_newAnyKind);
+        newDocument->addSeparator();
         newDocument->addAction(m_newManual);
         newDocument->addAction(m_newCollection);
         newDocument->addAction(m_newFile);

@@ -100,6 +100,10 @@ private:
     QMenu* m_moreMenu = nullptr;
 
     QAction* m_newFolder     = nullptr;
+    // §4 of documents-polish-before-import-spec.md: New document…, which
+    // opens the dialog with nothing preselected.
+    QAction* m_newDocument   = nullptr;
+
     QAction* m_newManual     = nullptr;
     QAction* m_newCollection = nullptr;
     QAction* m_newFile       = nullptr;

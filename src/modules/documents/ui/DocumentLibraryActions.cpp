@@ -10,6 +10,7 @@
 #include "modules/documents/data/DocumentStandardFolderApplier.h"
 #include "modules/documents/data/DocumentStandardFolders.h"
 #include "modules/documents/domain/DocumentWords.h"
+#include "modules/documents/ui/DocumentNewDialog.h"
 #include "modules/documents/service/DocumentCreation.h"
 #include "modules/documents/ui/DocumentMoveTargetDialog.h"
 #include "modules/documents/ui/DocumentStandardFoldersDialog.h"
@@ -59,14 +60,23 @@ bool DocumentLibraryActions::createFolder(const QString& vesselId, const QString
 }
 
 bool DocumentLibraryActions::createDocument(const QString& vesselId, const QString& folderId,
-                                            SpaceKind kind, QString* newDocumentId,
-                                            QString* newPageId)
+                                            SpaceKind preselected, QString* newDocumentId,
+                                            QString* newPageId, const QString& where)
 {
-    bool          accepted = false;
-    const QString name     = QInputDialog::getText(
-        m_parent, QObject::tr("New %1").arg(DocumentWords::kind(kind)), QObject::tr("Name:"),
-        QLineEdit::Normal, QString(), &accepted);
-    if (!accepted || name.trimmed().isEmpty()) {
+    // §4: one dialog with the three kinds explained in it. It used to be a
+    // bare "Name:" box, opened from three menu items that said nothing
+    // about what the difference between them was — and the difference
+    // decides how the document is revision-controlled for the rest of its
+    // life.
+    DocumentNewDialog dialog(where, preselected, m_parent);
+    if (dialog.exec() != QDialog::Accepted) {
+        return false;
+    }
+    const SpaceKind kind = dialog.kind();
+    const QString   name = dialog.title();
+    if (kind == SpaceKind::Unset || name.isEmpty()) {
+        // Create is disabled until both are given, so this is belt and
+        // braces rather than a path anybody can take.
         return false;
     }
 
@@ -74,7 +84,7 @@ bool DocumentLibraryActions::createDocument(const QString& vesselId, const QStri
     // rule about which section that is belongs to the service layer; this
     // asks and reports, as everything else here does.
     if (!m_creation.create(vesselId, folderId, name, kind, QString(), newDocumentId,
-                           newPageId)) {
+                           newPageId, dialog.documentNumber())) {
         QMessageBox::warning(m_parent, QObject::tr("Could not create the document"),
                              m_creation.errorString());
         return false;

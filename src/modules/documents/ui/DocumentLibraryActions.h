@@ -54,8 +54,15 @@ public:
     // a Collection with its first page, so the two ids come back — the
     // caller selects that section and opens it for editing. `newPageId` is
     // empty for a File document, which has no children.
-    bool createDocument(const QString& vesselId, const QString& folderId, SpaceKind kind,
-                        QString* newDocumentId = nullptr, QString* newPageId = nullptr);
+    // §4 of documents-polish-before-import-spec.md: `kind` is now the kind
+    // the caller's menu item *preselects*, not the kind that gets made —
+    // one dialog explains the three and the reader chooses in it.
+    // SpaceKind::Unset is New document… itself, which preselects nothing.
+    //
+    // `where` is the folder's name, for the dialog's heading.
+    bool createDocument(const QString& vesselId, const QString& folderId,
+                        SpaceKind preselected, QString* newDocumentId = nullptr,
+                        QString* newPageId = nullptr, const QString& where = QString());
 
     // Rename…, on whichever of the two the node is.
     bool rename(const DocumentLibraryNode& node, const QString& currentName);

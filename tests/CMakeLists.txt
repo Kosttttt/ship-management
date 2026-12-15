@@ -411,3 +411,6 @@ ship_add_migrations(tst_DocumentCopyReference)
 add_ship_test(tst_DocumentReadingMode
     modules/documents/tst_DocumentReadingMode.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentReadingMode)
+
+add_ship_test(tst_DocumentNewDialog
+    modules/documents/tst_DocumentNewDialog.cpp ShipDocuments)

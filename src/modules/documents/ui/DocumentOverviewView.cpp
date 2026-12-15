@@ -84,31 +84,19 @@ DocumentOverviewView::DocumentOverviewView(QWidget* parent)
     m_newFolder->setObjectName(QStringLiteral("overviewNewFolderButton"));
     m_newFolder->setIcon(DocumentKindIcons::folder());
 
-    // One button with three answers, like §3's New ▾: a document is one
-    // decision about which kind.
+    // **One button, and the dialog explains the three kinds**
+    // (documents-polish-before-import-spec.md §4). It used to drop a menu of
+    // three bare items — Manual…, Collection…, File document… — which is the
+    // worst place in the program to make somebody guess: this is the empty
+    // library, so whoever is reading it has never made a document here
+    // before. SpaceKind::Unset means "nothing preselected", so the dialog
+    // opens with the question still open.
     m_newDocument = new QToolButton(this);
     m_newDocument->setObjectName(QStringLiteral("overviewNewDocumentButton"));
     m_newDocument->setText(tr("New document here"));
-    m_newDocument->setPopupMode(QToolButton::InstantPopup);
     m_newDocument->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-
-    auto* kinds = new QMenu(m_newDocument);
-    const struct {
-        SpaceKind   kind;
-        const char* name;
-        const char* objectName;
-    } offered[] = {{SpaceKind::Manual, "Manual…", "overviewNewManualAction"},
-                   {SpaceKind::Collection, "Collection…", "overviewNewCollectionAction"},
-                   {SpaceKind::File, "File document…", "overviewNewFileAction"}};
-    for (const auto& one : offered) {
-        QAction* action = kinds->addAction(tr(one.name));
-        action->setObjectName(QLatin1String(one.objectName));
-        action->setIcon(DocumentKindIcons::forKind(one.kind));
-        const SpaceKind kind = one.kind;
-        connect(action, &QAction::triggered, this,
-                [this, kind] { emit newDocumentRequested(kind); });
-    }
-    m_newDocument->setMenu(kinds);
+    connect(m_newDocument, &QToolButton::clicked, this,
+            [this] { emit newDocumentRequested(SpaceKind::Unset); });
 
     // Its text is set when a document is shown, because only then is it
     // known whether this document holds sections or pages (§4).
