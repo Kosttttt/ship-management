@@ -5620,6 +5620,100 @@ developer and is in §10.1 too.
 **§3.7, the `»` toolbar overflow: left alone**, deliberately, as the spec
 asked.
 
+### The polish round before Word import — `docs/documents-polish-before-import-spec.md`
+
+Five pieces, built in the order the spec gives, each committed on its own
+after the full suite passed. The spec was committed first and alone
+(`3de8038`), as asked.
+
+**§1 — draft snapshots** (`a043221`). The one real gap the design review
+found: an unpublished draft could be pasted over and lost, and History knew
+only about published revisions. `document_page_draft_snapshot` (migration
+019) keeps the last five copies of a page's unpublished draft, written
+before the first save of an editing session, before a discard, and before a
+restore. "Earlier drafts" is a group above the revisions in the History
+dialog, which hides itself when there are none and now opens even for a page
+with no published revision. Two skip rules, both found by a failing test: an
+empty draft is not worth keeping (a fresh section has a title and no body,
+so `hasDraft()` was true and every new section kept a snapshot of nothing),
+and a draft identical to the newest snapshot is not kept twice. The discard
+confirmation stopped saying "This cannot be undone", because it now can be.
+
+The scenario was proved failing first, as the developer asked:
+`pastingOverADraftLeavesTheEarlierTextRecoverable() '!earlier.isEmpty()'
+returned FALSE`, with 2 passed and 5 failed before any wiring.
+
+**The one real `DELETE` in the program** is in that table, and it is written
+down in `CLAUDE.md` §6 rule 4 with both reasons and the date the developer
+chose it (option (b), 15 Dec 2026): these rows are local working copies that
+never sync and are never part of a package, so there is no deletion for the
+other side to learn about, and they are not a record of anything — the audit
+trail of what a document *said* is `document_page_revision`, immutable and
+soft-deleted like everything else.
+
+**§2 — Copy reference** (`e93f587`). The program computed "4.3.2", drew it
+beside the heading, and gave no way to get it out; a DPA writing "see SMM
+§4.3.2" retyped it, and retyped it wrong. Right-click a heading in the
+editor, in Preview, in the reading view or a row of the library tree.
+`DocumentReference::text` is one domain function because four menus ask for
+it. The heading cited is the one the cursor is in — which needed
+`DocumentHeadingNumbers` to answer for a cursor rather than for a whole
+page. The first version of that walk counted one number per block;
+`numbers()` holds one per *heading*, so it answered "1.1" for a cursor in
+the paragraph above the first heading. The test caught it before the
+developer could.
+
+**§3 — reading mode** (`5bbb243`). F11 or the header's button; the tree, the
+side panels and both toolbars go, and the text is centred at about 80
+characters, 15% larger. Esc leaves and never enters. Ctrl+PageDown and
+Ctrl+PageUp move between sections in the order the tree draws them. Three
+things worth knowing: the header line stays, so a reader can always see
+which revision they are reading; **the contextual table bar does not return
+inside reading mode** (it follows the cursor, so hiding it once was not
+enough — the suppression is asked of `DocumentTableTools`, which is what
+`followCursor()` consults); and the heading-number strip moves in with the
+text, because centring the text while leaving the numbers at the window's
+edge put each number a hand's width from its heading. The side columns are
+hidden whole rather than folded, so each panel's own fold state survives
+untouched.
+
+**§4 — the New document dialog** (`8c63ce9`). Manual, Collection and File
+were three bare menu items, and the difference between the first two — one
+revision for the whole manual, or one per page — governs how the document
+is controlled for the rest of its life. Each kind's two sentences are now in
+the dialog beside it, from `DocumentWords::kindExplanation`. The three items
+stay and preselect; New document… and the empty-library invitation open it
+with the question still open. The dialog also asks for the number, which the
+register's §2 wanted from the start, written in the same transaction as the
+document's first section.
+
+**§5 — the library tree** (`e30e205`). A responsibility pass, not a trim:
+same 1421 tests, none changed. Five of the file's six jobs already had
+classes of their own; the sixth, the selection, did not, and it was the one
+with real state and real rules — what the screen was last told it is
+showing, the row Qt drops while laying out a rebuilt tree, the
+create-then-open handshake. That is `DocumentLibrarySelection` now. Two
+rules stopped being written out more than once: "which document does this
+row belong to" is `DocumentLibraryNode::owningDocumentId()` (it was spelled
+out by hand in three places that had to agree, and when they disagreed the
+screen showed a manual while no document was open), and the by-id document
+lookup joined `DocumentLibraryContents`. `DocumentLibraryTreeFilter` now
+keeps the text it filters by, which the tree had been holding for it.
+
+**`DocumentLibraryTree.cpp` is 312, down from 357, and still not under
+300.** The last dozen lines would have to come out of its constructor, which
+is composition — the list of what this screen is made of — and splitting
+that for the count is the line-count trim §5 asked for instead of. Said
+plainly here rather than forced, which is what the previous round's entry
+did at 321 for the same file and the same reason. The difference this round
+is that the *job* came out, not just the lines.
+
+One existing assertion changed, listed as §6 asks:
+`tst_DocumentFirstSection::theNewSectionIsSelectedAndAskedToBeOpened`
+answered a `QInputDialog` with a Name box, which §4 replaced. It answers the
+New document dialog now — same timer, a kind to choose as well as a title —
+and its message was reworded to match. Nothing about what it proves changed.
+
 ## Decisions confirmed by the developer
 
 - **A property assertion is not a proof that something is visible.** The

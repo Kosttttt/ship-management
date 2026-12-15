@@ -165,6 +165,23 @@ otherwise meet them as a surprise.
   than falling back to the real folder. `tst_DataDirectoryOption` reads the
   source to check that a settings holder added later is redirected too.
 
+- **`document_page_draft_snapshot` does not synchronise, and the sync step
+  must know it** (polish round §1, migration 019). It holds the last five
+  copies of a page's *unpublished* draft, so that pasting over a section and
+  clicking away can be undone. It is the one place in the program allowed a
+  real `DELETE` — `CLAUDE.md` §6 rule 4 now says so, with the developer's
+  decision of 15 Dec 2026 and both reasons.
+
+  For step 9, when office → vessel packages are built: **leave this table
+  out of every package, in both directions.** These rows are local working
+  copies of work nobody has published. Sending them would put one person's
+  half-finished paragraph on the other side's screen as something to
+  restore, and the rolling delete of the sixth copy would be a deletion the
+  other side never learns about — which is the whole reason §6 rule 4 exists
+  in the first place. The record of what a document *said* is
+  `document_page_revision`, which is immutable, soft-deleted and does
+  replicate.
+
 ## Certificate Control — complete ✅
 
 Tagged `certificate-control-v1.0`, patched as `certificate-control-v1.0.1`
@@ -220,13 +237,24 @@ after step 5:
   the tree**, because thirty lines of drop lambdas in the tree's constructor
   were that class's subject written in another class's file.
 
-- **`DocumentLibraryTree.cpp` is 321 and is the one that did not come down.**
-  What is left is `reload()` and the selection — which row is current, which
-  document that opens, and which row is waiting to be opened after a create.
-  That is one thing: every way of cutting it needed `m_documentId` and
-  `reload()` handed back in, which reads worse than the long function does.
-  Left long on purpose; if it grows again, the piece to move is the
-  pending-open flow.
+- **`DocumentLibraryTree.cpp`: 321 → 312**, by the responsibility pass the
+  polish round asked for (`documents-polish-before-import-spec.md` §5).
+  The entry above said "if it grows again, the piece to move is the
+  pending-open flow" — that is exactly what moved, along with the rest of
+  the selection, into **`DocumentLibrarySelection`**: which row is current,
+  what the screen was last told it is showing, the row Qt drops while
+  laying out a rebuilt tree, and the create-then-open handshake. The
+  earlier entry's worry — that cutting it needed `m_documentId` and
+  `reload()` handed back in — turned out to be about the wrong seam: the
+  selection does not need either, because "which document does this row
+  belong to" is a property of the row and is now
+  `DocumentLibraryNode::owningDocumentId()`.
+
+  The remaining 312 is the constructor — the list of what this screen is
+  made of — plus small delegating methods. Splitting composition for the
+  count is the line-count trim §5 asked for instead of, so it is reported
+  rather than forced. If it grows again, the piece to look at is
+  `contextForSelection()` and the right-click handler together.
 - **Three files were split in step 5 for this rule alone**, and two came
   down past it: `DocumentPictureActions` out of `DocumentPictureTools`,
   `DocumentInsertActions` out of `DocumentEditorToolbar` (375 → **276**), and
