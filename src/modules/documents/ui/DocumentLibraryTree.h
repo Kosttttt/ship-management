@@ -2,6 +2,7 @@
 
 #include "modules/documents/ui/DocumentLibraryTargets.h"
 #include "modules/documents/ui/DocumentLibraryTreeBuilder.h"
+#include "modules/documents/ui/DocumentLibraryTreeFilter.h"
 #include "modules/documents/ui/DocumentLibraryTreeMenus.h"
 
 #include <QHash>
@@ -31,6 +32,7 @@ class DocumentStandardFolderApplier;
 class DocumentStandardFolders;
 class QPoint;
 class DocumentLibraryDrops;
+class DocumentLibrarySelection;
 class DocumentLibraryDropTree;
 
 // **One tree**: folders → documents → the chapters and sections of a Manual
@@ -95,10 +97,6 @@ public:
     void setShowArchived(bool shown);
 
     DocumentLibraryNode selectedNode() const;
-
-    // What reload() last told the screen it is showing. Used to put the
-    // current row back when a rebuild drops it — see rowSelected().
-    DocumentLibraryNode m_shown;
 
     // **A row was selected.** Selecting a document loads its pages, which
     // is how a document is "opened" — there is no second click for it, so
@@ -220,6 +218,9 @@ private:
     // §5: selects the brand-new section and asks the screen to open it.
     // Called at the end of reload(), because a row that is not on screen
     // yet cannot be selected.
+    // The rows, filled and filtered, with the previous selection put back.
+    void drawRows(const DocumentLibraryNode& previous);
+
     void flushPendingOpen();
 
     // Which menu applies to what was clicked.
@@ -244,10 +245,17 @@ private:
     // §8: what a drop may do, and the existing move code that does it.
     std::unique_ptr<DocumentLibraryDrops> m_drops;
 
+    // §5 of documents-polish-before-import-spec.md: which row is current,
+    // what the screen was last told it is showing, and a section created a
+    // moment ago that is waiting to be opened. A job of its own, with two
+    // rules that exist because a bug was found on screen.
+    std::unique_ptr<DocumentLibrarySelection> m_selection;
+
     DocumentLibraryDropTree* m_tree = nullptr;
 
-    // §8's filter text, so a reload can put it back on the new rows.
-    QString m_filterText;
+    // §8's filter, which remembers what was typed so a reload can put it
+    // back on the new rows (§5 of the polish round).
+    DocumentLibraryTreeFilter m_filter;
 
     QString m_vesselId; // empty = the Company library
 
@@ -259,12 +267,6 @@ private:
     // this library's folders and documents, and the pages of the one
     // document being looked at.
     DocumentLibraryTreeBuilder::Contents m_contents;
-
-    // §5: a section just created, waiting for the next reload to put it on
-    // screen. Held rather than acted on at once because the menus report the
-    // new id *before* the tree is rebuilt — the row does not exist yet.
-    QString m_pendingOpenDocumentId;
-    QString m_pendingOpenPageId;
 
     // Which document's pages are loaded. Selecting a document is what opens
     // it, so this follows the selection rather than a second click.

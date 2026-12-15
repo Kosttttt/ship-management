@@ -5,6 +5,7 @@
 #include "modules/documents/data/DocumentSpaceRepository.h"
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/ui/DocumentLibraryReader.h"
+#include "modules/documents/ui/DocumentLibrarySelection.h"
 #include "modules/documents/ui/DocumentLibraryTrail.h"
 #include "modules/documents/ui/DocumentLibraryDrops.h"
 #include "modules/documents/ui/DocumentLibraryTreeFilter.h"
@@ -40,6 +41,10 @@ DocumentLibraryTree::DocumentLibraryTree(
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tree->setContextMenuPolicy(Qt::CustomContextMenu);
 
+    // §5: which row is current, and what happens to it. After the widget,
+    // because it holds a pointer to it.
+    m_selection = std::make_unique<DocumentLibrarySelection>(m_tree);
+
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(m_tree, 1);
@@ -73,8 +78,7 @@ DocumentLibraryTree::DocumentLibraryTree(
     // anything has reloaded, so the row is not on screen yet.
     connect(m_menus.get(), &DocumentLibraryTreeMenus::openForEditingRequested, this,
             [this](const QString& documentId, const QString& pageId) {
-                m_pendingOpenDocumentId = documentId;
-                m_pendingOpenPageId     = pageId;
+                m_selection->openOnceDrawn(documentId, pageId);
             });
 
     // §3's buttons and the middle column connect to this directly; its two
@@ -117,40 +121,20 @@ void DocumentLibraryTree::reload()
 
     m_contents = m_reader->read(m_vesselId, m_documentId, m_showArchived);
 
-    // Blocked while rebuilding: otherwise every item added would announce a
-    // selection, and the screen would read ten pages to show one.
-    {
-        const QSignalBlocker blocker(m_tree);
-        m_builder->fill(m_tree, m_contents, &m_pageTitles, &m_documentRevisions);
+    drawRows(previous);
 
-        DocumentLibraryTreeBuilder::restoreSelection(m_tree, previous);
-        DocumentLibraryTreeFilter::apply(m_tree, m_filterText);
-    }
-
-    // Reported once, not once per row: a tree that stopped to complain about
-    // every page would be unusable.
-    if (!m_builder->errorString().isEmpty()) {
-        QMessageBox::warning(this, tr("Could not read part of the library"),
-                             m_builder->errorString());
-    }
-
-    // **When nothing is open yet, the restored selection decides what is.**
-    // The rebuild above selects a row with the tree's signals blocked, so
-    // currentItemChanged never fires for it, and a first load has no earlier
-    // selection to follow. Without this the screen could show a manual while
-    // m_documentId was still empty — §1's "This document has no pages yet" on
-    // a manual that had pages, because everything downstream asks
-    // currentDocument() and it answered nothing.
+    // **When nothing is open yet, the restored selection decides what is**
+    // — the rebuild above selected a row with the tree's signals blocked,
+    // so nothing else will. The rule itself, and why it matters, is
+    // DocumentLibraryNode::owningDocumentId().
     //
-    // Only when nothing is open: selectPage() has already said which document
-    // to open, and following the row left by the *previous* selection would
-    // undo that. One extra pass at most, after which m_documentId is set.
+    // Only when nothing is open: selectPage() has already said which
+    // document to open, and following the row left by the *previous*
+    // selection would undo that. One extra pass at most.
     const DocumentLibraryNode now = selectedNode();
-    m_shown                       = now;
+    m_selection->nowShowing(now);
     if (m_documentId.isEmpty()) {
-        const QString open = now.isPage() ? now.documentId
-                             : now.isDocument() ? now.id
-                                                : QString();
+        const QString open = now.owningDocumentId();
         if (!open.isEmpty()) {
             m_documentId = open;
             reload();
@@ -165,22 +149,38 @@ void DocumentLibraryTree::reload()
     flushPendingOpen();
 }
 
-// §5: "after creating, the tree selects that section/page and it opens in
-// edit mode with the title selected."
-//
-// Cleared **before** selecting: selectPage() reloads when the document being
-// opened is not the one already loaded, and a request still sitting here
-// would be flushed again by that reload, once per recursion, for ever.
-void DocumentLibraryTree::flushPendingOpen()
+// The rows themselves. Out of reload(), which was over CLAUDE.md §9's forty
+// lines doing this as well as deciding which document is open.
+void DocumentLibraryTree::drawRows(const DocumentLibraryNode& previous)
 {
-    if (m_pendingOpenPageId.isEmpty()) {
-        return;
+    // Blocked while rebuilding: otherwise every item added would announce a
+    // selection, and the screen would read ten pages to show one.
+    {
+        const QSignalBlocker blocker(m_tree);
+        m_builder->fill(m_tree, m_contents, &m_pageTitles, &m_documentRevisions);
+
+        DocumentLibraryTreeBuilder::restoreSelection(m_tree, previous);
+        m_filter.applyToAll(m_tree);
     }
 
-    const QString documentId = m_pendingOpenDocumentId;
-    const QString pageId     = m_pendingOpenPageId;
-    m_pendingOpenDocumentId.clear();
-    m_pendingOpenPageId.clear();
+    // Reported once, not once per row: a tree that stopped to complain about
+    // every page would be unusable.
+    if (!m_builder->errorString().isEmpty()) {
+        QMessageBox::warning(this, tr("Could not read part of the library"),
+                             m_builder->errorString());
+    }
+}
+
+// §5: "after creating, the tree selects that section/page and it opens in
+// edit mode with the title selected." The request itself is remembered by
+// DocumentLibrarySelection, which clears it as it hands it over.
+void DocumentLibraryTree::flushPendingOpen()
+{
+    QString documentId;
+    QString pageId;
+    if (!m_selection->takeRequestedOpen(&documentId, &pageId)) {
+        return;
+    }
 
     selectPage(documentId, pageId);
 
@@ -233,48 +233,22 @@ void DocumentLibraryTree::showContextMenu(const QPoint& where)
 
 DocumentLibraryNode DocumentLibraryTree::selectedNode() const
 {
-    return DocumentLibraryTreeBuilder::nodeOf(m_tree->currentItem());
+    return m_selection->current();
 }
 
 DocumentSpace DocumentLibraryTree::currentDocument() const
 {
-    for (const DocumentSpace& document : m_contents.documents) {
-        if (document.id == m_documentId) {
-            return document;
-        }
-    }
-    return DocumentSpace();
+    return m_contents.documentById(m_documentId);
 }
 
-// Selects whichever row carries this id. Matched on the id alone: every id in
-// this database is a UUID (CLAUDE.md §6.1), so a folder's can never be a
-// document's, and the caller does not have to say which it has.
 void DocumentLibraryTree::select(const QString& id, bool)
 {
-    for (QTreeWidgetItem* item : DocumentLibraryTreeBuilder::allItems(m_tree)) {
-        if (DocumentLibraryTreeBuilder::nodeOf(item).id == id) {
-            // **Scrolled first, selected second.** Selecting a document
-            // opens it, which rebuilds the tree and deletes this very item,
-            // so touching `item` afterwards reads freed memory — it crashed
-            // the first time the middle column's table of contents was
-            // clicked in a test. setCurrentItem scrolls to what it selects
-            // anyway, so nothing is lost by the order.
-            m_tree->scrollToItem(item);
-            m_tree->setCurrentItem(item);
-            return;
-        }
-    }
+    m_selection->selectById(id);
 }
 
 bool DocumentLibraryTree::selectAdjacentPage(bool forwards)
 {
-    QTreeWidgetItem* next = DocumentLibraryTreeBuilder::adjacentPageRow(
-        m_tree, m_tree->currentItem(), forwards);
-    if (next == nullptr) {
-        return false;
-    }
-    m_tree->setCurrentItem(next);
-    return true;
+    return m_selection->selectAdjacentPage(forwards);
 }
 
 void DocumentLibraryTree::selectPage(const QString& documentId, const QString& pageId)
@@ -300,42 +274,23 @@ QStringList DocumentLibraryTree::trailFor(const DocumentLibraryNode& node) const
 
 void DocumentLibraryTree::applyFilter(const QString& text)
 {
-    // Remembered, because a reload rebuilds every row: without this, adding
-    // a section while the filter was on would show the whole library again
-    // with the box still full.
-    m_filterText = text;
-    DocumentLibraryTreeFilter::apply(m_tree, m_filterText);
+    m_filter.setText(text);
+    m_filter.applyToAll(m_tree);
 }
 
 void DocumentLibraryTree::rowSelected(QTreeWidgetItem* current)
 {
-    // **No row is not a choice** (documents-editor-fixes-spec.md §2.10).
-    // A rebuild empties the tree, and the view finishes laying itself out
-    // on the next turn of the event loop — after the signal block is
-    // lifted — dropping the current row as it goes. Taken for a selection,
-    // that cleared m_documentId and reloaded with nothing open, which fell
-    // back to the library's first row: on screen, clicking a File document
-    // while a section was open landed on that section's manual instead.
-    //
-    // Put back, not merely ignored, or the highlight and the keyboard's
-    // place are lost. m_shown is what reload() last told the screen it was
-    // showing. If the row has genuinely gone — deleted — there is nothing
-    // to restore, and that reload has already said what to show instead.
+    // **No row is not a choice**: Qt drops the current row while it finishes
+    // laying out a rebuilt tree, and that is not the reader choosing
+    // nothing. DocumentLibrarySelection puts it back and says why.
     if (current == nullptr) {
-        if (m_shown.isNone()) {
-            return;
-        }
-        if (QTreeWidgetItem* row = DocumentLibraryTreeBuilder::rowFor(m_tree, m_shown)) {
-            const QSignalBlocker blocker(m_tree); // nothing changed, so nothing to say
-            m_tree->setCurrentItem(row);
-        }
+        m_selection->putTheDroppedRowBack();
         return;
     }
 
     const DocumentLibraryNode node = DocumentLibraryTreeBuilder::nodeOf(current);
 
-    const QString document =
-        node.isPage() ? node.documentId : (node.isDocument() ? node.id : QString());
+    const QString document = node.owningDocumentId();
     if (document != m_documentId) {
         m_documentId = document;
         reload(); // which announces the selection itself

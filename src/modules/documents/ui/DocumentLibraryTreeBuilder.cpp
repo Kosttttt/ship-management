@@ -45,22 +45,6 @@ void DocumentLibraryTreeBuilder::markAs(QTreeWidgetItem* item, DocumentLibraryNo
     item->setData(0, kDocumentIdRole, documentId);
 }
 
-QTreeWidgetItem* DocumentLibraryTreeBuilder::adjacentPageRow(QTreeWidget* tree,
-                                                            QTreeWidgetItem* from,
-                                                            bool forwards)
-{
-    if (tree == nullptr || from == nullptr) {
-        return nullptr;
-    }
-    for (QTreeWidgetItem* at = forwards ? tree->itemBelow(from) : tree->itemAbove(from);
-         at != nullptr; at = forwards ? tree->itemBelow(at) : tree->itemAbove(at)) {
-        if (nodeOf(at).isPage()) {
-            return at;
-        }
-    }
-    return nullptr;
-}
-
 DocumentLibraryNode DocumentLibraryTreeBuilder::nodeOf(const QTreeWidgetItem* item)
 {
     DocumentLibraryNode node;

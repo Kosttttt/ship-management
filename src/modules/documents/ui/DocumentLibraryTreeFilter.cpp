@@ -3,6 +3,11 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 
+void DocumentLibraryTreeFilter::applyToAll(QTreeWidget* tree) const
+{
+    apply(tree, m_text);
+}
+
 void DocumentLibraryTreeFilter::apply(QTreeWidget* tree, const QString& text)
 {
     if (tree == nullptr) {

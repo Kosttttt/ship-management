@@ -24,15 +24,31 @@ class QTreeWidgetItem;
 //
 // Nothing is deleted and nothing is re-read: rows are hidden, so clearing the
 // box puts the tree back exactly as it was, including what was expanded.
+//
+// **It remembers what was typed** (documents-polish-before-import-spec.md
+// §5). A reload rebuilds every row, so the filter has to be put back on the
+// new ones; without that, adding a section while the box was full showed
+// the whole library again with the text still in it. The text was kept by
+// DocumentLibraryTree, which meant the tree held a piece of the filter's
+// state and the filter did not know what it was filtering.
 class DocumentLibraryTreeFilter
 {
 public:
-    // Applies the filter to every row. An empty or blank text shows all of
-    // them again.
+    // What was typed. An empty or blank text shows every row again.
+    void setText(const QString& text) { m_text = text; }
+
+    // Applies it to every row. Called when the text changes and again after
+    // every reload, which is why the text lives here.
+    void applyToAll(QTreeWidget* tree) const;
+
+    // Applies a text to every row, without remembering it. For a caller
+    // with no filter of its own to keep.
     static void apply(QTreeWidget* tree, const QString& text);
 
 private:
     // Hides or shows one row and everything under it; returns whether the
     // row stayed.
     static bool applyTo(QTreeWidgetItem* item, const QString& text);
+
+    QString m_text;
 };

@@ -38,4 +38,8 @@ struct DocumentLibraryContents {
     // The document a node is in: the document itself, or the one a page
     // belongs to. An empty document for a folder.
     DocumentSpace documentOf(const DocumentLibraryNode& node) const;
+
+    // The same by id, for the screen's "which document is open", which
+    // holds an id rather than a row.
+    DocumentSpace documentById(const QString& id) const;
 };

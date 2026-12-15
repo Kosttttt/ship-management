@@ -505,6 +505,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentLibraryReader.cpp
     src/modules/documents/ui/DocumentLibraryContents.h
     src/modules/documents/ui/DocumentLibraryContents.cpp
+    src/modules/documents/ui/DocumentLibrarySelection.h
+    src/modules/documents/ui/DocumentLibrarySelection.cpp
     src/modules/documents/ui/DocumentLibraryTreeBuilder.h
     src/modules/documents/ui/DocumentLibraryTreeBuilder.cpp
     src/modules/documents/ui/DocumentLibraryTreeActions.h

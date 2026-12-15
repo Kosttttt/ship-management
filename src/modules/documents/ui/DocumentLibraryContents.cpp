@@ -24,10 +24,13 @@ QString DocumentLibraryContents::nameOf(const DocumentLibraryNode&     node,
 
 DocumentSpace DocumentLibraryContents::documentOf(const DocumentLibraryNode& node) const
 {
-    const QString wanted = node.isPage() ? node.documentId
-                                         : (node.isDocument() ? node.id : QString());
+    return documentById(node.owningDocumentId());
+}
+
+DocumentSpace DocumentLibraryContents::documentById(const QString& id) const
+{
     for (const DocumentSpace& document : documents) {
-        if (document.id == wanted) {
+        if (document.id == id) {
             return document;
         }
     }
