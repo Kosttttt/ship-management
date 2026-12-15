@@ -47,8 +47,18 @@ public:
     // follows, exposed for a test.
     bool inTable() const;
 
+    // **Reading mode keeps the bar away** even when the cursor is in a
+    // table (documents-polish-before-import-spec.md §3). Asked for here
+    // rather than hidden from outside, because followCursor() runs on
+    // every cursor move and would put it straight back.
+    void setSuppressed(bool suppressed);
+
 private:
     void followCursor();
+
+    // §3: reading mode is on, so the bar stays away whatever the cursor does.
+    bool m_suppressed = false;
+
 
     // Each acts on the table the cursor is in and does nothing when there is
     // none, so an item that somehow stayed enabled cannot crash.

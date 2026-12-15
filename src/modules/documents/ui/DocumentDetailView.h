@@ -69,6 +69,12 @@ public:
     // pointing at and the two cannot drift apart.
     void showRegister();
 
+    // §3 of documents-polish-before-import-spec.md: reading mode, passed
+    // on to the page view, which owns the toolbars and the text. The other
+    // views — the overview, a File document, the register — have no reading
+    // mode of their own and are left alone.
+    void setReadingMode(bool on);
+
 signals:
     // **What the outline should be following** — the page view's own signal
     // when a page is on screen, and nothing at all whenever the middle

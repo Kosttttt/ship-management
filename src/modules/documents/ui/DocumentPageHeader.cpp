@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QFont>
 #include <QHBoxLayout>
+#include <QToolButton>
 #include <QLabel>
 #include <QLineEdit>
 #include <QVBoxLayout>
@@ -43,7 +44,19 @@ DocumentPageHeader::DocumentPageHeader(QWidget* parent)
     titleRow->setContentsMargins(0, 0, 0, 0);
     titleRow->addWidget(m_number);
     titleRow->addWidget(m_title, 1);
+    // §3: Reading mode. Checkable, so its own look says which state the
+    // screen is in without a second label.
+    m_reading = new QToolButton(this);
+    m_reading->setObjectName(QStringLiteral("readingModeButton"));
+    m_reading->setText(tr("Reading mode"));
+    m_reading->setToolTip(tr("Reading mode (F11) — the panels go and the text is "
+                            "centred and a little larger. Esc leaves."));
+    m_reading->setCheckable(true);
+    m_reading->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    connect(m_reading, &QToolButton::clicked, this, &DocumentPageHeader::readingModeToggled);
+
     titleRow->addWidget(m_status);
+    titleRow->addWidget(m_reading);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -121,6 +134,12 @@ void DocumentPageHeader::setStatus(const QString& text, bool failed)
     // Enabled renders as ordinary text, disabled as secondary; a warning
     // should not be the faintest thing on the screen.
     m_status->setEnabled(failed);
+}
+
+void DocumentPageHeader::setReadingMode(bool on)
+{
+    const QSignalBlocker blocker(m_reading);
+    m_reading->setChecked(on);
 }
 
 QString DocumentPageHeader::title() const

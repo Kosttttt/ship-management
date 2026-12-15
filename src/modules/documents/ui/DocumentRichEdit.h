@@ -76,6 +76,28 @@ public:
     // The numbers drawn beside this page's headings, for a test.
     QStringList headingNumbers() const;
 
+    // **Reading mode** (documents-polish-before-import-spec.md §3): the
+    // text centred at about 80 characters and set a little larger. Off, it
+    // goes back to exactly what it was.
+    //
+    // Here and not in a style sheet, because the width has to be worked out
+    // from the font actually in use and recomputed whenever the widget is
+    // resized, and because the heading-number strip already owns the left
+    // viewport margin and the two must agree.
+    void setReadingMode(bool on);
+    bool isReadingMode() const { return m_readingMode; }
+
+    // The gutters reading mode leaves, and the strip's width. QTextEdit
+    // keeps viewportMargins() protected; a test has to be able to see that
+    // the text really is centred rather than merely narrower.
+    QMargins textMargins() const { return viewportMargins(); }
+
+    // How wide reading mode's gutter is, so the heading-number strip can
+    // move in with the text: numbers left at the window's edge, with the
+    // headings they belong to a hand's width away, would be worse than no
+    // numbers at all.
+    int readingGutter() const { return m_gutter; }
+
     // The computed number of the heading the cursor is in, for §2's Copy
     // reference. Empty when there is none above the cursor.
     QString headingNumberAtCursor() const;
@@ -95,6 +117,10 @@ signals:
     void contextMenuBuilding(QMenu* menu);
 
 protected:
+    // §3: the reading column is a share of the width, so it is worked out
+    // again whenever the width changes.
+    void resizeEvent(QResizeEvent* event) override;
+
     // Where paste is cleaned (§6.1).
     void insertFromMimeData(const QMimeData* source) override;
 
@@ -116,6 +142,20 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    void applyMargins();
+
+    // §3: on, and the text size to go back to. -1 until first asked, so
+    // the widget's own size is whatever the style gave it.
+    bool   m_readingMode     = false;
+    qreal  m_normalPointSize = -1;
+
+    // What the heading-number strip asked for, kept so reading mode's
+    // gutters can be added to it rather than replace it.
+    int    m_numbersWidth    = 0;
+
+    // The gutter applyMargins() last worked out, asked for by the strip.
+    int    m_gutter          = 0;
+
     // Pulls `data:` pictures out of pasted HTML into the image store and
     // rewrites the HTML to refer to them, so a paste from a web page or a
     // modern Word keeps its pictures instead of leaving dead references.

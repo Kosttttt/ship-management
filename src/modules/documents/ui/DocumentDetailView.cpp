@@ -109,6 +109,11 @@ void DocumentDetailView::showNothing(const QString& message)
     emit outlineSourceChanged(nullptr, QString(), SpaceKind::Unset);
 }
 
+void DocumentDetailView::setReadingMode(bool on)
+{
+    m_pageView->setReadingMode(on);
+}
+
 void DocumentDetailView::showRegister()
 {
     m_stack->setCurrentIndex(kRegisterPage);

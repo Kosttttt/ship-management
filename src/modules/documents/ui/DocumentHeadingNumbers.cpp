@@ -101,6 +101,11 @@ int DocumentHeadingNumbers::widthNeeded() const
     return widest + kGap;
 }
 
+void DocumentHeadingNumbers::reposition()
+{
+    setGeometry(m_editor->readingGutter(), 0, width(), m_editor->viewport()->height());
+}
+
 void DocumentHeadingNumbers::layOut()
 {
     const int width = widthNeeded();
@@ -109,7 +114,7 @@ void DocumentHeadingNumbers::layOut()
     // never sits over a word.
     m_editor->reserveLeftMargin(width);
 
-    setGeometry(0, 0, width, m_editor->viewport()->height());
+    setGeometry(m_editor->readingGutter(), 0, width, m_editor->viewport()->height());
     setVisible(width > 0);
     update();
 }

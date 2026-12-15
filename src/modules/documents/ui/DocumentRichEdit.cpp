@@ -268,7 +268,62 @@ int DocumentRichEdit::headingNumbersWidth() const
     return m_headingNumbers->widthNeeded();
 }
 
+// **The strip's width and reading mode's gutters, together.** Both want the
+// left viewport margin, so one function sets it and each caller only says
+// what it needs.
 void DocumentRichEdit::reserveLeftMargin(int pixels)
 {
-    setViewportMargins(pixels, 0, 0, 0);
+    m_numbersWidth = pixels;
+    applyMargins();
+}
+
+void DocumentRichEdit::resizeEvent(QResizeEvent* event)
+{
+    QTextEdit::resizeEvent(event);
+    applyMargins();
+}
+
+void DocumentRichEdit::setReadingMode(bool on)
+{
+    if (m_readingMode == on) {
+        return;
+    }
+    m_readingMode = on;
+
+    // A little larger, not a different face: §3 asks for "slightly larger
+    // type", and a manual read on watch is read at arm's length. The base
+    // size is remembered rather than stepped, so turning it on and off ten
+    // times does not grow the text ten times.
+    QFont base = font();
+    if (m_normalPointSize <= 0) {
+        m_normalPointSize = base.pointSizeF();
+    }
+    base.setPointSizeF(on ? m_normalPointSize * 1.15 : m_normalPointSize);
+    setFont(base);
+
+    applyMargins();
+}
+
+// Reading mode centres the text in a column about 80 characters wide — the
+// width a line can be read across without the eye losing its place — and
+// leaves the rest as gutter. Off, there is no gutter and the only margin is
+// the heading-number strip's.
+void DocumentRichEdit::applyMargins()
+{
+    int gutter = 0;
+    if (m_readingMode) {
+        const int wanted    = QFontMetrics(font()).averageCharWidth() * 80;
+        const int available = width() - m_numbersWidth;
+        gutter              = qMax(0, (available - wanted) / 2);
+    }
+    m_gutter = gutter;
+    setViewportMargins(m_numbersWidth + gutter, 0, gutter, 0);
+
+    // The strip moves in with the text. Only its position: its width was
+    // settled by whatever last called reserveLeftMargin(), and asking for
+    // it again from here would call back into this function.
+    if (m_headingNumbers != nullptr) {
+        // Null during construction: a resize arrives before the strip exists.
+        m_headingNumbers->reposition();
+    }
 }

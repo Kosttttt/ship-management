@@ -125,9 +125,15 @@ bool DocumentTableTools::inTable() const
 // §3: "when the cursor is in a table a small bar appears under the toolbar".
 // It is the appearing that matters: the old four buttons were always there
 // and usually did nothing.
+void DocumentTableTools::setSuppressed(bool suppressed)
+{
+    m_suppressed = suppressed;
+    followCursor();
+}
+
 void DocumentTableTools::followCursor()
 {
-    const bool  inside = inTable();
+    const bool  inside = inTable() && !m_suppressed;
     QTextTable* table  = inside ? editableTableAt(m_editor->textCursor()) : nullptr;
 
     m_bar->setVisible(inside);

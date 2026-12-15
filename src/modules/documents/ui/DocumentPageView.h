@@ -101,6 +101,18 @@ public:
     // Tests run autosave on a few milliseconds rather than three seconds.
     DocumentAutosave* autosave() const;
 
+    // **Reading mode** (documents-polish-before-import-spec.md §3): the
+    // toolbars go and the text is centred and set larger. The header line
+    // stays — a reader who cannot see which revision they are reading is
+    // worse off than one with a narrow column.
+    //
+    // §3: "Editing still works in reading mode", so the editor is left
+    // editable and autosave carries on. The toolbar comes back when the
+    // reader leaves reading mode, not while the cursor is in a table —
+    // reading mode is for reading and for typing plain text.
+    void setReadingMode(bool on);
+    bool isReadingMode() const { return m_readingMode; }
+
 signals:
     // §7: the page on screen changed, so the outline has a new document to
     // follow — or none, when nothing is selected. The number prefix is what
@@ -125,6 +137,10 @@ signals:
     // That redraw is not a new session, and treating it as one would have
     // every autosave keep a copy of the draft it had just written.
     void editingSessionChanged(const QString& leftPageId, const QString& openedPageId);
+
+    // §3: the Reading mode button was pressed. The screen decides, because
+    // the tree and the side panels are its, not this view's.
+    void readingModeToggleRequested();
 
     // §2 of documents-polish-before-import-spec.md: a reference was put on
     // the clipboard. The screen says "Copied" somewhere the reader will
@@ -160,6 +176,10 @@ private:
     // is the last moment anything can be written.
     void requestDraftSave();
 
+    // §3: hides the toolbars and sets the text wide, from whatever
+    // m_readingMode is now.
+    void applyReadingMode();
+
     bool leaveCurrentPage();
 
     void showPreview();
@@ -184,6 +204,9 @@ private:
     // here, because this is where the document and the page's number are
     // known.
     DocumentReferenceCopier* m_references = nullptr;
+
+    // §3: on. Kept so a page opened while reading mode is on opens in it.
+    bool m_readingMode = false;
 
     DocumentPageState m_state;
     DocumentSpace     m_space;

@@ -408,6 +408,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentDiffMarks.cpp
     src/modules/documents/ui/DocumentDiffRenderer.h
     src/modules/documents/ui/DocumentDiffRenderer.cpp
+    src/modules/documents/ui/DocumentReadingMode.h
+    src/modules/documents/ui/DocumentReadingMode.cpp
     src/modules/documents/ui/DocumentReferenceCopier.h
     src/modules/documents/ui/DocumentReferenceCopier.cpp
     src/modules/documents/ui/DocumentRevisionRows.h

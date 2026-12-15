@@ -266,6 +266,17 @@ void DocumentLibraryTree::select(const QString& id, bool)
     }
 }
 
+bool DocumentLibraryTree::selectAdjacentPage(bool forwards)
+{
+    QTreeWidgetItem* next = DocumentLibraryTreeBuilder::adjacentPageRow(
+        m_tree, m_tree->currentItem(), forwards);
+    if (next == nullptr) {
+        return false;
+    }
+    m_tree->setCurrentItem(next);
+    return true;
+}
+
 void DocumentLibraryTree::selectPage(const QString& documentId, const QString& pageId)
 {
     if (documentId != m_documentId) {

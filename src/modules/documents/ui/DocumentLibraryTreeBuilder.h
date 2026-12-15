@@ -59,6 +59,16 @@ public:
     // What is in one item, and how to put it there.
     static DocumentLibraryNode nodeOf(const QTreeWidgetItem* item);
 
+    // **The next or previous row that is a page**, in the order the rows
+    // are drawn, for §3's Ctrl+PageDown and Ctrl+PageUp
+    // (documents-polish-before-import-spec.md). Null at either end.
+    //
+    // itemBelow/itemAbove rather than a walk of the children, because they
+    // are what the reader sees: a folded document's sections are not next,
+    // they are not there.
+    static QTreeWidgetItem* adjacentPageRow(QTreeWidget* tree, QTreeWidgetItem* from,
+                                            bool forwards);
+
     // **The "+ Add section" row** (documents-editor-redesign-spec.md §8):
     // the document it would add to, or empty for every other row. Asked by
     // the tree when a row is clicked, because clicking this one is not

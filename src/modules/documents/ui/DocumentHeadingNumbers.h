@@ -56,6 +56,12 @@ public:
     // numbered at all, and then Copy reference cites the page itself.
     QString numberAt(const QTextCursor& cursor) const;
 
+    // Moves the strip to the left edge of the text column, which reading
+    // mode shifts inwards (documents-polish-before-import-spec.md §3).
+    // Position only — the width is whatever was last reserved, and asking
+    // for it again here would call back into the editor.
+    void reposition();
+
     // The numbers against the headings, top to bottom — what is painted,
     // for a test and for whatever prints the page later.
     QStringList numbers() const;

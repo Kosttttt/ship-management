@@ -51,6 +51,11 @@ DocumentPageView::DocumentPageView(DocumentImageStore& images, QWidget* parent)
     connect(m_references, &DocumentReferenceCopier::copied, this,
             &DocumentPageView::referenceCopied);
 
+    // §3: the header's button asks the screen, which owns the panels too —
+    // this view can only hide its own furniture.
+    connect(m_header, &DocumentPageHeader::readingModeToggled, this,
+            &DocumentPageView::readingModeToggleRequested);
+
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(m_breadcrumb);
     layout->addWidget(m_header);
@@ -226,9 +231,31 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
                                             ? m_header->title()
                                             : state.page.draftTitle);
 
+    // §3: a page opened while reading mode is on opens in it — the toolbar
+    // was just rebuilt from the page's state, which knows nothing of it.
+    applyReadingMode();
+
     // §7: the outline follows whichever view the page landed in, and
     // numbers its headings from this page's number.
     emit outlineSourceChanged(currentEditor(), numberPrefix, space.kind);
+}
+
+void DocumentPageView::setReadingMode(bool on)
+{
+    m_readingMode = on;
+    applyReadingMode();
+}
+
+// Applied here rather than only when it is switched, because a page opened
+// while reading mode is on must open in it: showPage() rebuilds the
+// toolbar from the page's own state and would otherwise bring it back.
+void DocumentPageView::applyReadingMode()
+{
+    m_toolbar->setVisible(!m_readingMode);
+    m_header->setReadingMode(m_readingMode);
+    m_breadcrumb->setVisible(!m_readingMode);
+    m_views->editorPage()->setReadingMode(m_readingMode);
+    m_views->reader()->setReadingMode(m_readingMode);
 }
 
 void DocumentPageView::showPreview()

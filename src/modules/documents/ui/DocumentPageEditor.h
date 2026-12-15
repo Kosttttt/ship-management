@@ -40,6 +40,18 @@ public:
     // methods would say less.
     DocumentRichEdit* editor() const { return m_editor; }
 
+    // Its toolbar, for the contextual table bar — §3 of the polish round
+    // asks whether that bar returns inside reading mode, and a test must be
+    // able to look.
+    DocumentEditorToolbar* toolbar() const { return m_toolbar; }
+
+    // §3 of documents-polish-before-import-spec.md: in reading mode the
+    // icon toolbar and the table bar go, and the text is centred and set
+    // larger. Typing still works — §3 says editing is not disabled, only
+    // the furniture is.
+    void setReadingMode(bool on);
+    bool isReadingMode() const { return m_readingMode; }
+
     // Whether anything has been typed since startFrom() — compared against
     // what the editor opened on rather than tracked with a flag, so text that
     // was typed and then undone counts as no change.
@@ -61,6 +73,10 @@ protected:
 private:
     DocumentRichEdit*      m_editor  = nullptr;
     DocumentEditorToolbar* m_toolbar = nullptr;
+
+    // §3: reading mode is on, so the table bar must stay hidden even when
+    // the cursor enters a table.
+    bool m_readingMode = false;
 
     // What startFrom() opened on, for hasUnsavedEdits().
     QString m_openedContent;

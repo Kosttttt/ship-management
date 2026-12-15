@@ -36,6 +36,7 @@ class DocumentHistoryActions;
 class DocumentHistoryReader;
 class DocumentImageStore;
 class DocumentLibraryPanel;
+class DocumentReadingMode;
 class DocumentLibraryScope;
 class DocumentLibrarySelector;
 class DocumentLibraryTree;
@@ -160,6 +161,9 @@ private:
 
     DocumentLibrarySelector* m_selector     = nullptr;
     DocumentLibraryTree*     m_tree         = nullptr;
+    // §3 of documents-polish-before-import-spec.md: reading mode.
+    DocumentReadingMode*     m_reading      = nullptr;
+
     DocumentLibraryPanel*    m_libraryPanel = nullptr;
     DocumentDetailView*      m_detail       = nullptr;
     DocumentAttachmentPanel* m_attachmentPanel = nullptr;

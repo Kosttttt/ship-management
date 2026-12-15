@@ -18,6 +18,7 @@
 #include "modules/documents/ui/DocumentFileWiring.h"
 #include "modules/documents/ui/DocumentPageWiring.h"
 #include "modules/documents/ui/DocumentColumnLayout.h"
+#include "modules/documents/ui/DocumentReadingMode.h"
 #include "modules/documents/ui/DocumentControlWiring.h"
 #include "modules/documents/ui/DocumentDetailPresenter.h"
 #include "modules/documents/ui/DocumentDetailView.h"
@@ -38,6 +39,7 @@
 
 #include <QMessageBox>
 #include <QSplitter>
+#include <QShortcut>
 #include <QVBoxLayout>
 
 #include <optional>
@@ -96,6 +98,43 @@ DocumentsWidget::DocumentsWidget(
     // §6: where the columns are, and how a folded one comes back, all in one
     // place beside this screen.
     m_columns = new DocumentColumnLayout(splitter, m_libraryPanel, m_sideColumn);
+
+    // §3 of documents-polish-before-import-spec.md: reading mode. The
+    // controller hides the columns; the detail view hides its own
+    // furniture; the header's button and F11 both reach the same toggle.
+    m_reading = new DocumentReadingMode(m_libraryPanel, m_sideColumn, m_detail, this);
+    connect(m_detail->pageView(), &DocumentPageView::readingModeToggleRequested,
+            m_reading, &DocumentReadingMode::toggle);
+
+    // F11 on the screen rather than on a widget: in reading mode the focus
+    // is in the text, and a shortcut on the tree would be unreachable.
+    // Esc only ever leaves (DocumentReadingMode::leave), so pressing it to
+    // close something else cannot drop a reader into reading mode.
+    auto* toggleReading = new QShortcut(QKeySequence(Qt::Key_F11), this);
+    toggleReading->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(toggleReading, &QShortcut::activated, m_reading, &DocumentReadingMode::toggle);
+
+    auto* leaveReading = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    leaveReading->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(leaveReading, &QShortcut::activated, m_reading, &DocumentReadingMode::leave);
+
+    // §3: "Ctrl+PageDown and Ctrl+PageUp move to the next and previous
+    // section". Not only in reading mode — a reader working through a
+    // manual wants them either way, and a key that works in one mode and
+    // not the other is a key nobody trusts.
+    auto* nextSection = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageDown), this);
+    nextSection->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(nextSection, &QShortcut::activated, this,
+            [this] { m_tree->selectAdjacentPage(/*forwards=*/true); });
+
+    auto* previousSection = new QShortcut(QKeySequence(Qt::CTRL | Qt::Key_PageUp), this);
+    previousSection->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(previousSection, &QShortcut::activated, this,
+            [this] { m_tree->selectAdjacentPage(/*forwards=*/false); });
+
+    // Last, after the widgets are laid out: restoring it from the
+    // constructor would hide columns a splitter has not sized yet.
+    m_reading->restoreRemembered();
 
     // §7: the outline follows the page on screen. The page view says when
     // that changes, because it is the one place that knows which of its two

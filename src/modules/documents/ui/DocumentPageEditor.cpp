@@ -40,6 +40,19 @@ DocumentPageEditor::DocumentPageEditor(DocumentImageStore& images, QWidget* pare
     });
 }
 
+void DocumentPageEditor::setReadingMode(bool on)
+{
+    // The icon bar and the contextual table bar both go. The table bar is
+    // asked for explicitly rather than left to follow the cursor: §3 wants
+    // the report to say whether it comes back inside reading mode, and the
+    // answer is no — it is hidden while reading mode is on and returns
+    // when the reader leaves.
+    m_toolbar->bar()->setVisible(!on);
+    m_toolbar->tableTools()->setSuppressed(on);
+    m_readingMode = on;
+    m_editor->setReadingMode(on);
+}
+
 void DocumentPageEditor::startFrom(const QString& content)
 {
     m_opening = true;

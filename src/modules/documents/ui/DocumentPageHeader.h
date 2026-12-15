@@ -8,6 +8,7 @@
 
 class QLabel;
 class QLineEdit;
+class QToolButton;
 
 // **The top of a page**: the controlled-document line, the title you type
 // straight into, and what autosave has to say about it
@@ -60,7 +61,16 @@ public:
     QString headerLine() const;
     QString statusText() const;
 
+    // §3 of documents-polish-before-import-spec.md: the Reading mode
+    // button shows which state the screen is in, so there is always
+    // something on screen to turn it off with — the mistake §1 of the
+    // discoverability round was about (a fold with no way back).
+    void setReadingMode(bool on);
+
 signals:
+    // §3: the button was pressed.
+    void readingModeToggled();
+
     // The title box was typed in. Autosave treats this exactly like a change
     // in the body: a renamed section is a changed draft.
     void titleEdited();
@@ -70,4 +80,9 @@ private:
     QLabel*    m_number     = nullptr;
     QLineEdit* m_title      = nullptr;
     QLabel*    m_status     = nullptr;
+
+    // §3: Reading mode, beside the status. In the header rather than in
+    // the toolbar because the toolbar is one of the things reading mode
+    // hides, and a button that hides itself is no way back.
+    QToolButton* m_reading = nullptr;
 };

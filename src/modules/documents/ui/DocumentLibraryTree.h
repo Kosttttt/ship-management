@@ -136,6 +136,19 @@ public:
     // reads as saying what it double-clicked.
     void select(const QString& id, bool isFolder);
 
+    // **The next or previous section**, for §3's Ctrl+PageDown and
+    // Ctrl+PageUp (documents-polish-before-import-spec.md). Walks the rows
+    // as they are drawn and stops at the next one that is a page, so a
+    // reader works through a manual in the order it is written, nesting
+    // and all. Does nothing at either end, which is the honest answer.
+    //
+    // Here because the order of the sections *is* the tree — it is the one
+    // place that knows what follows what, folds included.
+    //
+    // Returns whether it moved, so the caller can leave the key to Qt when
+    // there was nowhere to go.
+    bool selectAdjacentPage(bool forwards);
+
     // The breadcrumb for what is selected (§5).
     QStringList trail() const;
 
