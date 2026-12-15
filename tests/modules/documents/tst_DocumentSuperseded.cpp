@@ -129,7 +129,7 @@ void TestDocumentSuperseded::pageHistoryMarksEveryOlderRevision()
     QVERIFY(s.pages.findById(pageId, &page));
     QVERIFY(page.has_value());
 
-    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets);
+    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets, s.snapshots, s.pages);
     QVERIFY2(dialog.showFor(*page, QStringLiteral("Circular 01"), /*manualSpace=*/false,
                             /*editable=*/true),
              qPrintable(dialog.errorString()));

@@ -80,7 +80,7 @@ void TestDocumentHistoryUi::theHistoryTableShowsEveryRevisionNewestFirst()
     std::optional<DocumentPage> page;
     QVERIFY(s.pages.findById(chapter, &page));
 
-    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets);
+    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets, s.snapshots, s.pages);
     QVERIFY2(dialog.showFor(*page, QStringLiteral("Chapter 5"), /*manualSpace=*/true,
                             /*editable=*/true),
              qPrintable(dialog.errorString()));
@@ -141,7 +141,7 @@ void TestDocumentHistoryUi::aCollectionSpaceHasNoManualRevColumn()
     std::optional<DocumentPage> page;
     QVERIFY(s.pages.findById(pageId, &page));
 
-    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets);
+    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets, s.snapshots, s.pages);
     QVERIFY(dialog.showFor(*page, QStringLiteral("Circular 01"), /*manualSpace=*/false,
                            /*editable=*/true));
 
@@ -168,7 +168,7 @@ void TestDocumentHistoryUi::restoreFromTheDialogWritesTheDraft()
     QVERIFY(s.pages.findById(pageId, &page));
     QVERIFY2(!page->hasDraft(), "published, so nothing to confirm away");
 
-    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets);
+    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets, s.snapshots, s.pages);
     QVERIFY(dialog.showFor(*page, QStringLiteral("Circular 01"), false, /*editable=*/true));
 
     // Rev 1, the oldest, which is the interesting one to put back.
@@ -208,7 +208,7 @@ void TestDocumentHistoryUi::restoreIsGreyedOnAReadOnlySpace()
     std::optional<DocumentPage> page;
     QVERIFY(s.pages.findById(pageId, &page));
 
-    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets);
+    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets, s.snapshots, s.pages);
     QVERIFY(dialog.showFor(*page, QStringLiteral("Circular 01"), false, /*editable=*/false));
 
     // Reading is allowed; restoring is not (§5). The service refuses it as

@@ -7,6 +7,7 @@ class DocumentAttachmentRepository;
 class DocumentAttachmentSets;
 class DocumentAttachmentVersions;
 class DocumentHistoryReader;
+class DocumentDraftSnapshots;
 class DocumentPageRepository;
 class QSqlDatabase;
 
@@ -29,13 +30,24 @@ public:
     DocumentRestorer(QSqlDatabase& database, DocumentPageRepository& pages,
                      DocumentHistoryReader& history, DocumentAttachmentRepository& attachments,
                      DocumentAttachmentRemovals& removals, DocumentAttachmentSets& sets,
-                     DocumentAttachmentVersions& versions);
+                     DocumentAttachmentVersions& versions,
+                     DocumentDraftSnapshots&     snapshots);
 
     // Copies that revision's title and content into its page's draft,
     // replacing whatever draft was there. Whether to ask first is the
     // screen's business, which is why this takes no "confirmed" flag — a
     // service that trusted one would be a service that could be told not to
     // ask.
+    //
+    // **The draft it replaces is kept first**
+    // (documents-polish-before-import-spec.md §1). Restoring used to be
+    // the one action that could throw away unpublished work outright —
+    // the dialog warned about it and that was all. Now the copy goes in
+    // ahead of the write, so changing your mind costs nothing.
+    //
+    // Here and not in the dialog, because it is a rule and not a courtesy:
+    // every route that restores goes through this one function
+    // (CLAUDE.md §4 rule 3).
     //
     // Pictures need nothing copied: the revision refers to images that are
     // still there, because `document_image` is never changed (§5).
@@ -56,5 +68,9 @@ private:
     DocumentAttachmentRemovals&   m_removals;
     DocumentAttachmentSets&       m_sets;
     DocumentAttachmentVersions&   m_versions;
+
+    // §1: the earlier copies of the draft, so a restore keeps what it
+    // replaces.
+    DocumentDraftSnapshots&       m_snapshots;
     QString                       m_errorString;
 };

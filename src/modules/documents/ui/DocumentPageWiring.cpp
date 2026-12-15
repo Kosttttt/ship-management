@@ -26,6 +26,19 @@ DocumentPageWiring::DocumentPageWiring(DocumentPageView*        view,
     connect(view, &DocumentPageView::draftSaveRequested, this,
             &DocumentPageWiring::saveDraftFor);
 
+    // §1 of documents-polish-before-import-spec.md: the editing session a
+    // snapshot's "before editing" copy belongs to. The view is the one
+    // place that knows a different page is on screen.
+    connect(view, &DocumentPageView::editingSessionChanged, this,
+            [this](const QString& left, const QString& opened) {
+                if (!left.isEmpty()) {
+                    m_pageActions->endEditingSession(left);
+                }
+                if (!opened.isEmpty()) {
+                    m_pageActions->startEditingSession(opened);
+                }
+            });
+
     // §2: a page whose save keeps failing, where the reader chose to stay
     // with the work rather than lose it.
     connect(view, &DocumentPageView::returnToPageRequested, this,

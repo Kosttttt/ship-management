@@ -396,3 +396,7 @@ target_compile_definitions(tst_DocumentWording PRIVATE
 add_ship_test(tst_DocumentSettingsTab
     modules/documents/tst_DocumentSettingsTab.cpp ShipDocuments ShipWidgets)
 ship_add_migrations(tst_DocumentSettingsTab)
+
+add_ship_test(tst_DocumentDraftSnapshots
+    modules/documents/tst_DocumentDraftSnapshots.cpp ShipDocuments)
+ship_add_migrations(tst_DocumentDraftSnapshots)

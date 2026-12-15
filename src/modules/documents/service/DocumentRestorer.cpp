@@ -7,6 +7,7 @@
 #include "modules/documents/data/DocumentAttachmentVersions.h"
 #include "modules/documents/data/DocumentHistoryReader.h"
 #include "modules/documents/data/DocumentPageRepository.h"
+#include "modules/documents/service/DocumentDraftSnapshots.h"
 
 #include <QHash>
 
@@ -17,7 +18,8 @@ DocumentRestorer::DocumentRestorer(QSqlDatabase& database, DocumentPageRepositor
                                    DocumentAttachmentRepository& attachments,
                                    DocumentAttachmentRemovals&   removals,
                                    DocumentAttachmentSets&       sets,
-                                   DocumentAttachmentVersions&   versions)
+                                   DocumentAttachmentVersions&   versions,
+                                   DocumentDraftSnapshots&       snapshots)
     : m_database(database)
     , m_pages(pages)
     , m_history(history)
@@ -25,6 +27,7 @@ DocumentRestorer::DocumentRestorer(QSqlDatabase& database, DocumentPageRepositor
     , m_removals(removals)
     , m_sets(sets)
     , m_versions(versions)
+    , m_snapshots(snapshots)
 {
 }
 
@@ -76,6 +79,14 @@ bool DocumentRestorer::restoreIntoDraft(const QString& pageRevisionId)
     TransactionScope transaction(m_database);
     if (!transaction.isOpen()) {
         m_errorString = QStringLiteral("The revision could not be restored: no transaction.");
+        return false;
+    }
+
+    // §1: what the draft says now, before it is replaced. Inside the
+    // transaction, so a restore that fails halfway leaves neither the copy
+    // nor the new draft.
+    if (!m_snapshots.take(page->id, DraftSnapshotReason::BeforeRestoring)) {
+        m_errorString = m_snapshots.errorString();
         return false;
     }
 

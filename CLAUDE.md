@@ -152,6 +152,28 @@ offline. They cannot be retrofitted later.
    date, not an instant.
 4. **Soft delete only.** Set `is_deleted = 1`. Never `DELETE FROM`. Reason: a
    deletion must replicate to the other side, and audit trails must survive.
+
+   **The one exception: `document_page_draft_snapshot`.** That table holds the
+   last five copies of a page's *unpublished* draft, so that pasting over a
+   section and clicking away can be undone
+   (`docs/documents-polish-before-import-spec.md` §1). When a sixth is
+   written the oldest is removed with a real `DELETE`, in
+   `DocumentDraftSnapshotRepository::deleteOldestBeyondLimit()`, and nowhere
+   else in this program is that permitted.
+
+   The two reasons for the rule do not apply to it. These rows are **local
+   working copies**: they are never synchronised to the other side and are
+   never part of a package, so there is no deletion for the other side to
+   learn about. And they are not a record of anything — the audit trail of
+   what a document *said* is `document_page_revision`, which is immutable and
+   soft-deleted like everything else. A rolling buffer of five that in fact
+   grew forever would be a buffer that helps nobody, and a soft-deleted row
+   that nothing ever purges is the same thing wearing a flag.
+
+   Chosen by the developer over the alternative of soft-deleting the oldest
+   and purging after 30 days, on 15 Dec 2026. An exception written down is
+   better than a rule quietly bent.
+
 5. **Every table carries these columns:**
 
 ```sql

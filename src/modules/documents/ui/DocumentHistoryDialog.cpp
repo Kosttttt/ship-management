@@ -2,13 +2,13 @@
 
 #include "modules/documents/domain/DocumentWords.h"
 
-#include "core/HouseDate.h"
-
 #include "modules/documents/domain/DocumentRevisionLine.h"
 
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/service/DocumentRestorer.h"
+#include "modules/documents/ui/DocumentDraftHistoryPanel.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
+#include "modules/documents/ui/DocumentRevisionRows.h"
 
 #include "modules/documents/ui/DocumentWidgetState.h"
 
@@ -22,26 +22,19 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-namespace {
-
-QString formatDate(const QDateTime& utc)
-{
-    // Stored UTC, shown local (CLAUDE.md §6.2).
-    return HouseDate::text(utc.toLocalTime().date());
-}
-
-} // namespace
-
 DocumentHistoryDialog::DocumentHistoryDialog(DocumentHistoryReader& history,
                                              DocumentRestorer&      restorer,
                                              DocumentImageStore&     images,
-                                             DocumentAttachmentSets& sets, QWidget* parent)
+                                             DocumentAttachmentSets& sets,
+                                             DocumentDraftSnapshots& snapshots,
+                                             DocumentPageRepository& pages, QWidget* parent)
     : QDialog(parent)
     , m_history(history)
     , m_restorer(restorer)
     , m_images(images)
     , m_sets(sets)
     , m_comparisons(sets, images, this)
+    , m_drafts(new DocumentDraftHistoryPanel(snapshots, pages, images, this))
 {
     setObjectName(QStringLiteral("documentHistoryDialog"));
     setModal(true);
@@ -80,6 +73,9 @@ DocumentHistoryDialog::DocumentHistoryDialog(DocumentHistoryReader& history,
     connect(closeBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     auto* layout = new QVBoxLayout(this);
+    // §1: above the published revisions. The group hides itself when the
+    // page has no earlier drafts, which is most pages.
+    layout->addWidget(m_drafts);
     layout->addWidget(m_table, 1);
     layout->addLayout(buttonRow);
     layout->addWidget(closeBox);
@@ -95,7 +91,7 @@ DocumentHistoryDialog::DocumentHistoryDialog(DocumentHistoryReader& history,
         m_comparisons.compareWithAnother(
             m_entries, selectedRows(),
             [this](const DocumentHistoryReader::PageHistoryEntry& entry) {
-                return describe(entry);
+                return DocumentRevisionRows::describe(entry, m_manualSpace);
             });
     });
     connect(m_restoreButton, &QPushButton::clicked, this,
@@ -117,6 +113,11 @@ bool DocumentHistoryDialog::showFor(const DocumentPage& page, const QString& pag
         return false;
     }
 
+    if (!m_drafts->showFor(page, pageTitle, editable)) {
+        m_errorString = m_drafts->errorString();
+        return false;
+    }
+
     fillTable();
     updateButtons();
     return true;
@@ -124,56 +125,12 @@ bool DocumentHistoryDialog::showFor(const DocumentPage& page, const QString& pag
 
 void DocumentHistoryDialog::fillTable()
 {
-    QStringList headers{tr("Rev")};
-    if (m_manualSpace) {
-        headers.append(tr("Manual rev"));
-    }
-    headers << tr("Date") << tr("By") << tr("Status") << tr("Note");
+    DocumentRevisionRows::fill(m_table, m_entries, m_manualSpace);
+}
 
-    m_table->clear();
-    m_table->setColumnCount(headers.size());
-    m_table->setHorizontalHeaderLabels(headers);
-    m_table->setRowCount(m_entries.size());
-
-    for (int row = 0; row < m_entries.size(); ++row) {
-        const DocumentPageRevision& revision = m_entries.at(row).revision;
-
-        int column = 0;
-        m_table->setItem(row, column++,
-                         new QTableWidgetItem(QString::number(revision.number)));
-        if (m_manualSpace) {
-            // **Rev 0 is a revision** (document-control-register-spec.md §6):
-            // the cell is empty only when there is genuinely no manual
-            // revision behind this page, not when its number happens to be
-            // zero. Reading it as "nothing" left the first revision of every
-            // document created from that step on with a blank cell where its
-            // revision should be.
-            const std::optional<int>& manual = m_entries.at(row).manualNumber;
-            m_table->setItem(row, column++,
-                             new QTableWidgetItem(manual.has_value()
-                                                      ? DocumentRevisionLine::label(*manual)
-                                                      : QString()));
-        }
-        m_table->setItem(row, column++,
-                         new QTableWidgetItem(formatDate(revision.publishedAtUtc)));
-        m_table->setItem(row, column++, new QTableWidgetItem(revision.createdBy));
-
-        // document-control-register-spec.md §3.3, §3.4: a revision is either
-        // Current — the latest, which is row 0 — or superseded, and an older
-        // one says by which. Marked in words rather than left to the reader
-        // to work out from the order: an auditor looking at a printed history
-        // has no order to work from.
-        m_table->setItem(row, column++, new QTableWidgetItem(statusOf(row)));
-
-        m_table->setItem(row, column++,
-                         new QTableWidgetItem(m_entries.at(row).shownNote()));
-    }
-
-    m_table->horizontalHeader()->setStretchLastSection(true);
-    m_table->resizeColumnsToContents();
-    if (!m_entries.isEmpty()) {
-        m_table->selectRow(0); // the revision in force, which is what a reader wants first
-    }
+bool DocumentHistoryDialog::didRestore() const
+{
+    return m_restored || m_drafts->didRestore();
 }
 
 QList<int> DocumentHistoryDialog::selectedRows() const
@@ -204,36 +161,6 @@ void DocumentHistoryDialog::updateButtons()
                    : tr("This space is managed at the office and is read-only here."));
 }
 
-QString DocumentHistoryDialog::statusOf(int row) const
-{
-    if (row <= 0) {
-        return tr("Current");
-    }
-
-    // The current revision is row 0, whatever its number; its effective date
-    // when it has one, and the day it was published otherwise (§3.4).
-    const DocumentHistoryReader::PageHistoryEntry& current = m_entries.first();
-    const int number = m_manualSpace && current.manualNumber.has_value()
-                           ? *current.manualNumber
-                           : current.revision.number;
-    const QDate when = current.revision.effectiveDate.isValid()
-                           ? current.revision.effectiveDate
-                           : current.revision.publishedAtUtc.toLocalTime().date();
-    return DocumentRevisionLine::supersededBy(number, when);
-}
-
-QString DocumentHistoryDialog::describe(
-    const DocumentHistoryReader::PageHistoryEntry& entry) const
-{
-    // "Rev 8" in a manual, "Rev 3" of the page in a collection — the number
-    // the reader of that space recognises.
-    const int number = m_manualSpace && entry.manualNumber.has_value()
-                           ? *entry.manualNumber
-                           : entry.revision.number;
-    return tr("%1 (%2)")
-        .arg(DocumentRevisionLine::label(number), formatDate(entry.revision.publishedAtUtc));
-}
-
 void DocumentHistoryDialog::viewSelected()
 {
     const QList<int> rows = selectedRows();
@@ -254,7 +181,8 @@ void DocumentHistoryDialog::viewSelected()
     }
 
     DocumentRevisionDialog* dialog = DocumentRevisionDialog::view(
-        tr("%1 — %2").arg(entry.revision.title, describe(entry)), entry.revision.title,
+        tr("%1 — %2").arg(entry.revision.title, DocumentRevisionRows::describe(entry, m_manualSpace)),
+        entry.revision.title,
         entry.revision.content, m_images, this, banner);
     dialog->exec();
     dialog->deleteLater();
@@ -277,7 +205,7 @@ void DocumentHistoryDialog::restoreSelected()
         confirm.setText(tr("This replaces your unpublished changes to %1.").arg(m_pageTitle));
         confirm.setInformativeText(
             tr("%1 becomes the %2's draft. Nothing is published until you publish it.")
-                .arg(describe(entry),
+                .arg(DocumentRevisionRows::describe(entry, m_manualSpace),
                      DocumentWords::child(m_manualSpace ? SpaceKind::Manual
                                                         : SpaceKind::Collection)));
         confirm.setStandardButtons(QMessageBox::Yes | QMessageBox::No);

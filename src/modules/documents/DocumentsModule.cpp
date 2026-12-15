@@ -36,12 +36,14 @@ DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationConte
     , m_attachmentRemovals(database, m_attachments, m_attachmentSets)
     , m_searchIndex(database)
     , m_search(database, m_spaces)
+    , m_snapshotRows(database, installation.nodeId())
+    , m_snapshots(m_pages, m_snapshotRows)
     , m_status(m_revisions, m_attachments)
     , m_writer(m_pages, m_revisions, m_searchIndex, m_attachmentSets)
     , m_publisher(database, m_spaces, m_pages, m_removals, m_revisions, m_writer, m_status)
     , m_history(database, m_spaces, m_pages)
     , m_restorer(database, m_pages, m_history, m_attachments, m_attachmentRemovals,
-                 m_attachmentSets, m_attachmentVersions)
+                 m_attachmentSets, m_attachmentVersions, m_snapshots)
     , m_fileVersions(database, installation.nodeId())
     , m_filePublisher(database, m_spaces, m_fileVersions, m_revisions)
     // §1.4: a folder of the program's own, under the computer's temporary
@@ -154,7 +156,7 @@ QWidget* DocumentsModule::createMainWidget(QWidget* parent)
         m_publisher, m_history, m_restorer, m_images, m_attachments, m_attachmentVersions,
         m_attachmentRemovals, m_attachmentSets, m_files, m_fileVersions, m_filePublisher,
         m_search, m_status, m_lookups, m_controlWrites, m_appliesTo, m_registerReader,
-        m_vessels, m_creation, parent);
+        m_vessels, m_creation, m_snapshots, parent);
     joinSearchToScreen();
     return m_screen;
 }

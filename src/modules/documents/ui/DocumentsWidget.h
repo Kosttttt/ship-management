@@ -21,6 +21,7 @@ class DocumentAttachmentVersions;
 class DocumentAppliesTo;
 class DocumentColumnLayout;
 class DocumentCreation;
+class DocumentDraftSnapshots;
 class DocumentControlWiring;
 class DocumentControlWrites;
 class DocumentDetailPresenter;
@@ -92,7 +93,7 @@ public:
                     LookupItemRepository& lookups, DocumentControlWrites& controlWrites,
                     DocumentAppliesTo& appliesTo, DocumentRegisterReader& registerReader,
                     VesselRepository& vessels, DocumentCreation& creation,
-                    QWidget* parent = nullptr);
+                    DocumentDraftSnapshots& snapshots, QWidget* parent = nullptr);
 
     // Out of line because the action objects hold types this header only
     // names.

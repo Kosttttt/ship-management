@@ -7,6 +7,7 @@
 
 class DocumentAttachmentRepository;
 class DocumentAttachmentSets;
+class DocumentDraftSnapshots;
 class DocumentHistoryReader;
 class DocumentImageStore;
 class DocumentPageRepository;
@@ -33,7 +34,7 @@ public:
                            DocumentImageStore&           images,
                            DocumentAttachmentRepository& attachments,
                            DocumentAttachmentSets& sets, DocumentPageStatus& status,
-                           QWidget* dialogParent);
+                           DocumentDraftSnapshots& snapshots, QWidget* dialogParent);
 
     // §2. True when a revision was restored into the draft, so the caller
     // re-reads the page and the tree.
@@ -80,6 +81,10 @@ private:
     // "Does this page have unpublished changes?", asked in the one place
     // that answers it (documents-layout-spec.md §1.3).
     DocumentPageStatus&           m_status;
+
+    // §1: the earlier copies of the draft, so History knows whether it has
+    // anything to show for a page that was never published.
+    DocumentDraftSnapshots&       m_snapshots;
 
     // Where the dialogs appear: the screen, so they are centred on the
     // window the user is looking at.

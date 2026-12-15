@@ -31,7 +31,9 @@
 #include "modules/documents/data/DocumentStandardFolders.h"
 #include "modules/documents/DocumentReviewAlertProvider.h"
 #include "modules/documents/service/DocumentAttachmentFiles.h"
+#include "modules/documents/data/DocumentDraftSnapshotRepository.h"
 #include "modules/documents/service/DocumentCreation.h"
+#include "modules/documents/service/DocumentDraftSnapshots.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
@@ -148,6 +150,12 @@ private:
     DocumentAttachmentRemovals   m_attachmentRemovals;
     DocumentSearchIndex          m_searchIndex;
     DocumentSearchQuery          m_search;
+
+    // documents-polish-before-import-spec.md §1: the earlier copies of a
+    // page's draft. After the pages, which it reads to find the draft it is
+    // preserving.
+    DocumentDraftSnapshotRepository m_snapshotRows;
+    DocumentDraftSnapshots          m_snapshots;
 
     // The one answer to "does this page have unpublished changes?"
     // (documents-layout-spec.md §1.3). Before the publisher, which asks it.

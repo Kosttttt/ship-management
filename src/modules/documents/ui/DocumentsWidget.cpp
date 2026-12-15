@@ -58,13 +58,14 @@ DocumentsWidget::DocumentsWidget(
     DocumentPageStatus& status, LookupItemRepository& lookups,
     DocumentControlWrites& controlWrites, DocumentAppliesTo& appliesTo,
     DocumentRegisterReader& registerReader, VesselRepository& vessels,
-    DocumentCreation& creation, QWidget* parent)
+    DocumentCreation& creation, DocumentDraftSnapshots& snapshots, QWidget* parent)
     : QWidget(parent)
     , m_historyActions(std::make_unique<DocumentHistoryActions>(
           pages, revisions, history, restorer, images, attachments, attachmentSets, status,
-          this))
+          snapshots, this))
     , m_pageActions(
-          std::make_unique<DocumentPageActions>(pages, revisions, publisher, lookups, this))
+          std::make_unique<DocumentPageActions>(pages, revisions, publisher, lookups,
+                                                snapshots, this))
     , m_attachmentActions(std::make_unique<DocumentAttachmentActions>(
           attachments, attachmentVersions, attachmentRemovals, files, this))
     , m_fileActions(std::make_unique<DocumentFileActions>(filePublisher, fileVersions, files,

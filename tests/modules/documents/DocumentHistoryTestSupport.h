@@ -11,6 +11,7 @@
 #include "modules/documents/data/DocumentAttachmentSets.h"
 #include "modules/documents/data/DocumentAttachmentVersions.h"
 #include "modules/documents/data/DocumentControlWrites.h"
+#include "modules/documents/data/DocumentDraftSnapshotRepository.h"
 #include "modules/documents/data/DocumentFileVersions.h"
 #include "modules/documents/data/DocumentFolderMoves.h"
 #include "modules/documents/data/DocumentFolderRemovals.h"
@@ -31,6 +32,7 @@
 #include "modules/documents/data/DocumentStandardFolderApplier.h"
 #include "modules/documents/data/DocumentStandardFolders.h"
 #include "modules/documents/service/DocumentCreation.h"
+#include "modules/documents/service/DocumentDraftSnapshots.h"
 #include "modules/documents/service/DocumentFilePublisher.h"
 #include "modules/documents/service/DocumentPageStatus.h"
 #include "modules/documents/service/DocumentPublisher.h"
@@ -93,6 +95,12 @@ struct Stack {
     DocumentFileVersions  fileVersions;
     DocumentFilePublisher filePublisher;
 
+    // documents-polish-before-import-spec.md §1: earlier copies of a
+    // page's draft, so draft text has the way back that published text
+    // has had since step 2.
+    DocumentDraftSnapshotRepository snapshotRows;
+    DocumentDraftSnapshots          snapshots;
+
     DocumentPageStatus     status;
     DocumentRevisionWriter writer;
     DocumentPublisher      publisher;
@@ -135,11 +143,14 @@ struct Stack {
         , standardApplier(db, scope, folders, vessels)
         , fileVersions(db, installation.nodeId())
         , filePublisher(db, spaces, fileVersions, revisions)
+        , snapshotRows(db, installation.nodeId())
+        , snapshots(pages, snapshotRows)
         , status(revisions, attachments)
         , writer(pages, revisions, searchIndex, sets)
         , publisher(db, spaces, pages, pageRemovals, revisions, writer, status)
         , history(db, spaces, pages)
-        , restorer(db, pages, history, attachments, attachmentRemovals, sets, versions)
+        , restorer(db, pages, history, attachments, attachmentRemovals, sets, versions,
+                   snapshots)
         , appliesTo(db, installation.nodeId())
         , reviews(db, installation.nodeId())
         , controlWrites(db, spaces, appliesTo, reviews)

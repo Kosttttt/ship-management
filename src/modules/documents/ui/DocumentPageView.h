@@ -116,6 +116,15 @@ signals:
     void draftSaveRequested(const QString& pageId, const QString& title,
                             const QString& content);
 
+    // **A different page is on screen** — which ends one editing session
+    // and starts the next (documents-polish-before-import-spec.md §1).
+    // Either id may be empty: nothing was open before, or nothing is now.
+    //
+    // Not emitted for the redraw that follows a save of the same page.
+    // That redraw is not a new session, and treating it as one would have
+    // every autosave keep a copy of the draft it had just written.
+    void editingSessionChanged(const QString& leftPageId, const QString& openedPageId);
+
     // §2's ⋯ → Discard draft…, already confirmed by this view.
     void draftDiscardRequested();
 

@@ -53,6 +53,7 @@ set(SHIP_MIGRATION_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/016_create_document_library.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/017_create_lookup_item.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/018_document_control.sql
+    ${CMAKE_CURRENT_SOURCE_DIR}/migrations/019_document_page_draft_snapshot.sql
 )
 
 # Compiles the migrations into a target, reachable at ":/migrations/...".
@@ -259,6 +260,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/domain/DocumentWords.cpp
     src/modules/documents/domain/DocumentFolder.h
     src/modules/documents/domain/DocumentFileVersion.h
+    src/modules/documents/domain/DocumentDraftSnapshot.h
+    src/modules/documents/domain/DocumentDraftSnapshot.cpp
     src/modules/documents/domain/DocumentPage.h
     src/modules/documents/domain/DocumentBlocks.h
     src/modules/documents/domain/DocumentBlocks.cpp
@@ -289,6 +292,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentStandardFolderApplier.cpp
     src/modules/documents/data/DocumentFileVersions.h
     src/modules/documents/data/DocumentFileVersions.cpp
+    src/modules/documents/data/DocumentDraftSnapshotRepository.h
+    src/modules/documents/data/DocumentDraftSnapshotRepository.cpp
     src/modules/documents/data/DocumentPageRepository.h
     src/modules/documents/data/DocumentPageRepository.cpp
     src/modules/documents/data/DocumentPageMoves.h
@@ -331,6 +336,8 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/data/DocumentRegisterReader.cpp
     src/modules/documents/service/DocumentCreation.h
     src/modules/documents/service/DocumentCreation.cpp
+    src/modules/documents/service/DocumentDraftSnapshots.h
+    src/modules/documents/service/DocumentDraftSnapshots.cpp
     src/modules/documents/service/DocumentAutosave.h
     src/modules/documents/service/DocumentAutosave.cpp
     src/modules/documents/service/DocumentFilePublisher.h
@@ -399,8 +406,12 @@ qt_add_library(ShipDocuments STATIC
     src/modules/documents/ui/DocumentDiffMarks.cpp
     src/modules/documents/ui/DocumentDiffRenderer.h
     src/modules/documents/ui/DocumentDiffRenderer.cpp
+    src/modules/documents/ui/DocumentRevisionRows.h
+    src/modules/documents/ui/DocumentRevisionRows.cpp
     src/modules/documents/ui/DocumentRevisionDialog.h
     src/modules/documents/ui/DocumentRevisionDialog.cpp
+    src/modules/documents/ui/DocumentDraftHistoryPanel.h
+    src/modules/documents/ui/DocumentDraftHistoryPanel.cpp
     src/modules/documents/ui/DocumentHistoryDialog.h
     src/modules/documents/ui/DocumentHistoryDialog.cpp
     src/modules/documents/ui/DocumentRevisionsDialog.h

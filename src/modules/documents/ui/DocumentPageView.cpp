@@ -119,7 +119,12 @@ void DocumentPageView::showNothing(const QString& message)
     m_state         = DocumentPageState();
     m_space         = DocumentSpace();
     m_editable      = false;
+
+    const QString left = m_editingPageId;
     m_editingPageId.clear();
+    if (!left.isEmpty()) {
+        emit editingSessionChanged(left, QString());
+    }
     m_saving->forget();
 
     m_breadcrumb->setText(message);
@@ -172,7 +177,10 @@ void DocumentPageView::showPage(const DocumentPageState& state, const DocumentSp
         return;
     }
 
-    m_editingPageId = state.page.id;
+    const QString leftForAnother = m_editingPageId;
+    m_editingPageId              = state.page.id;
+    emit editingSessionChanged(leftForAnother, m_editingPageId);
+
     m_saving->forget();
 
     if (editable) {

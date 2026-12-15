@@ -296,7 +296,7 @@ void TestDocumentRevisionZero::theHistoryTableShowsRevZeroInTheManualRevColumn()
     QVERIFY(s.pages.findById(pageId, &page));
     QVERIFY(page.has_value());
 
-    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets);
+    DocumentHistoryDialog dialog(s.history, s.restorer, s.images, s.sets, s.snapshots, s.pages);
     QVERIFY2(dialog.showFor(*page, QStringLiteral("1 Mooring"), true, true),
              qPrintable(dialog.errorString()));
 

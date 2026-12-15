@@ -9,6 +9,9 @@
 #include <QString>
 
 class DocumentAttachmentSets;
+class DocumentDraftHistoryPanel;
+class DocumentDraftSnapshots;
+class DocumentPageRepository;
 class DocumentImageStore;
 class DocumentRestorer;
 class QPushButton;
@@ -26,8 +29,12 @@ class DocumentHistoryDialog : public QDialog
     Q_OBJECT
 
 public:
+    // `snapshots` and `pages` are the Earlier drafts group above the
+    // revisions (documents-polish-before-import-spec.md §1), which this
+    // dialog only hosts: DocumentDraftHistoryPanel does the work.
     DocumentHistoryDialog(DocumentHistoryReader& history, DocumentRestorer& restorer,
                           DocumentImageStore& images, DocumentAttachmentSets& sets,
+                          DocumentDraftSnapshots& snapshots, DocumentPageRepository& pages,
                           QWidget* parent = nullptr);
 
     // Fills the list for one page. `manualSpace` adds the "Manual rev"
@@ -38,7 +45,10 @@ public:
 
     // True once a revision has been restored into the draft, so the screen
     // that opened this knows to re-read the page.
-    bool didRestore() const { return m_restored; }
+    // Either kind of restore: a published revision, or an earlier draft
+    // from the group above. Both leave the page's draft changed, which is
+    // all the screen needs to know.
+    bool didRestore() const;
 
     QString errorString() const { return m_errorString; }
 
@@ -52,11 +62,6 @@ private:
     void viewSelected();
     void restoreSelected();
 
-    QString describe(const DocumentHistoryReader::PageHistoryEntry& entry) const;
-
-    // document-control-register-spec.md §3.3, §3.4: "Current" for the latest
-    // revision, "Superseded by Rev N · date" for every older one.
-    QString statusOf(int row) const;
 
     DocumentHistoryReader&  m_history;
     DocumentRestorer&       m_restorer;
@@ -69,6 +74,9 @@ private:
     // Compare with previous and Compare…, in a class of their own beside
     // this one (CLAUDE.md §9).
     DocumentHistoryComparisons m_comparisons;
+
+    // §1's Earlier drafts group. Owned by Qt parentage, like the table.
+    DocumentDraftHistoryPanel* m_drafts = nullptr;
 
     QTableWidget* m_table           = nullptr;
     QPushButton*  m_viewButton      = nullptr;

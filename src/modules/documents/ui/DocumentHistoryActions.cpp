@@ -7,6 +7,7 @@
 #include "modules/documents/domain/DocumentWords.h"
 #include "modules/documents/data/DocumentRevisionStore.h"
 #include "modules/documents/service/DocumentPageStatus.h"
+#include "modules/documents/service/DocumentDraftSnapshots.h"
 #include "modules/documents/ui/DocumentHistoryDialog.h"
 #include "modules/documents/ui/DocumentRevisionDialog.h"
 #include "modules/documents/ui/DocumentRevisionsDialog.h"
@@ -34,6 +35,7 @@ DocumentHistoryActions::DocumentHistoryActions(DocumentPageRepository& pages,
                                                DocumentAttachmentRepository& attachments,
                                                DocumentAttachmentSets&       sets,
                                                DocumentPageStatus&           status,
+                                               DocumentDraftSnapshots&       snapshots,
                                                QWidget*                      dialogParent)
     : m_pages(pages)
     , m_revisions(revisions)
@@ -43,6 +45,7 @@ DocumentHistoryActions::DocumentHistoryActions(DocumentPageRepository& pages,
     , m_attachments(attachments)
     , m_sets(sets)
     , m_status(status)
+    , m_snapshots(snapshots)
     , m_parent(dialogParent)
 {
 }
@@ -55,9 +58,22 @@ bool DocumentHistoryActions::showHistory(const DocumentPageState& state,
         return false;
     }
 
-    if (!state.hasPublished) {
-        // Nothing has ever been published, so there is no history to look
-        // through — said plainly rather than shown as an empty table.
+    // **A page with no revision may still have something to show**
+    // (documents-polish-before-import-spec.md §1): earlier copies of its
+    // draft. That is in fact where losing text hurt most — a section being
+    // written for the first time has no published version to fall back on
+    // — so refusing to open History there would hide the one thing that
+    // could give the writing back.
+    QList<DocumentDraftSnapshot> earlier;
+    if (!m_snapshots.listFor(state.page.id, &earlier)) {
+        QMessageBox::warning(m_parent, translated("Could not read the history"),
+                             m_snapshots.errorString());
+        return false;
+    }
+
+    if (!state.hasPublished && earlier.isEmpty()) {
+        // Nothing published and nothing kept: said plainly rather than
+        // shown as two empty tables.
         QMessageBox::information(
             m_parent, translated("No history yet"),
             translated("This %1 has never been published, so it has no revisions. "
@@ -67,7 +83,8 @@ bool DocumentHistoryActions::showHistory(const DocumentPageState& state,
     }
 
     auto* dialog =
-        new DocumentHistoryDialog(m_history, m_restorer, m_images, m_sets, m_parent);
+        new DocumentHistoryDialog(m_history, m_restorer, m_images, m_sets, m_snapshots,
+                                  m_pages, m_parent);
     if (!dialog->showFor(state.page, pageTitle, space.isManual(), editable)) {
         QMessageBox::warning(m_parent, translated("Could not read the history"),
                              dialog->errorString());

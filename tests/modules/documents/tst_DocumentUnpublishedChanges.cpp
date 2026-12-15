@@ -240,7 +240,7 @@ void TestDocumentUnpublishedChanges::compareFromTheBarOpensAndNamesTheFile()
 
     DocumentPageStatus     status(s.revisions, s.attachments);
     DocumentHistoryActions actions(s.pages, s.revisions, s.history, s.restorer, s.images,
-                                   s.attachments, s.sets, status, nullptr);
+                                   s.attachments, s.sets, status, s.snapshots, nullptr);
 
     QString whyNot;
     DocumentRevisionDialog* dialog = actions.draftComparisonFor(made.pageId, &whyNot);
@@ -271,7 +271,7 @@ void TestDocumentUnpublishedChanges::compareSaysSoWhenThereIsNothingToCompare()
 
     DocumentPageStatus     status(s.revisions, s.attachments);
     DocumentHistoryActions actions(s.pages, s.revisions, s.history, s.restorer, s.images,
-                                   s.attachments, s.sets, status, nullptr);
+                                   s.attachments, s.sets, status, s.snapshots, nullptr);
 
     QString whyNot;
     QVERIFY(actions.draftComparisonFor(page.pageId, &whyNot) == nullptr);
@@ -318,7 +318,7 @@ void TestDocumentUnpublishedChanges::theDevelopersCase_compareFromThePublishRevi
     // And what the screen does with that request — the half that did nothing.
     DocumentPageStatus     status(s.revisions, s.attachments);
     DocumentHistoryActions actions(s.pages, s.revisions, s.history, s.restorer, s.images,
-                                   s.attachments, s.sets, status, nullptr);
+                                   s.attachments, s.sets, status, s.snapshots, nullptr);
 
     QString                 whyNot;
     DocumentRevisionDialog* comparison = actions.draftComparisonFor(made.pageId, &whyNot);
