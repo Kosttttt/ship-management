@@ -137,9 +137,18 @@ void DocumentPageToolbar::showFor(const DocumentPageState& state, const Document
     // (documents-layout-spec.md §1.3).
     m_publish->setEnabled(space.isManual() ? true : state.unpublishedChanges);
 
-    // Reading a history needs something published and nothing else: a vessel
-    // may read a company manual's history, and only Restore is refused.
-    m_history->setEnabled(state.hasPublished);
+    // Reading a history needs something to read: a published revision, or
+    // an earlier copy of the draft (documents-polish-before-import-spec.md
+    // §1). A vessel may read a company manual's history either way, and
+    // only Restore is refused.
+    //
+    // **The second half was missing and it was found on screen**: gated on
+    // hasPublished alone, History… was greyed out on a never-published
+    // section — the one section where a lost draft cannot be recovered by
+    // going back to what was published, and so the one where §1 matters
+    // most. Every test of §1 called the action directly and none asked
+    // whether anybody could reach it.
+    m_history->setEnabled(state.hasPublished || state.hasEarlierDrafts);
     m_revisions->setEnabled(space.isManual());
     m_compare->setEnabled(state.hasPublished && state.unpublishedChanges);
 

@@ -139,7 +139,7 @@ bool TestDocumentAutosave::aManualOfTwoSections(Stack& s, QString* manualId,
 
 bool TestDocumentAutosave::stateOf(Stack& s, const QString& pageId, DocumentPageState* state)
 {
-    DocumentPageStatus          status(s.revisions, s.attachments);
+    DocumentPageStatus          status(s.revisions, s.attachments, s.snapshotRows);
     std::optional<DocumentPage> page;
     if (!s.pages.findById(pageId, &page) || !page.has_value()) {
         return false;

@@ -181,7 +181,7 @@ void TestDocumentFirstSection::aNewManualArrivesWithItsFirstSection()
     QVERIFY2(pages.first().parentId.isEmpty(), "at the top of the manual");
     QVERIFY(!pages.first().withdrawPending);
 
-    DocumentPageStatus          status(s.revisions, s.attachments);
+    DocumentPageStatus          status(s.revisions, s.attachments, s.snapshotRows);
     std::optional<DocumentPage> page;
     QVERIFY(s.pages.findById(pageId, &page));
     QVERIFY(page.has_value());
@@ -336,7 +336,7 @@ void TestDocumentFirstSection::theEditorOpensWithTheTitleSelected()
     QVERIFY(s.pages.findById(pageId, &page));
     QVERIFY(page.has_value());
 
-    DocumentPageStatus status(s.revisions, s.attachments);
+    DocumentPageStatus status(s.revisions, s.attachments, s.snapshotRows);
     DocumentPageState  state;
     QVERIFY(status.stateFor(*page, /*spaceIsManual=*/true, &state));
 

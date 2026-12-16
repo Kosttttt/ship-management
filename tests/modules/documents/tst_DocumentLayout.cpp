@@ -180,7 +180,7 @@ void TestDocumentLayout::theManualButtonsAreInTheToolbarAboveThePage()
                               paragraph(QStringLiteral("Text"))));
     QVERIFY(s.publisher.publishManual(manual, QStringLiteral("Initial issue"), anyControl(s), nullptr));
 
-    DocumentPageStatus          status(s.revisions, s.attachments);
+    DocumentPageStatus          status(s.revisions, s.attachments, s.snapshotRows);
     std::optional<DocumentPage> page;
     QVERIFY(s.pages.findById(pageId, &page));
     DocumentPageState state;

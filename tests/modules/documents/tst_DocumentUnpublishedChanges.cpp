@@ -55,7 +55,7 @@ namespace {
 // it — through DocumentPageStatus, so the test exercises the same assembly.
 DocumentPageState stateOf(Stack& s, const QString& pageId, bool manualSpace)
 {
-    DocumentPageStatus          status(s.revisions, s.attachments);
+    DocumentPageStatus          status(s.revisions, s.attachments, s.snapshotRows);
     std::optional<DocumentPage> page;
     DocumentPageState           state;
     if (s.pages.findById(pageId, &page) && page.has_value()) {
@@ -176,7 +176,7 @@ void TestDocumentUnpublishedChanges::theTreeMarkerIsShownForAFileOnlyChange()
     FileOnlyChange made;
     QVERIFY(makeFileOnlyChange(s, &made, QStringLiteral("SM 73.docx")));
 
-    DocumentPageStatus status(s.revisions, s.attachments);
+    DocumentPageStatus status(s.revisions, s.attachments, s.snapshotRows);
 
     // document-library-spec.md §5: one tree of folders → documents → pages,
     // so a page is a child of its document rather than a top-level row.
@@ -238,7 +238,7 @@ void TestDocumentUnpublishedChanges::compareFromTheBarOpensAndNamesTheFile()
     FileOnlyChange made;
     QVERIFY(makeFileOnlyChange(s, &made, QStringLiteral("SM 73.docx")));
 
-    DocumentPageStatus     status(s.revisions, s.attachments);
+    DocumentPageStatus     status(s.revisions, s.attachments, s.snapshotRows);
     DocumentHistoryActions actions(s.pages, s.revisions, s.history, s.restorer, s.images,
                                    s.attachments, s.sets, status, s.snapshots, nullptr);
 
@@ -269,7 +269,7 @@ void TestDocumentUnpublishedChanges::compareSaysSoWhenThereIsNothingToCompare()
     QVERIFY(makePublishedCollectionPage(s, QStringLiteral("Circulars"),
                                         QStringLiteral("1.2 Fire Drills"), &page));
 
-    DocumentPageStatus     status(s.revisions, s.attachments);
+    DocumentPageStatus     status(s.revisions, s.attachments, s.snapshotRows);
     DocumentHistoryActions actions(s.pages, s.revisions, s.history, s.restorer, s.images,
                                    s.attachments, s.sets, status, s.snapshots, nullptr);
 
@@ -316,7 +316,7 @@ void TestDocumentUnpublishedChanges::theDevelopersCase_compareFromThePublishRevi
     dialog->deleteLater();
 
     // And what the screen does with that request — the half that did nothing.
-    DocumentPageStatus     status(s.revisions, s.attachments);
+    DocumentPageStatus     status(s.revisions, s.attachments, s.snapshotRows);
     DocumentHistoryActions actions(s.pages, s.revisions, s.history, s.restorer, s.images,
                                    s.attachments, s.sets, status, s.snapshots, nullptr);
 

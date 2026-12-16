@@ -38,7 +38,7 @@ DocumentsModule::DocumentsModule(QSqlDatabase& database, const InstallationConte
     , m_search(database, m_spaces)
     , m_snapshotRows(database, installation.nodeId())
     , m_snapshots(m_pages, m_snapshotRows)
-    , m_status(m_revisions, m_attachments)
+    , m_status(m_revisions, m_attachments, m_snapshotRows)
     , m_writer(m_pages, m_revisions, m_searchIndex, m_attachmentSets)
     , m_publisher(database, m_spaces, m_pages, m_removals, m_revisions, m_writer, m_status)
     , m_history(database, m_spaces, m_pages)

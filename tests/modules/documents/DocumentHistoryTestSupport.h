@@ -145,7 +145,7 @@ struct Stack {
         , filePublisher(db, spaces, fileVersions, revisions)
         , snapshotRows(db, installation.nodeId())
         , snapshots(pages, snapshotRows)
-        , status(revisions, attachments)
+        , status(revisions, attachments, snapshotRows)
         , writer(pages, revisions, searchIndex, sets)
         , publisher(db, spaces, pages, pageRemovals, revisions, writer, status)
         , history(db, spaces, pages)

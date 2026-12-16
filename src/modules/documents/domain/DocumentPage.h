@@ -101,6 +101,19 @@ struct DocumentPageState {
     bool unpublishedChanges = false;
 
     bool                 hasPublished = false;
+
+    // **Whether History has anything to show that is not a revision**
+    // (documents-polish-before-import-spec.md §1): an earlier copy of the
+    // unpublished draft.
+    //
+    // Here rather than asked by the screen, for this class's own reason:
+    // the ⋯ menu decides whether History… is live, and the History action
+    // decides whether there is anything to open. Two places asking the
+    // same question separately is how they came to disagree — the menu
+    // item was greyed out on a never-published section that had an earlier
+    // draft waiting in it, which is the one section where losing a draft
+    // cannot be undone by reverting to what was published.
+    bool hasEarlierDrafts = false;
     DocumentPageRevision published;
 
     // The manual's number for `published`, when the page is in a Manual

@@ -5,6 +5,7 @@
 #include <QString>
 
 class DocumentAttachmentRepository;
+class DocumentDraftSnapshotRepository;
 class DocumentRevisionStore;
 
 // **"Does this page have unpublished changes?" — asked here and nowhere
@@ -20,13 +21,15 @@ class DocumentRevisionStore;
 // which asked the other way, listed it correctly. Four copies of one question
 // is how four answers happen, so now there is one.
 //
-// In the service layer because it spans two repositories — the page's draft
-// and its attachments — and neither owns the other (CLAUDE.md §4).
+// In the service layer because it spans three repositories — the page's
+// draft, its attachments and its earlier drafts — and none owns the others
+// (CLAUDE.md §4).
 class DocumentPageStatus
 {
 public:
-    DocumentPageStatus(DocumentRevisionStore&        revisions,
-                       DocumentAttachmentRepository& attachments);
+    DocumentPageStatus(DocumentRevisionStore&           revisions,
+                       DocumentAttachmentRepository&    attachments,
+                       DocumentDraftSnapshotRepository& snapshots);
 
     // A text draft, **or** any pending attachment change: a file added, a new
     // version uploaded, or one marked to be removed
@@ -44,7 +47,8 @@ public:
     QString errorString() const;
 
 private:
-    DocumentRevisionStore&        m_revisions;
-    DocumentAttachmentRepository& m_attachments;
+    DocumentRevisionStore&           m_revisions;
+    DocumentAttachmentRepository&    m_attachments;
+    DocumentDraftSnapshotRepository& m_snapshots;
     QString                       m_errorString;
 };

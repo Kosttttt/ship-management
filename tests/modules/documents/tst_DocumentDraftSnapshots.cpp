@@ -4,10 +4,12 @@
 #include "modules/documents/service/DocumentDraftSnapshots.h"
 #include "modules/documents/ui/DocumentDraftHistoryPanel.h"
 #include "modules/documents/ui/DocumentPageActions.h"
+#include "modules/documents/ui/DocumentPageToolbar.h"
 #include "modules/documents/ui/DocumentPageView.h"
 #include "modules/documents/ui/DocumentRichEdit.h"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
 #include <QImage>
 #include <QMessageBox>
@@ -57,6 +59,7 @@ private slots:
     void historyShowsTheEarlierDraftsAndHidesThemWhenThereAreNone();
     void restoringAnEarlierDraftKeepsTheCurrentOneFirst();
     void picturesInARestoredSnapshotStillShow();
+    void theHistoryItemIsReachableOnANeverPublishedSection();
 
 private:
     QSqlDatabase& database()
@@ -682,6 +685,59 @@ void TestDocumentDraftSnapshots::picturesInARestoredSnapshotStillShow()
     QImage loaded;
     QVERIFY(loaded.loadFromData(bytes));
     QCOMPARE(loaded.size(), QSize(40, 30));
+}
+
+// **The menu item has to be live, or none of this exists.**
+//
+// Found on screen, not by a test: every case above calls showHistory() or
+// the panel directly, and none of them asked whether anybody could get
+// there. ⋯ → History… was enabled on `state.hasPublished` alone, so on a
+// never-published section it was greyed out — and that is the section
+// where losing a draft hurts most, because there is no published version
+// to fall back to. §1 of the round was unreachable in exactly its own
+// worst case.
+void TestDocumentDraftSnapshots::theHistoryItemIsReachableOnANeverPublishedSection()
+{
+    Stack   s(database(), officeContext());
+    QString manual;
+    QVERIFY(addDocument(s, QStringLiteral("Deck Manual"), SpaceKind::Manual, &manual));
+    QString section;
+    QVERIFY(s.pages.create(manual, QString(), QStringLiteral("Mooring"), &section));
+
+    std::optional<DocumentSpace> space;
+    QVERIFY(s.spaces.findById(manual, &space) && space.has_value());
+
+    DocumentPageActions actions(s.pages, s.revisions, s.publisher, s.lookups, s.snapshots,
+                               nullptr);
+
+    // Written once, then pasted over in a second editing session — §1's
+    // own scenario. Nothing has ever been published.
+    s.snapshots.startSession(section);
+    QVERIFY(saveThrough(actions, section, QStringLiteral("Mooring"),
+                        QStringLiteral("<p>Two headlines, two springs.</p>")));
+    s.snapshots.endSession(section);
+    s.snapshots.startSession(section);
+    QVERIFY(saveThrough(actions, section, QStringLiteral("Mooring"),
+                        QStringLiteral("<p>WRONG TEXT</p>")));
+    s.snapshots.endSession(section);
+
+    QList<DocumentDraftSnapshot> earlier;
+    QVERIFY(s.snapshots.listFor(section, &earlier));
+    QCOMPARE(earlier.size(), 1);
+
+    std::optional<DocumentPage> page;
+    QVERIFY(s.pages.findById(section, &page) && page.has_value());
+    DocumentPageState state;
+    QVERIFY(s.status.stateFor(*page, /*spaceIsManual=*/true, &state));
+    QVERIFY2(!state.hasPublished, "nothing published — that is the whole point");
+
+    DocumentPageToolbar toolbar;
+    toolbar.showFor(state, *space, QStringLiteral("Publish Rev 0"), /*editable=*/true);
+
+    auto* history = toolbar.findChild<QAction*>(QStringLiteral("pageHistoryAction"));
+    QVERIFY(history != nullptr);
+    QVERIFY2(history->isEnabled(),
+             "there is an earlier draft to get back to, so History must be reachable");
 }
 
 QTEST_MAIN(TestDocumentDraftSnapshots)

@@ -94,7 +94,7 @@ bool TestDocumentEditHeader::aPublishedCollectionPage(Stack& s, DocumentPageStat
         return false;
     }
 
-    DocumentPageStatus          status(s.revisions, s.attachments);
+    DocumentPageStatus          status(s.revisions, s.attachments, s.snapshotRows);
     std::optional<DocumentPage> page;
     if (!s.pages.findById(pageId, &page) || !page.has_value()) {
         return false;
