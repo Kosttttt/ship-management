@@ -40,9 +40,22 @@ private slots:
     void aDateTimeReadsInEnglish();
     void anInvalidDateIsEmptyRatherThanAStrangeString();
 
-    // §2.4: "Every date editor ... uses the house format".
-    void aDateEditShowsTheHouseFormat();
-    void thePublishDialogsEffectiveDateIsInEnglish();
+    // §2.4 asked that "every date editor uses the house format"; since
+    // certificate-updates-spec.md §4 that means the house *entry* format,
+    // because an editor is typed into rather than read.
+    void aDateEditTakesTheEntryFormat();
+    void thePublishDialogsEffectiveDateIsTypedInDigits();
+
+    // certificate-updates-spec.md §4: the four ways a date is typed, all of
+    // which must give the same day.
+    void allDigitsGiveTheDate();
+    void slashesGiveTheSameDate();
+    void dotsGiveTheSameDate();
+    void dashesGiveTheSameDate();
+    void singleDigitPartsGiveTheSameDate();
+    void enteringTheFieldSelectsTheDaySection();
+    void applyingTwiceDoesNotStepTwice();
+
 
     // §2.4: "Search for every QDateEdit / QLocale-dependent date display, not
     // only this one." Read as a rule the suite can keep.
@@ -93,7 +106,33 @@ void TestHouseDateFormat::anInvalidDateIsEmptyRatherThanAStrangeString()
     QCOMPARE(HouseDate::text(QDateTime()), QString());
 }
 
-void TestHouseDateFormat::aDateEditShowsTheHouseFormat()
+// Drives a real QDateEdit the way a person does: give it focus, let apply()
+// put the cursor on the day, then type.
+//
+// QTest::keyClicks needs an exposed, active window, and the editor needs its
+// first section selected before a digit will be taken at all — which is the
+// job apply() does on focus-in, and the reason this helper waits for the
+// queued call to have run (QTest::qWait spins the event loop).
+static QDate typedInto(const QString& keys)
+{
+    QDateEdit edit;
+    HouseDateEdit::apply(&edit);
+    // A wide range, so no part of a 2026 date is clipped by a default bound.
+    edit.setDateRange(QDate(1900, 1, 1), QDate(2200, 12, 31));
+    edit.setDate(QDate(2000, 1, 1));
+    edit.show();
+    if (!QTest::qWaitForWindowExposed(&edit)) {
+        return QDate();
+    }
+    edit.activateWindow();
+    edit.setFocus();
+    QTest::qWait(30); // lets the focus-in handler's queued call run
+
+    QTest::keyClicks(&edit, keys);
+    return edit.date();
+}
+
+void TestHouseDateFormat::aDateEditTakesTheEntryFormat()
 {
     QDateEdit edit;
     HouseDateEdit::apply(&edit);
@@ -101,12 +140,16 @@ void TestHouseDateFormat::aDateEditShowsTheHouseFormat()
 
     auto* line = edit.findChild<QLineEdit*>();
     QVERIFY(line != nullptr);
-    QCOMPARE(line->text(), QStringLiteral("11 Dec 2026"));
+    // Digits, not a month name: this is a field to type in
+    // (certificate-updates-spec.md §4). What a *reader* sees is
+    // HouseDate::text(), which still says 11 Dec 2026 — the assertions at the
+    // top of this file.
+    QCOMPARE(line->text(), QStringLiteral("11/12/2026"));
 }
 
-void TestHouseDateFormat::thePublishDialogsEffectiveDateIsInEnglish()
+void TestHouseDateFormat::thePublishDialogsEffectiveDateIsTypedInDigits()
 {
-    // The field the developer was looking at when this was found.
+    // The field the developer was looking at when the month name was found.
     DocumentRevisionLineFields fields({});
     auto* edit = fields.findChild<QDateEdit*>(QStringLiteral("publishEffectiveDateEdit"));
     QVERIFY(edit != nullptr);
@@ -114,7 +157,82 @@ void TestHouseDateFormat::thePublishDialogsEffectiveDateIsInEnglish()
 
     auto* line = edit->findChild<QLineEdit*>();
     QVERIFY(line != nullptr);
-    QCOMPARE(line->text(), QStringLiteral("11 Dec 2026"));
+    // §4 deliberately changes every date field in every module at once, so
+    // the Documents module's fields are typed exactly like the certificates
+    // module's. This test is here to catch it if one of them drifts.
+    QCOMPARE(line->text(), QStringLiteral("11/12/2026"));
+}
+
+void TestHouseDateFormat::allDigitsGiveTheDate()
+{
+    QCOMPARE(typedInto(QStringLiteral("16122026")), QDate(2026, 12, 16));
+}
+
+void TestHouseDateFormat::slashesGiveTheSameDate()
+{
+    // The one Qt gets wrong on its own: its own handling of the format's
+    // separator steps a section the finished day has already stepped, so
+    // without SeparatorKeys this arrives as 16 January 2000.
+    QCOMPARE(typedInto(QStringLiteral("16/12/2026")), QDate(2026, 12, 16));
+}
+
+void TestHouseDateFormat::dotsGiveTheSameDate()
+{
+    // "People copy dates from certificates that use dots" (§4).
+    QCOMPARE(typedInto(QStringLiteral("16.12.2026")), QDate(2026, 12, 16));
+}
+
+void TestHouseDateFormat::dashesGiveTheSameDate()
+{
+    QCOMPARE(typedInto(QStringLiteral("16-12-2026")), QDate(2026, 12, 16));
+}
+
+void TestHouseDateFormat::singleDigitPartsGiveTheSameDate()
+{
+    // Here the separator is doing the work: a lone "1" could still become 10
+    // to 19, so the day has not moved on by itself and the "/" has to move it.
+    QCOMPARE(typedInto(QStringLiteral("1/2/2026")), QDate(2026, 2, 1));
+    QCOMPARE(typedInto(QStringLiteral("1.2.2026")), QDate(2026, 2, 1));
+}
+
+void TestHouseDateFormat::enteringTheFieldSelectsTheDaySection()
+{
+    QDateEdit edit;
+    HouseDateEdit::apply(&edit);
+    edit.setDate(QDate(2026, 12, 11));
+    edit.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&edit));
+    edit.activateWindow();
+    edit.setFocus();
+    QTest::qWait(30);
+
+    // Selected, not merely current: typing has to replace the day rather
+    // than try to prepend a digit to it.
+    QCOMPARE(edit.currentSectionIndex(), 0);
+    auto* line = edit.findChild<QLineEdit*>();
+    QVERIFY(line != nullptr);
+    QCOMPARE(line->selectedText(), QStringLiteral("11"));
+}
+
+void TestHouseDateFormat::applyingTwiceDoesNotStepTwice()
+{
+    // A dialog that calls apply() on the same field twice — or a shared
+    // helper that does it for every field and is then called again on reload
+    // — must not end up with two filters, each stepping the section on one
+    // keystroke.
+    QDateEdit edit;
+    HouseDateEdit::apply(&edit);
+    HouseDateEdit::apply(&edit);
+    edit.setDateRange(QDate(1900, 1, 1), QDate(2200, 12, 31));
+    edit.setDate(QDate(2000, 1, 1));
+    edit.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&edit));
+    edit.activateWindow();
+    edit.setFocus();
+    QTest::qWait(30);
+
+    QTest::keyClicks(&edit, QStringLiteral("1/2/2026"));
+    QCOMPARE(edit.date(), QDate(2026, 2, 1));
 }
 
 void TestHouseDateFormat::noDateEditSpellsOutItsOwnDisplayFormat()

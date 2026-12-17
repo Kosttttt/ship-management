@@ -659,7 +659,7 @@ void TestCertificateAttachment::theAttachmentButtonNeedsASelection()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));
@@ -685,7 +685,7 @@ void TestCertificateAttachment::openIsOfferedOnlyWhenSomethingIsAttached()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));

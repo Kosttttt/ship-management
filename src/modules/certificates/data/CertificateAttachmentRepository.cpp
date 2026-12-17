@@ -7,6 +7,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QTimeZone>
 #include <QUuid>
 
 namespace {
@@ -24,7 +25,36 @@ CertificateAttachment attachmentFromRow(const QSqlQuery& query)
     attachment.id            = query.value(0).toString();
     attachment.certificateId = query.value(1).toString();
     attachment.relativePath  = query.value(2).toString();
+    // §5: stored as ISO-8601 UTC, and said again on the way back — the same
+    // way DocumentDraftSnapshotRepository does it. Without it the value reads
+    // as local time, and the conversion for display becomes a no-op that can
+    // be wrong by a day either side of midnight.
+    attachment.createdAt = QDateTime::fromString(query.value(3).toString(), Qt::ISODate);
+    attachment.createdAt.setTimeZone(QTimeZone::UTC);
     return attachment;
+}
+
+// The columns attachmentFromRow() reads, in its order. One string, so the
+// two queries that build an attachment cannot select them differently.
+const char* const kAttachmentColumns =
+    "a.id, a.certificate_id, a.relative_path, a.created_at";
+
+// The SELECT both reads run: they differ only in which column narrows them
+// and in how the rows come back. Sharing it is not tidiness — an attachment
+// has no vessel of its own, so the scope filter can only be applied through
+// this join, and a filter present in one read and missing from the other is
+// exactly the leak CLAUDE.md §3 exists to prevent.
+QString activeAttachmentSql(const char* filterColumn, bool scoped, const char* tail)
+{
+    QString sql = QStringLiteral("SELECT %1"
+                                 "  FROM certificate_attachment a"
+                                 "  JOIN certificate c ON c.id = a.certificate_id"
+                                 " WHERE %2 = ? AND a.is_deleted = 0 AND c.is_deleted = 0")
+                      .arg(QLatin1String(kAttachmentColumns), QLatin1String(filterColumn));
+    if (scoped) {
+        sql += QStringLiteral(" AND c.vessel_id = ?");
+    }
+    return sql + QLatin1String(tail);
 }
 
 } // namespace
@@ -51,28 +81,15 @@ bool CertificateAttachmentRepository::findActiveFor(
         return true; // nothing asked for, nothing found — not an error
     }
 
-    // The join is what makes the scope filter possible at all: the vessel a
-    // certificate belongs to is the only thing that says whether this
-    // installation may see its attachments.
-    QString sql = QStringLiteral(
-        "SELECT a.id, a.certificate_id, a.relative_path"
-        "  FROM certificate_attachment a"
-        "  JOIN certificate c ON c.id = a.certificate_id"
-        " WHERE a.certificate_id = ? AND a.is_deleted = 0 AND c.is_deleted = 0");
-
     const bool scoped = isScopedToOneVessel();
-    if (scoped) {
-        sql += QStringLiteral(" AND c.vessel_id = ?");
-    }
-
-    // At most one is active at a time, enforced by attach(). Ordering
-    // newest-first anyway means a row that somehow slipped past that — a
-    // future sync merging two sides, say — resolves to the latest rather than
-    // to whichever the database happened to return first.
-    sql += QStringLiteral(" ORDER BY a.created_at DESC LIMIT 1");
 
     QSqlQuery query(m_database);
-    query.prepare(sql);
+    // Newest first with a limit: at most one attachment is active at a time,
+    // enforced by attach(), but a row that somehow slipped past that — a
+    // future sync merging two sides, say — then resolves to the latest rather
+    // than to whichever the database happened to return first.
+    query.prepare(activeAttachmentSql("a.certificate_id", scoped,
+                                      " ORDER BY a.created_at DESC LIMIT 1"));
     query.addBindValue(certificateId);
     if (scoped) {
         query.addBindValue(m_installation.vesselScope());
@@ -86,6 +103,41 @@ bool CertificateAttachmentRepository::findActiveFor(
 
     if (query.next()) {
         *attachment = attachmentFromRow(query);
+    }
+    return true;
+}
+
+bool CertificateAttachmentRepository::listActiveForVessel(
+    const QString& vesselId, QHash<QString, CertificateAttachment>* byCertificateId)
+{
+    m_errorString.clear();
+    byCertificateId->clear();
+
+    if (vesselId.isEmpty()) {
+        return true; // no vessel on screen, nothing to read — not an error
+    }
+
+    const bool scoped = isScopedToOneVessel();
+
+    QSqlQuery query(m_database);
+    // Oldest first, with no limit: if two rows for one certificate ever
+    // coexist, the newest is the one left in the hash, which is the same
+    // answer findActiveFor() above gives to the same hypothetical.
+    query.prepare(activeAttachmentSql("c.vessel_id", scoped, " ORDER BY a.created_at ASC"));
+    query.addBindValue(vesselId);
+    if (scoped) {
+        query.addBindValue(m_installation.vesselScope());
+    }
+
+    if (!query.exec()) {
+        m_errorString = QStringLiteral("Could not read the vessel's attachments:\n%1")
+                            .arg(query.lastError().text());
+        return false;
+    }
+
+    while (query.next()) {
+        const CertificateAttachment attachment = attachmentFromRow(query);
+        byCertificateId->insert(attachment.certificateId, attachment);
     }
     return true;
 }

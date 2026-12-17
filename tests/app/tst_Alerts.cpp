@@ -10,12 +10,12 @@
 #include "core/MigrationRunner.h"
 #include "core/VesselRepository.h"
 #include "modules/certificates/CertificateAlertProvider.h"
+#include "modules/certificates/data/CertificateAttachmentRepository.h"
 #include "modules/certificates/data/CertificateExtensionRepository.h"
 #include "modules/certificates/data/CertificateRepository.h"
 #include "modules/certificates/data/EndorsementRepository.h"
 #include "modules/certificates/ui/CertificateListWidget.h"
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -290,9 +290,12 @@ void TestAlerts::viewSwitchesTheSelectorAndAppliesTheFilter()
     QCOMPARE(selector->currentData().toString(), QStringLiteral("v2"));
 
     // ...the filter is on, and the certificates page is showing.
-    auto* filter = window.findChild<QCheckBox*>(QStringLiteral("needsAttentionCheck"));
+    // §2 turned the attention checkbox into the Status drop-down, so the
+    // drill-down now shows up as that drop-down standing on ⚠ Needs attention.
+    auto* filter = window.findChild<QComboBox*>(QStringLiteral("statusFilterCombo"));
     QVERIFY(filter != nullptr);
-    QVERIFY(filter->isChecked());
+    QCOMPARE(filter->currentData().toInt(),
+             static_cast<int>(CertificateStatusFilter::NeedsAttention));
     QCOMPARE(sectionsOf(window)->currentIndex(), 1);
 }
 
@@ -391,9 +394,12 @@ void TestAlerts::vesselModeViewAppliesTheFilterWithNoSelector()
 
     viewButtonsOf(*bannerOf(window)).first()->click();
 
-    auto* filter = window.findChild<QCheckBox*>(QStringLiteral("needsAttentionCheck"));
+    // §2 turned the attention checkbox into the Status drop-down, so the
+    // drill-down now shows up as that drop-down standing on ⚠ Needs attention.
+    auto* filter = window.findChild<QComboBox*>(QStringLiteral("statusFilterCombo"));
     QVERIFY(filter != nullptr);
-    QVERIFY(filter->isChecked());
+    QCOMPARE(filter->currentData().toInt(),
+             static_cast<int>(CertificateStatusFilter::NeedsAttention));
     QCOMPARE(sectionsOf(window)->currentIndex(), 1);
 }
 
@@ -532,12 +538,14 @@ void TestAlerts::unreadableThresholdsStillProduceCounts()
     CertificateRepository     certificates(db, context);
     EndorsementRepository          endorsements(db, context);
     CertificateExtensionRepository extensions(db, context);
+    CertificateAttachmentRepository attachmentRows(db, context);
     AppSettingRepository           appSettings(db);
 
     AppSetting unused;
     QVERIFY2(!appSettings.read(&unused), "the settings row really is gone");
 
-    CertificateAlertProvider provider(vessels, certificates, endorsements, extensions, appSettings, context);
+    CertificateAlertProvider provider(vessels, certificates, endorsements, extensions,
+                                      attachmentRows, appSettings, context);
     const QList<VesselAttentionCount> counts = provider.attentionByVessel();
 
     QCOMPARE(counts.size(), 1);
@@ -562,10 +570,11 @@ void TestAlerts::archivingAVesselHidesItsCertificatesFromTheAlertSweep()
     CertificateRepository          certificates(db, context);
     EndorsementRepository          endorsements(db, context);
     CertificateExtensionRepository extensions(db, context);
+    CertificateAttachmentRepository attachmentRows(db, context);
     AppSettingRepository           appSettings(db);
 
     CertificateAlertProvider provider(vessels, certificates, endorsements, extensions,
-                                      appSettings, context);
+                                      attachmentRows, appSettings, context);
 
     QCOMPARE(provider.attentionByVessel().size(), 2);
 

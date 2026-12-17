@@ -1,5 +1,7 @@
 #include "modules/certificates/ui/CertificateEditDialog.h"
 
+#include "core/HouseDate.h"
+
 #include "modules/certificates/data/CertificateRepository.h"
 #include "modules/certificates/data/EndorsementRepository.h"
 #include "modules/certificates/service/CertificateAttachmentService.h"
@@ -106,6 +108,26 @@ QList<SurveyType> CertificateEditDialog::allowedSurveyTypes() const
     return types;
 }
 
+// §5: the line that promises the attached document is left alone, with the
+// date it arrived when one is on record.
+QString CertificateEditDialog::editingWording()
+{
+    const QString plain = tr("The document already attached stays as it is.");
+    if (m_certificateId.isEmpty()) {
+        return plain;
+    }
+
+    const QDateTime attached = m_attachments.currentAttachedAt(m_certificateId);
+    if (!attached.isValid()) {
+        return plain;
+    }
+
+    // The stored instant is UTC; what a reader means by "attached on the 12th"
+    // is the local date of it.
+    return tr("The document already attached (attached %1) stays as it is.")
+        .arg(HouseDate::text(attached.toLocalTime().date()));
+}
+
 QGroupBox* CertificateEditDialog::buildAttachmentSection()
 {
     auto* group = new QGroupBox(tr("Attached document"), this);
@@ -116,9 +138,15 @@ QGroupBox* CertificateEditDialog::buildAttachmentSection()
     // scan arrives later, and neither dialog may imply that skipping this
     // loses a document that is already there. On Add there is nothing to lose,
     // and saying there is would be a small lie.
-    const QString emptyText = m_isEditing
-                                  ? tr("The document already attached stays as it is.")
-                                  : tr("No document is attached yet.");
+    //
+    // certificate-updates-spec.md §5 adds the date to the editing wording,
+    // when there is a document and its date is known: "the document already
+    // attached" says nothing about *which* document, and a date is how
+    // somebody tells whether it is the one they are thinking of. Without a
+    // document — a certificate that has never had one — the sentence stays as
+    // it was, because there is nothing to date.
+    const QString emptyText = m_isEditing ? editingWording() : tr("No document is attached yet.");
+
 
     m_attachmentSource = new AttachmentSourceField(
         emptyText, m_attachments.vesselAttachmentRoot(m_vesselId), group);

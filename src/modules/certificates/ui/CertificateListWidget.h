@@ -8,6 +8,7 @@ struct Certificate;
 struct CertificateState;
 
 class AppSettingRepository;
+class CertificateAttachmentRepository;
 class CertificateAttachmentService;
 class CertificateCsvExporter;
 class CertificateCsvImporter;
@@ -15,13 +16,13 @@ class CertificateCategoryTabs;
 class CertificateExtensionRepository;
 class CertificateIoActions;
 class CertificateListActions;
+class CertificateListFilterBar;
+class CertificateListTableArea;
 class CertificateReportBuilder;
 class CertificateRowRenderer;
 class CertificateRepository;
-class TableHeaderSettings;
 class EndorsementRepository;
 class InstallationContext;
-class QCheckBox;
 class QPushButton;
 class QStackedWidget;
 class QTableWidget;
@@ -34,26 +35,29 @@ class QTableWidgetItem;
 // ship carries dozens. So both modes use this same widget, and the only
 // difference is whether MainWindow puts a vessel selector above it.
 //
-// This class owns the table, gathers what goes into it, and places the
-// buttons. CertificateRowRenderer fills each row; the two selection-driven
-// actions — Renew and the short-term extension button — live in
-// CertificateListActions, which owns their buttons and asks for a reload when
-// it has changed something.
+// This class gathers what goes on screen and places the pieces. The pieces
+// themselves are their own classes: CertificateListTableArea is the table and
+// what it says when nothing matches, CertificateListFilterBar is the search
+// and the three drop-downs, CertificateRowRenderer fills each row, and the
+// two selection-driven actions — Renew and the short-term extension button —
+// live in CertificateListActions, which owns their buttons and asks for a
+// reload when it has changed something.
 class CertificateListWidget : public QWidget
 {
     Q_OBJECT
 
 public:
-    CertificateListWidget(CertificateRepository&          repository,
-                          EndorsementRepository&          endorsements,
-                          CertificateExtensionRepository& extensions,
-                          CertificateAttachmentService&   attachments,
-                          AppSettingRepository&           appSettings,
-                          CertificateCsvExporter&         csvExporter,
-                          CertificateCsvImporter&         csvImporter,
-                          CertificateReportBuilder&       reportBuilder,
-                          const InstallationContext&      installation,
-                          QWidget*                        parent = nullptr);
+    CertificateListWidget(CertificateRepository&           repository,
+                          EndorsementRepository&           endorsements,
+                          CertificateExtensionRepository&  extensions,
+                          CertificateAttachmentService&    attachments,
+                          CertificateAttachmentRepository& attachmentRows,
+                          AppSettingRepository&            appSettings,
+                          CertificateCsvExporter&          csvExporter,
+                          CertificateCsvImporter&          csvImporter,
+                          CertificateReportBuilder&        reportBuilder,
+                          const InstallationContext&       installation,
+                          QWidget*                         parent = nullptr);
 
     // OFFICE: called by MainWindow when the toolbar selector changes. An empty
     // id returns the screen to the "select a vessel" prompt.
@@ -63,10 +67,10 @@ public:
     QString vesselId() const;
 
     // Turns the "needs attention" filter on or off from outside — the banner's
-    // drill-down uses it (alerts-spec.md §8). QCheckBox::setChecked() only
-    // emits toggled when the value actually changes, so this is a no-op when
-    // the filter is already in the requested state, and reload() does not run
-    // twice.
+    // drill-down uses it (alerts-spec.md §8). Since
+    // certificate-updates-spec.md §2 that means picking or un-picking the
+    // Status drop-down's ⚠ entry, and the drill-down also clears the search
+    // and returns Document to All, so that View cannot land on an empty table.
     void setNeedsAttentionFilter(bool on);
 
     void reload();
@@ -74,7 +78,7 @@ public:
 signals:
     // Emitted at the end of a successful reload(), so the sidebar badge can
     // follow anything that could plausibly have changed the count — a vessel
-    // switch, the filter toggling, or a certificate or endorsement dialog
+    // switch, a filter changing, or a certificate or endorsement dialog
     // closing (alerts-spec.md §6).
     void certificatesChanged();
 
@@ -89,10 +93,6 @@ private:
     // column opens that row's attached document; a click anywhere else does
     // nothing, and double-click keeps opening Edit Certificate everywhere
     // including this column.
-    //
-    // Here rather than in CertificateListActions because it is driven by which
-    // cell was clicked rather than by what is selected — the same distinction
-    // that already keeps Add Certificate out of that class.
     void openAttachmentIfDocumentColumn(int row, int column);
 
     void updateVisibleState();
@@ -108,28 +108,25 @@ private:
     // value because it is this screen's own, not shared with anything.
     CertificateListRows             m_rowSource;
 
-    // A QObject child of this widget, so Qt's parent-child ownership deletes
-    // it (CLAUDE.md §9) — and it must be constructed after m_table, which it
-    // watches for selection changes.
+    // QObject children of this widget, so Qt's parent-child ownership deletes
+    // them (CLAUDE.md §9). The two action objects must be constructed after
+    // the table, which they watch for selection changes.
     CertificateListActions* m_actions   = nullptr;
     CertificateIoActions*   m_ioActions = nullptr;
-
-    // Which cell of a row holds what (housekeeping-round-spec §3.1). Also a
-    // QObject child of this widget, and also built after m_table.
     CertificateRowRenderer* m_rows      = nullptr;
 
     // The category filter above the table (certificate-category-tabs-spec).
-    // Another QObject child; it draws the tabs and reports which one is
-    // picked, and decides nothing about what they contain.
     CertificateCategoryTabs* m_categoryTabs = nullptr;
 
-    // Remembers the column widths the user drags, under its own QSettings
-    // key (certificate-list-usability-fixes.md §1). A QObject child of this
-    // widget, like the two action objects above.
-    TableHeaderSettings*    m_headerSettings = nullptr;
+    // Search, Status, Document and Sort by (certificate-updates-spec.md §1
+    // and §2).
+    CertificateListFilterBar* m_filters = nullptr;
 
-    QStackedWidget* m_stack               = nullptr;
-    QTableWidget*   m_table               = nullptr;
-    QPushButton*    m_addButton           = nullptr;
-    QCheckBox*      m_needsAttentionCheck = nullptr;
+    // The table, its remembered columns, the "nothing matches" message and
+    // the "Showing 12 of 87" line.
+    CertificateListTableArea* m_tableArea = nullptr;
+
+    QStackedWidget* m_stack     = nullptr;
+    QTableWidget*   m_table     = nullptr;
+    QPushButton*    m_addButton = nullptr;
 };

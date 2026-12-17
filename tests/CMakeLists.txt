@@ -1,4 +1,4 @@
-# Unit tests. CLAUDE.md Â§8: this folder mirrors src/.
+# Unit tests. CLAUDE.md Ã§8: this folder mirrors src/.
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
@@ -38,14 +38,14 @@ add_ship_test(tst_ManagedFileStore      core/tst_ManagedFileStore.cpp)
 add_ship_test(tst_SettingsPage          app/tst_SettingsPage.cpp ShipApp)
 add_ship_test(tst_VesselAttachmentRoots core/tst_VesselAttachmentRoots.cpp)
 
-# Step 15 â database backup & restore (database-backup-spec Â§7).
+# Step 15 Ã¢ÂÂ database backup & restore (database-backup-spec Ã§7).
 add_ship_test(tst_DatabaseBackup        core/tst_DatabaseBackup.cpp)
 add_ship_test(tst_BackupFileInspector   core/tst_BackupFileInspector.cpp)
 add_ship_test(tst_RestoreSwap           core/tst_RestoreSwap.cpp)
 add_ship_test(tst_AutomaticBackup       core/tst_AutomaticBackup.cpp)
 add_ship_test(tst_AttachmentFolderSettings app/tst_AttachmentFolderSettings.cpp ShipApp)
 
-# documents-discoverability-spec.md §7 — the copy before a database update,
+# documents-discoverability-spec.md §7 â the copy before a database update,
 # and the startup line that says why the daily backup did not run.
 add_ship_test(tst_PreMigrationBackup    core/tst_PreMigrationBackup.cpp)
 add_ship_test(tst_StartupNotice         app/tst_StartupNotice.cpp ShipApp)
@@ -55,13 +55,13 @@ add_ship_test(tst_ShellLayout           app/tst_ShellLayout.cpp ShipApp)
 add_ship_test(tst_WindowFits            app/tst_WindowFits.cpp ShipApp)
 add_ship_test(tst_SettingsTabs           app/tst_SettingsTabs.cpp ShipApp)
 
-# documents-editor-fixes-spec.md §1 — --data-dir. It reads the source files to
+# documents-editor-fixes-spec.md §1 â --data-dir. It reads the source files to
 # check that no settings holder was left pointing at the real store.
 add_ship_test(tst_DataDirectoryOption   app/tst_DataDirectoryOption.cpp ShipApp ShipDocuments)
 target_compile_definitions(tst_DataDirectoryOption PRIVATE
     SHIP_SRC_DIR="${CMAKE_SOURCE_DIR}/src")
 
-# documents-editor-fixes-spec.md §2.4 — one date format, in English, in every
+# documents-editor-fixes-spec.md §2.4 â one date format, in English, in every
 # date editor and every date shown. It reads the source to find any that still
 # spells out a format of its own.
 add_ship_test(tst_HouseDateFormat       app/tst_HouseDateFormat.cpp ShipApp ShipDocuments)
@@ -110,8 +110,18 @@ add_ship_test(tst_CertificateStateSurvey
 add_ship_test(tst_CertificateCategoryTabs
     modules/certificates/tst_CertificateCategoryTabs.cpp ShipCertificates)
 
+# certificate-updates-spec.md §1, §2 and §5: the row of controls above the
+# list, the count line, the empty state and the Attached column.
+add_ship_test(tst_CertificateListFilterBar
+    modules/certificates/tst_CertificateListFilterBar.cpp ShipCertificates)
+
 add_ship_test(tst_CertificateListRows
     modules/certificates/tst_CertificateListRows.cpp ShipCertificates)
+
+# certificate-updates-spec.md §3: one needsAttention(), and the badge and the
+# ⚠ filter agreeing because they are the same call.
+add_ship_test(tst_CertificateNeedsAttention
+    modules/certificates/tst_CertificateNeedsAttention.cpp ShipCertificates ShipApp)
 
 add_ship_test(tst_CertificateStateSurveyMatching
     modules/certificates/tst_CertificateStateSurveyMatching.cpp ShipCertificates)
@@ -146,7 +156,9 @@ ship_add_migrations(tst_CertificateRepositoryScope)
 ship_add_migrations(tst_CertificateRepositoryValidation)
 ship_add_migrations(tst_CertificateRepositoryWrites)
 ship_add_migrations(tst_CertificateListWidget)
+ship_add_migrations(tst_CertificateListFilterBar)
 ship_add_migrations(tst_CertificateListRows)
+ship_add_migrations(tst_CertificateNeedsAttention)
 ship_add_migrations(tst_CertificateCategoryTabs)
 ship_add_migrations(tst_CertificateListStatus)
 ship_add_migrations(tst_CertificateRenewal)
@@ -162,7 +174,7 @@ ship_add_migrations(tst_EndorsementRepository)
 ship_add_migrations(tst_EndorsementUi)
 
 # Step 13: CSV import/export and the PDF statement
-# (certificate-import-export-spec Â§9).
+# (certificate-import-export-spec Ã§9).
 add_ship_test(tst_CsvFile core/tst_CsvFile.cpp)
 add_ship_test(tst_CertificateCsvFormat
     modules/certificates/tst_CertificateCsvFormat.cpp ShipCertificates)
@@ -190,8 +202,8 @@ add_ship_test(tst_CertificateBulkDelete
     modules/certificates/tst_CertificateBulkDelete.cpp ShipCertificates)
 ship_add_migrations(tst_CertificateBulkDelete)
 
-# Document Management, step 1 â spaces, tree, editor, publishing
-# (document-management-spec.md Â§7).
+# Document Management, step 1 Ã¢ÂÂ spaces, tree, editor, publishing
+# (document-management-spec.md Ã§7).
 add_ship_test(tst_DocumentMigrations
     modules/documents/tst_DocumentMigrations.cpp ShipDocuments)
 add_ship_test(tst_DocumentSpaces
@@ -205,8 +217,8 @@ add_ship_test(tst_DocumentImages
 add_ship_test(tst_WordPasteCleaner
     modules/documents/tst_WordPasteCleaner.cpp ShipDocuments)
 
-# Document Management, step 2 â history, compare, restore
-# (document-history-spec.md Â§7).
+# Document Management, step 2 Ã¢ÂÂ history, compare, restore
+# (document-history-spec.md Ã§7).
 add_ship_test(tst_DocumentDiff
     modules/documents/tst_DocumentDiff.cpp ShipDocuments)
 add_ship_test(tst_DocumentHistory
@@ -250,8 +262,8 @@ add_ship_test(tst_DocumentRestore
     modules/documents/tst_DocumentRestore.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentRestore)
 
-# Document Management, step 3 â attachments and search
-# (document-attachments-search-spec.md Â§3).
+# Document Management, step 3 Ã¢ÂÂ attachments and search
+# (document-attachments-search-spec.md Ã§3).
 add_ship_test(tst_DocumentAttachments
     modules/documents/tst_DocumentAttachments.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentAttachments)
@@ -276,7 +288,7 @@ ship_add_migrations(tst_DocumentUnpublishedChanges)
 add_ship_test(tst_DocumentLayout
     modules/documents/tst_DocumentLayout.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentLayout)
-# Document Management, step 3b â the library (document-library-spec.md Â§6).
+# Document Management, step 3b Ã¢ÂÂ the library (document-library-spec.md Ã§6).
 add_ship_test(tst_DocumentLibraryMigration
     modules/documents/tst_DocumentLibraryMigration.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentLibraryMigration)
@@ -312,7 +324,7 @@ add_ship_test(tst_DocumentFirstSection
 ship_add_migrations(tst_DocumentFirstSection)
 
 # step4-followups-spec.md §6: the attention line, which is app/'s, naming
-# this module's count in this module's words — so it links both.
+# this module's count in this module's words â so it links both.
 add_ship_test(tst_DocumentAttentionLine
     modules/documents/tst_DocumentAttentionLine.cpp ShipDocuments ShipApp)
 ship_add_migrations(tst_DocumentAttentionLine)
@@ -343,12 +355,12 @@ add_ship_test(tst_DocumentNumbering
 ship_add_migrations(tst_DocumentNumbering)
 
 # documents-editor-redesign-spec.md §5: the three boxes, and the evidence for
-# how they are stored — the round trip the spec asked to be proved.
+# how they are stored â the round trip the spec asked to be proved.
 add_ship_test(tst_DocumentBoxes
     modules/documents/tst_DocumentBoxes.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentBoxes)
 
-# documents-editor-fixes-spec.md §2.2 and §2.6 — a heading that looks like one
+# documents-editor-fixes-spec.md §2.2 and §2.6 â a heading that looks like one
 # while it is being written.
 add_ship_test(tst_DocumentHeadingLook
     modules/documents/tst_DocumentHeadingLook.cpp ShipDocuments)
@@ -383,7 +395,7 @@ add_ship_test(tst_DocumentOutline
     modules/documents/tst_DocumentOutline.cpp ShipDocuments)
 ship_add_migrations(tst_DocumentOutline)
 
-# documents-editor-fixes-spec.md §3.2 — one word for one thing, held to by a
+# documents-editor-fixes-spec.md §3.2 â one word for one thing, held to by a
 # sweep of the UI strings.
 add_ship_test(tst_DocumentWording
     modules/documents/tst_DocumentWording.cpp ShipDocuments)
@@ -391,8 +403,8 @@ ship_add_migrations(tst_DocumentWording)
 target_compile_definitions(tst_DocumentWording PRIVATE
     SHIP_SRC_DIR="${CMAKE_SOURCE_DIR}/src")
 
-# documents-editor-fixes-spec.md §3.5 — the module's two lists in Settings as
-# well as behind its own ⋯ menu.
+# documents-editor-fixes-spec.md §3.5 â the module's two lists in Settings as
+# well as behind its own â¯ menu.
 add_ship_test(tst_DocumentSettingsTab
     modules/documents/tst_DocumentSettingsTab.cpp ShipDocuments ShipWidgets)
 ship_add_migrations(tst_DocumentSettingsTab)

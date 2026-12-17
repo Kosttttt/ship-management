@@ -5702,16 +5702,16 @@ keeps the text it filters by, which the tree had been holding for it.
 
 **`DocumentLibraryTree.cpp` is 312, down from 357, and still not under
 300.** The last dozen lines would have to come out of its constructor, which
-is composition â the list of what this screen is made of â and splitting
-that for the count is the line-count trim Â§5 asked for instead of. Said
+is composition — the list of what this screen is made of — and splitting
+that for the count is the line-count trim §5 asked for instead of. Said
 plainly here rather than forced, which is what the previous round's entry
 did at 321 for the same file and the same reason. The difference this round
 is that the *job* came out, not just the lines.
 
-One existing assertion changed, listed as Â§6 asks:
+One existing assertion changed, listed as §6 asks:
 `tst_DocumentFirstSection::theNewSectionIsSelectedAndAskedToBeOpened`
-answered a `QInputDialog` with a Name box, which Â§4 replaced. It answers the
-New document dialog now â same timer, a kind to choose as well as a title â
+answered a `QInputDialog` with a Name box, which §4 replaced. It answers the
+New document dialog now — same timer, a kind to choose as well as a title —
 and its message was reworded to match. Nothing about what it proves changed.
 
 #### What the on-screen look found
@@ -5758,23 +5758,134 @@ pasted over in a second session, History → Earlier drafts → Restore. The
 earlier copy came back, and the pasted-over text was itself kept as
 "Before restoring" — what the confirmation promises.
 
+### Certificate Control v1.1, Part A — 17 Dec 2026
+
+`docs/certificate-updates-spec.md` §1–§5, §9, and the Part A lines of §10 and
+§12. Part B (§6–§8) is deliberately not started.
+
+The round came out of the developer using the list on real data. Five
+complaints, in the order the spec answers them:
+
+**§1 A search box.** Seven fields, not the four on screen: list number,
+name, certificate number, issuer, place of issue, applies-to and notes.
+Several words all have to match, each in some field, so "IOPP dock" finds a
+certificate whose number says IOPP and whose notes say dry dock. The
+matching is `service/CertificateSearch`, a free function with no widget
+anywhere near it. Ctrl+F puts the cursor in the box from anywhere on the
+certificates screen; Esc in the box clears it.
+
+**§2 A filter row and a sort drop-down**, in a new
+`ui/CertificateListFilterBar`: Search · Status · Document · Sort by with ↑↓.
+Status replaced the "Needs attention" checkbox and has nine entries;
+Document has three; Sort by drives the table's own header sort, so it saves
+through `TableHeaderSettings` exactly as a header click does, and a header
+click moves the drop-down back. Under the table, "Showing 12 of 87" whenever
+anything is narrowing, and when nothing matches, *"No certificates match.
+Clear filters"* instead of a blank grid.
+
+`CertificateListRows::build()` now takes one `CertificateListCriteria`
+(category, status, document, search text) instead of a category and a bool,
+and does all four narrowings itself — which is what made them testable
+without a window.
+
+**One deliberate change of behaviour.** `certificate-category-tabs-spec` §3
+had the tab counts follow the attention checkbox. The new spec says they do
+not follow search or filters, and the new spec wins: with a search box the
+numbers would jump on every keystroke, and a tab is a place to go rather
+than a result. The filtered number is what "Showing 12 of 87" is for. The
+test that asserted the old rule was rewritten, with the reason in it.
+
+**§3 Survey windows leave the attention line.** The real complaint: an
+intermediate window is open for eighteen months and an annual one for six,
+and a certificate sat in the attention line for all of it, so the line was
+always full and meant nothing. Now one domain function,
+`needsAttention(state, thresholds, today)`, answers for the ⚠ filter, the
+category tallies **and** `CertificateAlertProvider` — which counts *through*
+`CertificateListRows`, so the badge and the filter cannot disagree. That was
+on the debt list and is now struck off.
+
+An open window counts only inside the new **Survey window closing**
+threshold — `app_setting.survey_closing_days`, migration 020, default 30,
+bounded 1–365 and never more than Due Soon, edited on the Alerts tab. The
+row is otherwise unchanged: still coloured, still reading "Survey Due", and
+its reason line now ends "— closes in 12 days" once it is counting.
+
+**§4 Dates are typed as `dd/MM/yyyy`.** `HouseDate` now has two patterns:
+`dateFormat()` (`dd MMM yyyy`) for reading, unchanged, and `entryFormat()`
+(`dd/MM/yyyy`) for typing. `HouseDateEdit::apply()` changed, so **every date
+field in every module changed with it**, the documents publish dialog
+included.
+
+A real Qt defect turned up here and was proved with a probe before anything
+was written: with the format's own separator, typing `16/12/2026` gave
+**16 Jan 2000**, because Qt steps a section the finished day has already
+stepped and the `12` falls into the year. `16122026` and `16.12.2026` were
+fine. `apply()` now installs a small event filter that remembers which
+section the last digit was in and steps only when the digits have not
+stepped already. All four forms — digits, slashes, dots, dashes — give the
+same date, and `tst_HouseDateFormat` holds them there.
+
+**§5 An "Attached" column**, from `certificate_attachment.created_at`, which
+was recorded all along and never shown. The UTC instant shown as a local
+date. The 📎 tooltip now reads *"Attached 12 Dec 2026 — click to open"*, and
+the Edit dialog's promise that the attached document stays as it is now says
+when it arrived. The active attachments are read **for the whole vessel in
+one query** and carried on the row, so the renderer asks nothing per row.
+
+**§9 Code size.** `CertificateListWidget.cpp` was **416 lines and is now
+387**, against a spec that only asked for it not to grow. The table, its
+columns, its saved header, the empty state and the count line went into
+`ui/CertificateListTableArea`; the four controls into
+`ui/CertificateListFilterBar`. `CertificateAttachmentRepository.cpp` went
+264 → 316 for the new whole-vessel query, and the two queries now share one
+builder; it is still ~5% over the ~300 line, which is reported rather than
+hidden. `CertificateState.cpp` reached 325 with `needsAttention()` inside
+it, so that function moved to `domain/CertificateAttention.h/.cpp` — same
+layer, same folder, and a real seam: one says what is *true* of a
+certificate, the other whether what is true is worth interrupting somebody
+about. 290 and 36 lines now.
+
+
+**Sorting, which the spec asked for in passing and which was wrong.** Blank
+dates sorted to the *top* when a column was reversed, so turning Expiry
+round brought a screenful of "does not expire" to the front. `QTableWidget`
+reverses `operator<` for a descending sort, so a comparison that does not
+know the direction cannot keep anything at one end; `ui/BlankSorting` is the
+one place that looks it up, used by `DateItem` and the new `NumberItem`
+(Days Left). The Expiry cell is now a `DateItem` with words of its own, so
+the column sorts by date instead of alphabetically — sorted as text,
+"Does not expire" landed between December and February.
+
+Two tests had to be changed for reasons worth naming: the column count
+assertion (9 → 10) and three suites that read the Document column as "the
+last one", which it no longer is.
+
+New suites: `tst_CertificateNeedsAttention` (the rule, the 30/31-day edge,
+and the badge equalling the ⚠ filter's row count on the same data) and
+`tst_CertificateListFilterBar` (the controls, the count line, the empty
+state, both sort directions, the Attached column). Extended:
+`tst_CertificateListRows` (every Status entry, Document, search over all
+seven fields, combinations), `tst_AppSettingRepository` (migration 020 adds
+the column with 30, it saves, both limits hold), `tst_HouseDateFormat`.
+
 ## Decisions confirmed by the developer
+
 
 - **A property assertion is not a proof that something is visible.** The
   category tabs' first build stored a red text colour, reported it through
-  `tabTextColor()`, passed its tests â and drew nothing, because the
+  `tabTextColor()`, passed its tests — and drew nothing, because the
   Windows 11 style ignores a per-tab text colour
-  (`certificate-category-tabs-spec.md` Â§6). Anything whose whole purpose is
+  (`certificate-category-tabs-spec.md` §6). Anything whose whole purpose is
   to be *seen* needs a check on what was painted: `grab()` the widget with
   no style forced and read the pixels. Added after the developer found it on
   screen, which is also why the on-screen checks are a real step in every
   round and not a formality.
-- `schema_version` **carries the full column set from `CLAUDE.md` Â§6.5**,
-  including `origin_node` (`'LOCAL'`) and `revision` (always `1`) â
+- `schema_version` **carries the full column set from `CLAUDE.md` §6.5**,
+  including `origin_node` (`'LOCAL'`) and `revision` (always `1`) —
   correcting an earlier note here that said it was exempt. It never actually
   was; the table has always required both. See "Outstanding technical debt"
   below if the exemption is still wanted later.
-- The `singleton` column on `installation` **stays** â the database enforces
+- The `singleton` column on `installation` **stays** — the database enforces
   the single-row rule rather than the application remembering it.
 - `created_by = 'SYSTEM'` for migration records until a user system exists.
 - SQL comments being stripped from the copy SQLite stores is accepted; the
@@ -5794,7 +5905,7 @@ earlier copy came back, and the pasted-over text was itself kept as
   created the table.
 - IMO numbers are validated by check digit at every entry point, and stored
   as TEXT.
-- Installation mode is permanent. No change UI, and no password â that would
+- Installation mode is permanent. No change UI, and no password — that would
   be a source-code constant with no user system behind it. Becomes an
   Administrator action at step 15. Until then, the recovery path for a wrong
   choice is to delete the database file and relaunch, which is safe only
@@ -5805,14 +5916,14 @@ earlier copy came back, and the pasted-over text was itself kept as
   a module's `domain/` folder, because both the wizard (core) and the future
   Vessel CRUD form need it without either depending on the other.
 - `0000000` passes the check-digit formula (every digit zero sums to zero).
-  Left as-is deliberately â the formula stays pure with no special-casing
+  Left as-is deliberately — the formula stays pure with no special-casing
   for implausible-looking numbers, and a unit test pins the behaviour so it
   can only change on purpose.
 - `installation.vessel_id` â `vessel.id` is enforced by the write
-  transaction, not by a database foreign key â migration 001 never declared
+  transaction, not by a database foreign key — migration 001 never declared
   one, and SQLite can't add a constraint to an existing table without a
   rebuild. Not worth doing for a single-writer local file; the transaction
-  already prevents an orphaned row. `docs/first-run-wizard-spec.md` Â§5 has
+  already prevents an orphaned row. `docs/first-run-wizard-spec.md` §5 has
   been corrected to describe this accurately.
 - The vessel screens split by installation mode rather than sharing one
   widget: `VesselListWidget` (OFFICE) and `VesselDetailPage` (VESSEL) are
@@ -5820,9 +5931,9 @@ earlier copy came back, and the pasted-over text was itself kept as
   screen that hides Add/Delete when in VESSEL mode.
 - Removing a vessel from the fleet is out of scope until a module that
   depends on vessels exists to design the rule against (see
-  `docs/vessel-crud-spec.md` Â§2).
+  `docs/vessel-crud-spec.md` §2).
 - `CertificateCategory::Unset` is a real enum value, approved as a
-  deliberate exception to "no sentinel values" â it exists purely so
+  deliberate exception to "no sentinel values" — it exists purely so
   `create()`/`update()` can reject a certificate with no category chosen,
   which a plain three-value enum can't represent. It's never written to the
   database (`categoryToCode()` returns an empty string for it, on purpose)
@@ -5836,8 +5947,8 @@ earlier copy came back, and the pasted-over text was itself kept as
   defensively (`checkVesselAllowed()`), and soft deletes mean rows are never
   actually removed, so the orphan risk an FK guards against barely exists
   today. The trade-off worth remembering: a real FK would catch a bad
-  `vessel_id` from a future non-UI write path â a CSV import (step 11) is
-  the concrete example â at the database layer for free, without relying on
+  `vessel_id` from a future non-UI write path — a CSV import (step 11) is
+  the concrete example — at the database layer for free, without relying on
   every future writer remembering to call the repository. Revisit this when
   step 11 (CSV import) or the sync engine is designed, since those are the
   first paths that write outside the repository's own validation.
@@ -5849,64 +5960,64 @@ earlier copy came back, and the pasted-over text was itself kept as
   always the one selected on screen, never read from the file, so a
   crafted `Vessel IMO` or `Id` cell cannot aim a write at another
   vessel's data even without a database-level FK. The gap an FK would
-  still close â nothing below the repository layer enforces it â remains
+  still close — nothing below the repository layer enforces it — remains
   exactly as described above; it's just that step 13 didn't turn out to
   be a path that reaches below that layer. The sync engine, whenever it
   arrives, is still the next real candidate to revisit this against.
 - The "No." field (`list_number`) is a single free-typed box with a live
-  validator, not two separate boxes for number and letter â tried, rejected
+  validator, not two separate boxes for number and letter — tried, rejected
   by the developer as fiddly to fill in during data entry. The format
   restriction (digits, then letters) is what makes a single box safe: it
   guarantees the value can always be split unambiguously for sorting.
   **Updated by the list-number-prefix round.** The restriction is wider
-  now â an optional short letter prefix, with or without a dot, ahead of
-  the digits â to match the developer's own company-wide reference
+  now — an optional short letter prefix, with or without a dot, ahead of
+  the digits — to match the developer's own company-wide reference
   numbering (`S1`, `P.6`, `EU.9`, and six more annexes). The single-box
   reasoning above is unchanged; only what the box accepts grew.
 - Certificates sort by group before they sort by number: the plain numbers
   first, then each of the company reference sheet's eight prefixed annexes
-  together, in that sheet's own section order â not alphabetically. The
+  together, in that sheet's own section order — not alphabetically. The
   developer chose this explicitly over the simpler, zero-maintenance
   alphabetical alternative, so the list's shape matches the paper form
   it's replacing rather than an arbitrary (if tidier) ordering.
 - No pick-list or catalogue was built from the developer's S-14 reference
-  sheet, by explicit choice â every certificate on every vessel is still
+  sheet, by explicit choice — every certificate on every vessel is still
   typed in by hand. Widening what the "No." field accepts was judged
   worth doing on its own; building a shared list of the sheet's ~200
   entries to choose from was judged a separate, bigger feature, and one
   that would reopen step 5's "no shared `certificate_type` table"
   decision rather than sit quietly alongside it.
 - The certificate list's default sort changed from Name to `list_number`
-  ascending. This matters to the developer beyond convenience â the fleet
+  ascending. This matters to the developer beyond convenience — the fleet
   refers to certificates by this number in day-to-day communication (e.g.
   "Certificate 15D") specifically so the full name doesn't have to be
   typed out, so the list needs to read in that order without the user
   having to click anything.
   **Updated by the usability fixes round.** This is now the *first-run*
   default only. `TableHeaderSettings` persists the header's whole state,
-  including the sort indicator, the same way it persists column widths â
+  including the sort indicator, the same way it persists column widths —
   so the moment a user sorts by a different column, that is what they
   get back on this computer next time, until they sort it again. Decided
   deliberately: "how I last arranged this list" is one setting, not two,
   and the alternative (re-forcing `list_number` ascending every launch
   regardless of what the header remembers) would make widths persist but
   sort not, which is the more inconsistent of the two options. `docs/certificate-crud-spec.md`
-  Â§8.2 has been corrected to describe this.
+  §8.2 has been corrected to describe this.
 - Deleting more than one certificate at once is possible
   (`ExtendedSelection` on the certificate list), but every other
-  selection-driven action â Renew, the extension button, Attachment â
+  selection-driven action — Renew, the extension button, Attachment —
   stays single-certificate by treating "more than one row selected" as
   no selection at all, the same as zero. One rule
   (`CertificateSelection::singleRow()`), not a separate check at each
   button.
 - A bulk delete runs as a best-effort loop with **no** outer transaction
-  around it â each certificate's own `softDeleteWithChildren()` already
+  around it — each certificate's own `softDeleteWithChildren()` already
   transacts on its own, SQLite has no nested transactions, and the
   developer's preference is that one certificate failing should not
   silently block deleting the rest of a batch.
 - The scratch folder a hand-built CSV import is drafted in
   (`Claude outputs/`, at the repo root) is explicitly **not** tracked by
-  git â it may hold real fleet data, and the project's `git add -A`
+  git — it may hold real fleet data, and the project's `git add -A`
   habit means anything not ignored is one commit away from being
   permanent. Added to `.gitignore` with a comment explaining why, rather
   than deleting the folder or its contents.
@@ -5915,7 +6026,7 @@ earlier copy came back, and the pasted-over text was itself kept as
   delete (soft-delete), reached from the certificate's own Endorsements
   section via Edit/Delete buttons alongside Add.
 - Extensions have no table and no parameter in `computeCertificateState()`
-  yet â deferred to a dedicated build-order step (11, after Renewal)
+  yet — deferred to a dedicated build-order step (11, after Renewal)
   rather than half-building them alongside endorsements.
 - `AlertThresholds` ships with hardcoded 30/60/90-day defaults; every call
   site takes it as a parameter, never a constant, specifically so a real
@@ -5923,9 +6034,9 @@ earlier copy came back, and the pasted-over text was itself kept as
   editable without touching `computeCertificateState()` itself.
 - `INITIAL` and `RENEWAL` are valid, storable survey types, but
   `computeCertificateState()` never matches an endorsement of either type
-  against a window â only `ANNUAL` and `INTERMEDIATE` drive the
+  against a window — only `ANNUAL` and `INTERMEDIATE` drive the
   anniversary calculation.
-- The build order (`CLAUDE.md` Â§11) grew from 13 to 15 steps during step
+- The build order (`CLAUDE.md` §11) grew from 13 to 15 steps during step
   6's design discussion: "Settings & `app_setting`" inserted as step 8
   (before Alerts), "Extensions" inserted as step 11 (after Renewal),
   everything after renumbered accordingly.
@@ -5940,51 +6051,51 @@ earlier copy came back, and the pasted-over text was itself kept as
   since it means action is needed right now, even though the certificate
   itself hasn't failed yet.
 - No commands that delete or overwrite the application's real data folder
-  may run for any reason, including manual visual verification â see
-  `CLAUDE.md` Â§10.1. A throwaway data directory is required for any manual
+  may run for any reason, including manual visual verification — see
+  `CLAUDE.md` §10.1. A throwaway data directory is required for any manual
   run of the app used to look at something rather than to keep the data.
 - `app_setting` is a fixed-column singleton table, the same shape as
-  `installation`, not a generic key/value table â simpler to read, at the
+  `installation`, not a generic key/value table — simpler to read, at the
   cost of a migration to add each future setting. With exactly one thing to
   store today, that trade-off favours simplicity.
 - The three alert thresholds must be strictly increasing
   (`criticalDays < expiringSoonDays < dueSoonDays`), enforced with a
-  friendly named-pair message ahead of the raw database CHECK constraint â
+  friendly named-pair message ahead of the raw database CHECK constraint —
   not just validated for positivity alone.
 - `AppSetting`/`AppSettingRepository` are core-owned and carry zero
   dependency on the certificates module; the one-line-per-field translation
   into the module's own `AlertThresholds` happens inside
   `CertificateListWidget::reload()`, on the module's side of the
-  architecture boundary, keeping `CLAUDE.md` Â§4's "dependencies point
+  architecture boundary, keeping `CLAUDE.md` §4's "dependencies point
   downward only" rule intact without touching any already-tested step 6
   code.
-- Settings is visible in both installation modes with no role gating â
+- Settings is visible in both installation modes with no role gating —
   consistent with the project's stated approach of building role-based
   access last, on top of already-working functionality, rather than
   designing around it from the start.
 - The alert banner shows one row per vessel with something outstanding,
-  each with its own View button, rather than a single fleet-wide count â
+  each with its own View button, rather than a single fleet-wide count —
   settled after the simpler version turned out to have a real gap: with
   one ambiguous count, a click had nowhere honest to land in OFFICE mode
   once more than one vessel could be responsible for it. VESSEL mode
   reuses the identical row logic; it simply never has more than one row.
 - Native OS toast notifications are out for now in favour of an in-app
-  banner â cross-platform behaviour for `QSystemTrayIcon` varies too much
+  banner — cross-platform behaviour for `QSystemTrayIcon` varies too much
   across Windows/macOS/Linux (notably macOS's notarization requirement) to
   be predictable for a beginner-maintained cross-platform build. Revisit
   once the app is actually being built and tested on all three platforms.
 - The sidebar badge and the alert banner use the identical severity rule
   the certificate list's own "needs attention" filter already uses
-  (`DisplayStatus != Valid`) â deliberately one definition of "needing
+  (`DisplayStatus != Valid`) — deliberately one definition of "needing
   attention" across the whole app, not three that could quietly drift
   apart.
 - Renewal edits the same certificate row in place. There is no new row, no
   link between an old and new certificate, and `previous_certificate_id`
   (left absent since step 5 "for exactly this reason") turned out to have
-  no reason after all â it stays permanently unused. The module's job is
+  no reason after all — it stays permanently unused. The module's job is
   tracking current certificates, not preserving a history of past ones.
 - A renewal clears all of the certificate's recorded endorsements. This is
-  not required for correctness â `SurveySchedule::anniversariesOf()` was
+  not required for correctness — `SurveySchedule::anniversariesOf()` was
   already correctly anchored to `expiryDate`, not `issueDate`, since step 6,
   so a fresh schedule is computed automatically the moment new dates are
   saved, and old endorsements would simply be ignored as predating the new
@@ -5992,48 +6103,48 @@ earlier copy came back, and the pasted-over text was itself kept as
   developer doesn't want old survey history kept once a certificate has
   moved on to its next cycle.
 - File/document attachment during renewal (adding a new file, archiving the
-  old one) is explicitly out of scope for step 10 â no file storage exists
+  old one) is explicitly out of scope for step 10 — no file storage exists
   anywhere in the app yet. Deferred to the future Document Management
   module.
 - Renewal is reached through a dedicated **Renew** button, kept separate
   from the existing double-click-to-edit action, so an ordinary edit can
   never accidentally trigger the endorsement-clearing side effect.
 - A short-term extension is a **separate record**, not an edit to the
-  certificate â the opposite shape from renewal. The certificate's own
+  certificate — the opposite shape from renewal. The certificate's own
   `issue_date`/`expiry_date` are never read from or written to by
   anything in the extension flow; only the extension's own expiry date
   governs what the list shows and what the alert system counts while one
   is active.
 - While an extension is active, the certificate's own survey schedule is
-  genuinely suppressed, not just hidden â a short-term certificate is
+  genuinely suppressed, not just hidden — a short-term certificate is
   assumed to always be too short-lived to have its own annual/intermediate
   cycle, so there is nothing real to evaluate during that window.
 - Renew is disabled while an extension is active, since renewing starts a
   fresh cycle and that doesn't fit while the problem the extension bridges
   is still open.
 - Resolving an extension **soft-deletes** it rather than clearing it like
-  an endorsement on renewal â unlike an internal survey stamp, this is a
+  an endorsement on renewal — unlike an internal survey stamp, this is a
   real document from an outside authority, worth keeping even though no
   screen browses that history yet.
 - A certificate's own attachment and an extension's own document are
-  **two independent mechanisms**, never shared â correcting my own first
+  **two independent mechanisms**, never shared — correcting my own first
   proposal to merge them. An extension never touches the certificate's
   real document, mirroring step 11's "an extension never touches the
   certificate's own dates."
 - Attaching a whole folder works identically to attaching a single file
-  (same naming, same archive-on-replace, same "open" action) â the
+  (same naming, same archive-on-replace, same "open" action) — the
   folder itself is renamed to the generated name; files inside it keep
   their own names untouched.
-- No file-type restriction on attachments, and no plan to add one â
+- No file-type restriction on attachments, and no plan to add one —
   explicitly declined by the developer as unnecessary complication.
 - An attachment is reachable from both the certificate list (a
   standalone Attachment button) and folded into the renewal and
   extension dialogs, rather than only one of the two.
 - **Superseded by addendum 2.** Step 12 through the first addendum had no
-  "remove attachment entirely" action â every path was "replace," never
-  "clear to empty" (see `certificate-attachment-spec.md` Â§10). Addendum
+  "remove attachment entirely" action — every path was "replace," never
+  "clear to empty" (see `certificate-attachment-spec.md` §10). Addendum
   2 added Delete Attachment and Delete Certificate, both a genuine file
-  delete with **no** archive copy â deliberately the opposite of
+  delete with **no** archive copy — deliberately the opposite of
   replace, since a delete exists to correct a mistake rather than to
   record a supersession worth a trail.
 - A vessel's attachment folder is a **hard requirement**: with none
@@ -6042,30 +6153,30 @@ earlier copy came back, and the pasted-over text was itself kept as
   folder. The developer's own reasoning: every vessel needs its own real
   folder in the office regardless of how it gets there technically (a
   synced Google Drive folder was named as one future possibility, with
-  no code written toward it yet â the folder chooser is generic on
+  no code written toward it yet — the folder chooser is generic on
   purpose).
 - Changing a vessel's attachment folder **moves its existing documents**
-  to the new location rather than leaving them behind â explicitly
+  to the new location rather than leaving them behind — explicitly
   preferred by the developer over the simpler "just point at the new
   folder" option.
 - The attach control in the certificate dialog is offered in **both**
-  Add and Edit, not Edit/Renewal alone â the document is just as often
+  Add and Edit, not Edit/Renewal alone — the document is just as often
   already in hand when a certificate is first entered as it is at
   renewal time.
-- The Document column indicator is a **plain icon only** â no filename
-  shown â doubling as both "something is attached" and "click here to
+- The Document column indicator is a **plain icon only** — no filename
+  shown — doubling as both "something is attached" and "click here to
   open it," reached by a single click with no row selection needed
   first.
 - Issue Date returns to the certificate list, placed directly after
-  Name â it had left the screen at step 7 in favour of a "what needs
+  Name — it had left the screen at step 7 in favour of a "what needs
   attention" focus, and comes back now for exactly the per-vessel-folder
   cross-check use case the developer described: receive or renew a
   certificate, check its status, and decide when to act.
-- The vessel's attachment folder is now **flat** â no `attachments/`
+- The vessel's attachment folder is now **flat** — no `attachments/`
   wrapper, no per-certificate subfolder, no `extensions/` subfolder.
   Everything the vessel has attached sits directly in the folder the
   developer chose, told apart by filename alone. One subfolder survives:
-  a single shared `archive/` per vessel, not one per certificate â
+  a single shared `archive/` per vessel, not one per certificate —
   explicitly confirmed after an early misunderstanding on my side (I
   first read "no archive folder should be" as "stop archiving
   entirely"; the developer meant "no archive subfolder *per
@@ -6077,68 +6188,68 @@ earlier copy came back, and the pasted-over text was itself kept as
   documents that move with it.
 - An attached file's name now carries whichever of the certificate's
   expiry date, its next annual survey window, and its next intermediate
-  survey window is **soonest** â so the filename itself shows what needs
+  survey window is **soonest** — so the filename itself shows what needs
   attention next, even looking at the files directly rather than at the
   app. Computed once, at the moment of attaching; the schedule moving on
   afterwards does not rename a file already on disk.
 - Deleting a certificate removes the real files the database still has
   live paths for, but deliberately does **not** sweep the shared
   `archive/` folder for that certificate's older, already-archived
-  copies â accepted as a permanent limitation, not a gap to close later,
+  copies — accepted as a permanent limitation, not a gap to close later,
   because once a file is renamed into the shared archive there is no
   reliable way back from it to the certificate it came from.
 - Deleting a certificate or an attachment is a genuine file delete with
   no archive copy, deliberately the opposite of what replacing a
-  document does â a delete exists to correct a mistake, not to record a
+  document does — a delete exists to correct a mistake, not to record a
   supersession worth a trail. The database rows are still only ever
   soft-deleted, never hard-deleted, same as everywhere else in the app.
 
 ## Outstanding technical debt
 
 - No SQLite viewer installed on the machine. DB Browser for SQLite is the
-  suggested tool â a viewer the developer runs, not a project dependency.
+  suggested tool — a viewer the developer runs, not a project dependency.
 - Qt Creator breakpoints not working (see Environment above).
 - `schema_version` requires `origin_node` and `revision` even though it's
   local bookkeeping that never replicates (see the corrected decision
   above). Actually exempting it needs a table rebuild, not a plain `ALTER
-  TABLE` â SQLite migrations can't drop `NOT NULL` columns in place. Low
+  TABLE` — SQLite migrations can't drop `NOT NULL` columns in place. Low
   priority: the current state is stricter than necessary, not looser, so
   nothing is broken by leaving it. Worth a dedicated migration if it starts
   to matter.
 - `core/VesselRepository.cpp` is 312 lines, over the ~300-line guideline in
-  `CLAUDE.md` Â§9 (step 4's own report said 280 â verified against the actual
+  `CLAUDE.md` §9 (step 4's own report said 280 — verified against the actual
   file, which is 312). Not split now: its six methods are cleanly separated
   and there's no single obvious seam to extract, unlike the statement
-  splitter pulled out of `MigrationRunner`. Watch it â if it grows again in
+  splitter pulled out of `MigrationRunner`. Watch it — if it grows again in
   a later step, that's the moment to pull out something real.
   - **Updated by the vessel archive round: it grew, to 522 lines**, which
     is the "later step" that entry was watching for. The awkward part is
-    that Â§9's two rules now pull against each other here â the natural cut
+    that §9's two rules now pull against each other here — the natural cut
     is reads from writes (the way the *tests* are already split into
     `Scope` and `Writes`), but that would put one class across two files,
-    which Â§9 also forbids. Options are a `VesselReadRepository` /
+    which §9 also forbids. Options are a `VesselReadRepository` /
     `VesselWriteRepository` pair, a private implementation struct, or
     accepting the size for a class that is genuinely one cohesive thing.
     A decision worth making deliberately rather than at the end of a
     feature round.
   - **Updated again by the archive follow-up round: 557 lines**, up from
     522 despite `archive()` and `restore()` now sharing
-    `checkArchiveChangeAllowed()` and `writeArchivedFlag()`. Â§10.1's
+    `checkArchiveChangeAllowed()` and `writeArchivedFlag()`. §10.1's
     `findImoNumberHolder()` and `imoNumberConflictMessage()` landed in the
     same file in the same round and added more than the deduplication
     removed. 394 of those lines are code, the rest comments and blanks.
     Further deduplication will not close a 250-line gap; the next real
     move is extracting a collaborator, and the IMO-conflict logic (~75
     lines, genuinely separable, no dependency on the rest of the class) is
-    the obvious one. Still not split across two files, per Â§10.2.
+    the obvious one. Still not split across two files, per §10.2.
 - ~~`src/app/VesselListWidget.cpp` is 319 lines after the vessel archive
-  round~~ â **resolved by the archive follow-up round.**
+  round~~ — **resolved by the archive follow-up round.**
   `VesselArchiveActions` was extracted exactly as predicted here, and the
   widget is back to **220 lines**.
 - ~~`VesselRepository::isImoNumberTaken()` filters to `is_deleted = 0`,
   but `migrations/002` declares `imo_number TEXT NOT NULL UNIQUE` with no
-  such condition~~ â **resolved by the archive follow-up round
-  (`vessel-archive-spec.md` Â§10.1).** The check no longer filters archived
+  such condition~~ — **resolved by the archive follow-up round
+  (`vessel-archive-spec.md` §10.1).** The check no longer filters archived
   rows, so it sees what the constraint sees, and it now names the archived
   vessel holding the number rather than letting SQLite's raw constraint
   text reach the user.
@@ -6151,28 +6262,28 @@ earlier copy came back, and the pasted-over text was itself kept as
   now ~301 lines, also just over the guideline, for the same reason (the
   new `list_number` validation tests). Same call: not split now.
 - ~~The first-run wizard (step 3) still lets a duplicate IMO number fail
-  with the raw SQLite constraint text~~ â **dropped by the housekeeping
-  round (`housekeeping-round-spec.md` Â§7), not fixed.** It cannot happen:
+  with the raw SQLite constraint text~~ — **dropped by the housekeeping
+  round (`housekeeping-round-spec.md` §7), not fixed.** It cannot happen:
   the wizard only runs when there is no installation row, and vessel rows
   only exist after an installation has been set up, so the vessel table is
   always empty when the wizard writes to it. Recorded here so it is not
   raised a third time.
 - ~~`MainWindow.cpp` uses `QSignalBlocker` without including
-  `<QSignalBlocker>` directly~~ â **resolved by the housekeeping round
-  (Â§6).** The explicit include is in.
+  `<QSignalBlocker>` directly~~ — **resolved by the housekeeping round
+  (§6).** The explicit include is in.
 - `modules/certificates/data/CertificateRepository.cpp` (~310 lines) and
   `tests/modules/certificates/tst_CertificateRepositoryValidation.cpp`
   (~301 lines) are both still over the ~300-line guideline, unchanged
-  since step 5 â step 6 touched neither. Still no obvious seam; still
+  since step 5 — step 6 touched neither. Still no obvious seam; still
   watching, not splitting.
 - Step 6's own new files stayed well under the guideline, including after
-  the `CertificateState.cpp`/`SurveySchedule.cpp` split (each ~175â180
-  lines) â no new size debt from this step.
+  the `CertificateState.cpp`/`SurveySchedule.cpp` split (each ~175–180
+  lines) — no new size debt from this step.
 - Step 7's new/changed files are all well under the guideline too
   (`StatusItem.cpp` is under 90 lines; `CertificateListWidget.cpp` grew but
   stayed under 300). No new size debt from this step either.
 - The exact mechanism behind the `%APPDATA%` vs. virtualized-path split
-  described in the Environment section above is not fully understood â only
+  described in the Environment section above is not fully understood — only
   that it exists and is dangerous to assume around. Worth investigating
   properly (rather than just avoiding) if it ever blocks something more
   than a manual visual check, e.g. if a future backup/restore feature needs
@@ -6180,13 +6291,13 @@ earlier copy came back, and the pasted-over text was itself kept as
 - The certificate list does not live-refresh its already-rendered rows when
   thresholds are changed on the Settings screen without an intervening
   `reload()` trigger. Accepted as shipped (see step 8's judgment call 6
-  above) â resolved as a non-issue by step 9, which turned out not to need
+  above) — resolved as a non-issue by step 9, which turned out not to need
   a cross-screen "settings changed" signal after all: the badge/banner
   recompute independently from their own repository reads rather than
   listening for one.
 - Step 8's own new/changed files stayed comfortably under the ~300-line
   guideline (`AppSettingRepository.cpp` ~140 lines, `SettingsPage.cpp` ~170
-  lines) â no new size debt from this step.
+  lines) — no new size debt from this step.
 - `CertificateAlertProvider::attentionByVessel()` runs its full
   N+1-per-vessel sweep twice at every startup (once for the banner check,
   once for `refreshAlertBadges()`), and again on every
@@ -6195,17 +6306,17 @@ earlier copy came back, and the pasted-over text was itself kept as
   look at if startup or a reload ever feels slow.
 - The alert banner is a startup snapshot and does not live-update its own
   rows if the underlying data changes while it's still showing (only the
-  sidebar badge stays live within a session). Accepted as shipped â the
+  sidebar badge stays live within a session). Accepted as shipped — the
   banner already reflected the truth at the moment it was shown; revisit
   only if a long-running session without a restart turns out to be a real
   usage pattern worth the extra complexity.
 - Step 9's own new/changed files stayed under the ~300-line guideline
   (`CertificateAlertProvider.cpp` ~90 lines, `AlertBanner.cpp` ~115 lines,
-  `MainWindow.cpp` grew but stayed comfortably under 300) â no new size
+  `MainWindow.cpp` grew but stayed comfortably under 300) — no new size
   debt from this step.
 - `modules/certificates/ui/CertificateListWidget.cpp` grew past the
-  ~300-line guideline across steps 9â11 (433 â 434 â 566), and was split
-  immediately after step 11 â see "`CertificateListActions` refactor"
+  ~300-line guideline across steps 9–11 (433 â 434 â 566), and was split
+  immediately after step 11 — see "`CertificateListActions` refactor"
   above. Now **396 lines**, still over guideline but with no remaining
   seam as clean as the one already pulled out; accepted as shipped.
   Worth a fresh look if step 12 (Attachments) pushes it further.
@@ -6213,22 +6324,22 @@ earlier copy came back, and the pasted-over text was itself kept as
   under the guideline (`EndorsementRepository.cpp` grew by ~15 lines,
   `CertificateEditDialog.cpp` is 227 lines, `CertificateExtensionRepository.cpp`
   is 246 lines, `CertificateExtensionDialog.cpp` is 98 lines,
-  `CertificateState.cpp` is 215 lines) â the size debt above is
+  `CertificateState.cpp` is 215 lines) — the size debt above is
   concentrated entirely in `CertificateListWidget.cpp`.
 - `MACOSX_BUNDLE $<CONFIG:Release>` (see "Producing a Release build"
   above) is not documented as a CMake-supported use of that property the
-  way `WIN32_EXECUTABLE` is â it's read at configure time to decide the
+  way `WIN32_EXECUTABLE` is — it's read at configure time to decide the
   target's bundle layout. Inert on Windows today, so nothing is broken;
   on macOS it will likely be treated as an always-truthy non-empty string,
   making *every* config a bundle rather than gating by Release. Fix when
   someone first builds on a Mac: either an `if(APPLE)` block reading
   `CMAKE_BUILD_TYPE` directly, or simply leaving `MACOSX_BUNDLE` always
-  `TRUE` â a bundle is the normal shipping form on macOS regardless of
+  `TRUE` — a bundle is the normal shipping form on macOS regardless of
   config, so that may turn out to be the right answer anyway, not a
   workaround.
 - `main()` has no way to point the database at anywhere but the real
-  `%APPDATA%` folder â it always calls `Database::defaultPath()`. This is
-  why `CLAUDE.md` Â§10.1's "point any manual run at a throwaway data
+  `%APPDATA%` folder — it always calls `Database::defaultPath()`. This is
+  why `CLAUDE.md` §10.1's "point any manual run at a throwaway data
   directory" has no mechanism behind it today. A `--data-dir` argument
   would give it one, and would also let a future verification pass check a
   screen without going near the real fleet data. **Still open, now in two
@@ -6236,7 +6347,7 @@ earlier copy came back, and the pasted-over text was itself kept as
   still only redirects where *attachments* go, with no effect on
   `Database::defaultFilePath()` itself. The attachment addendum adds a
   second layer on top: `VesselAttachmentRoots::rootForWriting()` checks
-  that same override first, then a *vessel's own configured folder* â
+  that same override first, then a *vessel's own configured folder* —
   so a manual run against the real database also attaches real documents
   into whichever folder each real vessel is actually pointed at, unless
   the override happens to be set. All three gaps (database path,
@@ -6247,18 +6358,18 @@ earlier copy came back, and the pasted-over text was itself kept as
 - **Updated by addendum 2** (counts below are current, verified directly
   with `wc -l`, not carried over from the previous entry). Of the five
   files the first addendum left over the ~300-line guideline,
-  `CertificateEditDialog.cpp` is **resolved** â down to 218 lines, since
+  `CertificateEditDialog.cpp` is **resolved** — down to 218 lines, since
   `EndorsementSection` was split out of it for addendum 2's own reasons
-  and happened to pull it back under the guideline as a side effect â
+  and happened to pull it back under the guideline as a side effect —
   and `CertificateListActions.cpp` **improved**, from 320 down to 306,
   for the same reason (`CertificateAttachmentActions` was split out of
-  it). `core/VesselRepository.cpp` is **unchanged** at 366 â addendum 2
+  it). `core/VesselRepository.cpp` is **unchanged** at 366 — addendum 2
   did not touch it. Two grew further: `core/ManagedFileStore.cpp` from
   328 to **424 lines** (`deleteAt()`, `entriesIn()`,
   `moveNamedEntries()`, though `FileTree.cpp`/`.h` were split out of it
   along a real seam at the same time, which is what kept the growth to
   this rather than more). `CertificateListWidget.cpp` from 481 to **485
-  lines** â essentially flat, and still the single most over-guideline
+  lines** — essentially flat, and still the single most over-guideline
   file in the project. Two more newly crossed the guideline this
   addendum: `modules/certificates/data/EndorsementRepository.cpp`, from
   comfortably under 300 to **414 lines** (`update()`, `softDelete()`,
@@ -6267,7 +6378,7 @@ earlier copy came back, and the pasted-over text was itself kept as
   lines** (the marker file logic, `moveNamedEntries()`-based folder
   change). `modules/certificates/data/CertificateRepository.cpp`, long
   since over the guideline, grew again to **402 lines**
-  (`softDeleteWithChildren()`). None split further â Claude Code's own
+  (`softDeleteWithChildren()`). None split further — Claude Code's own
   call, which I'm accepting: each is one class's whole implementation
   with no seam that wouldn't just spread that one class across two
   translation units, unlike the UI splits above which had a genuine
@@ -6279,41 +6390,41 @@ earlier copy came back, and the pasted-over text was itself kept as
   guideline (`ManagedFileStore.cpp` 259 lines, `CertificateAttachmentRepository.cpp`
   228 lines, `CertificateEditDialog.cpp` 286 lines). The one exception:
   `CertificateListActions.cpp` grew to 319 lines in the step right after
-  it was extracted from `CertificateListWidget.cpp` for being too long â
+  it was extracted from `CertificateListWidget.cpp` for being too long —
   accepted as shipped (see step 12's judgment call 3 above), not split
   again for 19 lines.
 - The service-layer scope-check-after-file-copy ordering in
-  `CertificateAttachmentService::replaceCurrent()` â accepted as a
+  `CertificateAttachmentService::replaceCurrent()` — accepted as a
   documented gap, not fixed; full reasoning under step 12's judgment
   call 2 above. Revisit if a second caller of the service (outside the
   UI) ever appears.
 - **Resolved for step 12.** Commit `04ab243`'s leading UTF-8 BOM was
   amended away in place (new hash `fdf2e22`, tree identical, pushed with
   `--force-with-lease` before anything was built on top of it). Step 10's
-  `8ba1347` still carries its own BOM and stays that way â nine commits
+  `8ba1347` still carries its own BOM and stays that way — nine commits
   back, fixing it needs an interactive rebase of everything after it,
   not worth the risk for a cosmetic character. The real cause was never
   fully root-caused (something in how PowerShell 5.1 feeds a native
-  command's stdin, not `Out-File` and not a plain pipe â both were tried
+  command's stdin, not `Out-File` and not a plain pipe — both were tried
   and both still produced a BOM), but the working fix doesn't depend on
   knowing why: write the message file with
   `[System.IO.File]::WriteAllText($path, $msg, (New-Object
   System.Text.UTF8Encoding $false))`, check the file's own first bytes
   are `53 74 65 70` before handing it to git, then `git commit -F
-  $msgFile`. That file-bytes check â not "this approach should be
-  fine" â is the thing to trust from now on; two different
+  $msgFile`. That file-bytes check — not "this approach should be
+  fine" — is the thing to trust from now on; two different
   should-be-fine claims (mine, both times) turned out wrong before this
   one was actually verified against the raw bytes.
 - **Resolved.** The `InstallationContext`-by-reference dangling bug
   (see "InstallationContext storage fix" above) is closed at the type
-  level â every class that stores one now holds it by value, so no
+  level — every class that stores one now holds it by value, so no
   future call site can reintroduce it, unlike the ~50-call-site
   mechanical alternative that was considered and rejected. Neither this
   fix nor the survey-deadline fix added any new file to the over-300-line
   list above; both touched are small (the changed repository headers are
   all under 85 lines; `CertificateState.cpp` is still ~230 lines).
 - `modules/certificates/ui/CertificateListWidget.cpp` grew again in step
-  13, from 485 to **510 lines** â the new IO button row and the three
+  13, from 485 to **510 lines** — the new IO button row and the three
   extra constructor parameters. Still the single most over-guideline
   file in the project, now by a wider margin; accepted as shipped for
   the same reason as before (no seam left as clean as the ones already
@@ -6326,29 +6437,29 @@ earlier copy came back, and the pasted-over text was itself kept as
 - Step 13's own new files mostly landed well clear of the guideline
   (`CertificateCsvExporter.cpp` 104 lines, `CertificateCsvFileChecks.cpp`
   74, `CertificateCsvValues.cpp` 75, `CertificateIoActions.cpp` 184,
-  `CertificateImportPreviewDialog.cpp` 174) â two were split before
+  `CertificateImportPreviewDialog.cpp` 174) — two were split before
   being committed to stay under it (`CertificateCsvFormat.cpp` 286,
   `CertificateCsvImporter.cpp` 297, both noted above). No new size debt
   from this step beyond `CertificateListWidget.cpp`'s continued growth.
 - ~~`core/TransactionScope::commit()` clears its own "transaction open"
-  flag before calling the underlying `QSqlDatabase::commit()`~~ â
-  **resolved by the housekeeping round (Â§6).** The flag is now cleared
+  flag before calling the underlying `QSqlDatabase::commit()`~~ —
+  **resolved by the housekeeping round (§6).** The flag is now cleared
   only once the commit has succeeded, so a failed commit leaves the
   destructor able to roll back.
 - **Resolved by the usability fixes round.** `CertificateListActions.cpp`,
   over the guideline since step 12 (320 â 306 â 319 across the steps
-  above), is back under it at **224 lines** â `CertificateDeleteActions`
+  above), is back under it at **224 lines** — `CertificateDeleteActions`
   was split out of it for this round's own reasons (plural confirmation,
   a best-effort loop, a combined summary), not specifically to fix the
   size debt, but it did. `CertificateListWidget.cpp` grew again instead,
   510 â **554 lines**, for the header-settings wiring and the
-  `ExtendedSelection` change â still the single most over-guideline file
+  `ExtendedSelection` change — still the single most over-guideline file
   in the project, now by the widest margin yet. The row-rendering split
   flagged as a plausible next step after step 13 (`fillRow()` and the
   column-filling code around it) remains the most real seam, and is now
   more worth doing than it was last round, not less. `CertificateCsvFormat.cpp`
   (302) and `CertificateCsvImporter.cpp` (311) were untouched by this
-  round's changes to either file's structure â same counts as step 13
+  round's changes to either file's structure — same counts as step 13
   left them, confirmed directly, not re-split.
 - **Added by the "latest survey counts" round.** Two test files are over
   the guideline, both already over it before this round touched them:
@@ -6357,24 +6468,24 @@ earlier copy came back, and the pasted-over text was itself kept as
   `tst_CertificateCsvImportSurveys.cpp` 417 â **429** (one rewritten
   case). Unlike the repository and widget files above, these have an
   obvious seam and no one-class-per-file conflict: the five matching-order
-  cases â `theLatestSurveyCoversEveryAnniversaryBeforeIt`, the V TRE
+  cases — `theLatestSurveyCoversEveryAnniversaryBeforeIt`, the V TRE
   case, the late-note case, the trade-off case and
-  `anEndorsementBeforeTheFirstWindowOpensSatisfiesNothing` â are a
+  `anEndorsementBeforeTheFirstWindowOpensSatisfiesNothing` — are a
   self-contained group and would make a `tst_CertificateStateSurveyMatching`
   of about 180 lines, leaving the original around 250. Not done in this
   round, which was a behaviour fix; a candidate for the housekeeping round
   that `roadmap-and-pending.md` already schedules before step 15.
   `SurveySchedule.cpp` itself went 178 â 200 lines and is fine.
-- **Updated by the housekeeping round â the file-size picture as it now
-  stands.** `housekeeping-round-spec.md` applied Â§9's helper-class rule to
+- **Updated by the housekeeping round — the file-size picture as it now
+  stands.** `housekeeping-round-spec.md` applied §9's helper-class rule to
   the two worst offenders, and both came down a long way without being
   split across files:
   - `core/VesselRepository.cpp` **557 â 430** (307 code).
     `VesselImoNumberCheck` and `VesselArchiveWriter` are out, both in
     `core/`, both used only by this repository. Still over, and stopping
     there: what is left is the eight CRUD methods and the row mapping,
-    and the only other separable piece â the positional column list and
-    `vesselFromRow()` â must not cross a file boundary from the queries
+    and the only other separable piece — the positional column list and
+    `vesselFromRow()` — must not cross a file boundary from the queries
     that read it in step.
   - `modules/certificates/ui/CertificateListWidget.cpp` **554 â 379**
     (244 code), after `CertificateRowRenderer` (`ui/`) and
@@ -6385,13 +6496,13 @@ earlier copy came back, and the pasted-over text was itself kept as
     `tst_CertificateStateSurveyMatching.cpp` (165) taking the five
     matching cases. Resolved.
   - `tests/â¦/tst_CertificateCsvImportSurveys.cpp` **430, unchanged and
-    left alone** â nine cases over one 66-line fixture, so every cut
+    left alone** — nine cases over one 66-line fixture, so every cut
     either duplicates the fixture or needs a new shared support header.
-    Reported rather than forced, per that spec's Â§1 and Â§4.
+    Reported rather than forced, per that spec's §1 and §4.
   - `core/VesselAttachmentRoots.cpp` **330 â 342** and
     `app/MainWindow.cpp` **322 â 323**: both were already over before
     this round, and each grew by the least that would do the job
-    (`configuredRoot()`, and one include). Not split â the round's brief
+    (`configuredRoot()`, and one include). Not split — the round's brief
     named specific files, and the only remaining candidate in the project
     with an obvious seam is the certificate list's constructor.
   - Untouched and still over, unchanged since earlier rounds:
@@ -6400,8 +6511,8 @@ earlier copy came back, and the pasted-over text was itself kept as
     (424), `EndorsementRepository` (414).
 - **Noted by the housekeeping round, not acted on:**
   `CertificateAlertProvider` and the new `CertificateListRows` gather the
-  same thing â each certificate's endorsements, its active extension, the
-  alert thresholds, then `computeCertificateState()` â one over the fleet
+  same thing — each certificate's endorsements, its active extension, the
+  alert thresholds, then `computeCertificateState()` — one over the fleet
   and one over a single vessel, and comments in both say the two have to
   agree or the badge and the list will disagree about the same
   certificate. Now that the list's half is a service class, having the
@@ -6410,8 +6521,8 @@ earlier copy came back, and the pasted-over text was itself kept as
   anywhere, which is not a housekeeping change.
 - **Added by step 15.** `app/MainWindow.cpp` **322 â 340 lines**, already
   over the guideline before this round and up by `showStartupNotice()`
-  and two constructor parameters. Not split: the file is a shell â a
-  sidebar, a stack, a toolbar selector and the alert wiring â and the only
+  and two constructor parameters. Not split: the file is a shell — a
+  sidebar, a stack, a toolbar selector and the alert wiring — and the only
   separable piece is the sidebar construction, which is what the
   constructor is for. Watch it; it has now grown in two rounds running.
   Every file step 15 added is well under the guideline (largest:
@@ -6421,14 +6532,14 @@ earlier copy came back, and the pasted-over text was itself kept as
   `Database::defaultFilePath()`. That is one source of truth reached from
   two places, which is right, but a third would be worth stopping: if
   anything else ever needs it, it should ask one of these rather than
-  compute it again. `CLAUDE.md` Â§10.1 is what makes this worth a line here
+  compute it again. `CLAUDE.md` §10.1 is what makes this worth a line here
   at all.
 - **Updated by the category-tabs round.** Two more entries, both reported
   rather than forced:
   - `modules/certificates/ui/CertificateListWidget.cpp` **379 â 416**
     (259 code). The tab bar is in its own `CertificateCategoryTabs` class,
-    as that spec's Â§4 asked; what grew is the wiring that has to be in the
-    widget â the member, its construction, a layout line, the
+    as that spec's §4 asked; what grew is the wiring that has to be in the
+    widget — the member, its construction, a layout line, the
     selection-changed connection, two more arguments to `build()` and the
     rewritten `setNeedsAttentionFilter()`. The remaining bulk is still the
     one 125-line constructor, and the argument against splitting that has
@@ -6440,7 +6551,7 @@ earlier copy came back, and the pasted-over text was itself kept as
     than tidy: `CertificateListRows` holds references to four
     repositories, so they need somewhere that outlives it. What is left is
     twelve genuinely distinct cases, and the only cut available would be by
-    topic â counts in one file, colours in another â which separates things
+    topic — counts in one file, colours in another — which separates things
     that are computed in one pass and read together.
 - **Added by Document Management step 1.** Two files over the guideline,
   both already reduced once and both reported rather than forced further:
@@ -6448,7 +6559,7 @@ earlier copy came back, and the pasted-over text was itself kept as
     from 558 as first written. `DocumentAccessRules` and
     `DocumentVersionStore` came out of it, both in the same layer and used
     only by it. What is left is the eight CRUD methods and the row mapping,
-    which is the class â the same place `VesselRepository.cpp` ended up, for
+    which is the class — the same place `VesselRepository.cpp` ended up, for
     the same reason.
   - `modules/documents/ui/DocumentActions.cpp` **306**, six over, down from
     310 by giving its five handlers one `selectedDocument()` instead of the
@@ -6460,18 +6571,18 @@ earlier copy came back, and the pasted-over text was itself kept as
 ## Architecture decision: no `certificate_type` table
 
 Reached while designing what was going to be step 5. The original plan (and
-the original `certificate-control-spec.md` Â§5) had a shared `certificate_type`
-catalogue â survey rules (`requires_annual_survey`, `intermediate_mode`,
+the original `certificate-control-spec.md` §5) had a shared `certificate_type`
+catalogue — survey rules (`requires_annual_survey`, `intermediate_mode`,
 etc.) looked up from a fixed set of types, seeded on install.
 
 Rejected, on the developer's correction: different vessels can legitimately
-need different rules for what looks like "the same" certificate â a
+need different rules for what looks like "the same" certificate — a
 short-term certificate on one ship, a full-term one on another, issued by
 different authorities. Nothing about a certificate's rules is safe to assume
 is shared. There is also no reliable way for this project to seed an
-accurate catalogue against the IMO Compendium on the developer's behalf â
+accurate catalogue against the IMO Compendium on the developer's behalf —
 attempting one surfaced a real ambiguity in the source list (`certificate-control-spec.md`
-Â§2 lists both "ISPP" and "Sewage" as if they were different statutory
+§2 lists both "ISPP" and "Sewage" as if they were different statutory
 certificates; they may be the same one) that's exactly the kind of mistake a
 seeded, hard-to-correct migration should not be allowed to bake in.
 
@@ -6479,7 +6590,7 @@ Resolved by removing `certificate_type` entirely. Every certificate now
 carries its own `name`, `category`, and survey-rule fields directly,
 entered by whoever adds it. This also resolved the "no expiry" question
 (some certificates, a Tonnage Certificate typically, never expire and have
-no survey requirement at all) â `expiry_date` is simply nullable on
+no survey requirement at all) — `expiry_date` is simply nullable on
 `certificate`, with `computeCertificateState()` returning `Valid`/`NotRequired`
 immediately when it's null, and rejecting a null expiry paired with either
 survey flag as invalid input, since there's no anniversary to schedule
@@ -6487,44 +6598,44 @@ against without an expiry date.
 
 Consequence for the build order: what was step 5 ("Certificate type
 catalogue + seed data") is gone. Step 5 is now Certificate CRUD directly
-â what used to be step 6 â and every step after it shifted up by one.
-`CLAUDE.md` Â§5 and Â§11, and `certificate-control-spec.md` Â§3.4, Â§4, and Â§5,
+— what used to be step 6 — and every step after it shifted up by one.
+`CLAUDE.md` §5 and §11, and `certificate-control-spec.md` §3.4, §4, and §5,
 were all updated to match.
 
 ## Next step
 
-**Document Management, step 6 â Word import: a `.docx` split into sections by
+**Document Management, step 6 — Word import: a `.docx` split into sections by
 its headings.** Steps 1, 2, 3, 3b, 3c, 4, the follow-ups round, step 5 and
 its fixes round are in: the library of folders and documents, the page tree, the editor,
 draft â publish, history, comparison, restore, attachments, search, File
 documents, the standard vessel folder structure, the discoverability round,
-the document control register â numbers, owners, change types and effective
+the document control register — numbers, owners, change types and effective
 dates, status, superseded marks, archive, review dates and alerts, the
 register with filters and CSV, applies-to, Rev 0 and the three editable lists
-â the follow-ups round after the developer looked at step 4 on screen, and
+— the follow-ups round after the developer looked at step 4 on screen, and
 the editor and library redesign: no edit mode and drafts that save
 themselves, an icon toolbar with a contextual table bar, computed section
 numbers, Warning/Caution/Note boxes, pictures that resize and move, the "On
 this page" outline, the library filter and drag-and-drop, and Delete for an
-unused list entry â and then the fixes round after the developer ran it:
+unused list entry — and then the fixes round after the developer ran it:
 eight bugs, heading numbers in the text, one word for one thing, a
 Documents tab in Settings, and the tidy-up that took five of six oversized
 files back under the line.
 
 **Word import and printing now come before sign-in.** The developer asked for
-that in `docs/documents-editor-redesign-spec.md` Â§12: a manual that exists as
+that in `docs/documents-editor-redesign-spec.md` §12: a manual that exists as
 a `.docx` has to get into the program before who-signs-what is worth
-building. `CLAUDE.md` Â§11 carries the new order â 6 Word import, 7 printed
+building. `CLAUDE.md` §11 carries the new order — 6 Word import, 7 printed
 output, 8 people & sign-in + approval, 9 office â vessel distribution,
 10 forms/checklists/records, 11 audit reports & dashboard; later, links
 between pages, templates and flowcharts in the editor.
 
-No spec for step 6 yet â bring it up in chat first, the same way every step
+No spec for step 6 yet — bring it up in chat first, the same way every step
 in this project has gone. Two things worth settling there. A `.docx` is a ZIP
 of XML, and Qt can read neither on its own, so step 6 needs either a
-third-party dependency (`CLAUDE.md` Â§2 says ask first) or a reader written
+third-party dependency (`CLAUDE.md` §2 says ask first) or a reader written
 here against the part of the format that matters. And the import has to
-decide where a heading ends and a section begins: Â§4's numbering is already
+decide where a heading ends and a section begins: §4's numbering is already
 computed from heading levels, so the shape the editor expects is known.
 
 Steps 2, 3, 3b, 3c, 4, 5, the follow-ups round, both halves of the layout
@@ -6533,32 +6644,32 @@ on-screen checks. Step 5's are the largest batch yet, and nearly all of it is
 what a pair of eyes has to judge: the toolbar's icons and its `Â»` overflow,
 the section numbers, the three boxes, picture handles and alignment, the
 outline, the library filter and drag-and-drop, and the one behaviour that
-started it â typing in a section, clicking another, and finding the words
+started it — typing in a section, clicking another, and finding the words
 still there.
 Step 3b still has two storage decisions in its entry above to confirm or
 overrule, the standard folder structure's table and its seeded default being
 the one most likely to want changing. Step 4 has one worth a look on screen:
 **the vessel types list is seeded once and never again**, so whatever the
-office does to it at first start is what it keeps â and each vessel's
+office does to it at first start is what it keeps — and each vessel's
 **Vessel type** has to be filled in by hand once, in the vessel form, before
 "applies to every chemical tanker" can mean anything.
 
 What is already in place for step 8, when identity does arrive. Every row in
 the database has recorded `created_by` and `updated_by` since step 2 of
-Certificate Control (`CLAUDE.md` Â§6.5), which is the audit trail it needs and
-does not have to invent â what is missing is only a real name in those columns
+Certificate Control (`CLAUDE.md` §6.5), which is the audit trail it needs and
+does not have to invent — what is missing is only a real name in those columns
 instead of the node id. `DocumentStatus` already has Draft, Published and
-Archived, and Â§3.3 of the register spec says in so many words that Under
+Archived, and §3.3 of the register spec says in so many words that Under
 Review and Approved arrive there: they are two more values of the same
 computed answer, which is why status was made a domain function with no
 storage behind it. And `lookup_item` is the obvious home for whatever short
 list of roles or positions it wants, by writing rows under a new `list_key`
-rather than a migration â `LookupReferences` from step 5 Â§9.1 is how Delete
+rather than a migration — `LookupReferences` from step 5 §9.1 is how Delete
 will know whether such an entry is still in use.
 
 The one decision to take early there is **whether signing in guards anything
-in that step**. `CLAUDE.md` Â§11 is explicit that role-based access control
-comes last and that nothing should be designed around roles now â so step 8
+in that step**. `CLAUDE.md` §11 is explicit that role-based access control
+comes last and that nothing should be designed around roles now — so step 8
 is identity and an approval state, not permissions. Keeping those apart is
 what lets the module go on working while sign-in is half built.
 
@@ -6589,6 +6700,6 @@ far each moved, and where the next split goes.
 The developer's own pending items are on that page too: the work laptop's
 setup-time restore, two V TRE CSV rows whose survey date is before the
 certificate's issue date, and the old `Documents/` folder, whose files can
-be deleted by hand â the program no longer knows about them.
+be deleted by hand — the program no longer knows about them.
 
-Full build order is in `CLAUDE.md` Â§11.
+Full build order is in `CLAUDE.md` §11.

@@ -99,7 +99,7 @@ QList<Certificate> TestCertificateBulkDelete::loadAll()
     AppSettingRepository           appSettings(db);                                              \
     AttachmentFixture              attachments(db, context);                                     \
     CertificateListWidget          name(certificates, endorsements, extensions,                  \
-                                        attachments.service, appSettings,                        \
+                                        attachments.service, attachments.repository, appSettings,                        \
                                         attachments.csvExporter, attachments.csvImporter,        \
                                         attachments.reportBuilder, context);                     \
     name.setVesselId(m_vesselId)

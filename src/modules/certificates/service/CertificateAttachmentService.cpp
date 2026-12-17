@@ -205,7 +205,20 @@ QString CertificateAttachmentService::currentRelativePath(const QString& certifi
     return current.has_value() ? current->relativePath : QString();
 }
 
+QDateTime CertificateAttachmentService::currentAttachedAt(const QString& certificateId)
+{
+    m_errorString.clear();
+
+    std::optional<CertificateAttachment> current;
+    if (!m_repository.findActiveFor(certificateId, &current)) {
+        m_errorString = m_repository.errorString();
+        return QDateTime();
+    }
+    return current.has_value() ? current->createdAt : QDateTime();
+}
+
 QString CertificateAttachmentService::currentAbsolutePath(const QString& vesselId,
+
                                                           const QString& certificateId)
 {
     const QString relativePath = currentRelativePath(certificateId);

@@ -3,6 +3,7 @@
 #include "core/InstallationContext.h"
 #include "modules/certificates/domain/CertificateAttachment.h"
 
+#include <QHash>
 #include <QString>
 
 #include <optional>
@@ -30,6 +31,22 @@ public:
     // keeps this safe to call per row from a list reload.
     bool findActiveFor(const QString&                        certificateId,
                        std::optional<CertificateAttachment>* attachment);
+
+    // Every active attachment on one vessel, keyed by certificate id, in a
+    // single query (certificate-updates-spec.md §2).
+    //
+    // The list screen asked findActiveFor() once per row, which is the N+1
+    // the earlier specs knowingly accepted at this fleet's sizes. §2 asks for
+    // it to stop: the list now needs each row's attach date as well as
+    // whether it has a document at all, and the Document filter needs both
+    // before it can decide which rows to keep — so the same question would
+    // otherwise be asked three times per certificate.
+    //
+    // A missing key means "no document", which is the ordinary case and not
+    // an error. Scope is applied through the certificate, exactly as
+    // findActiveFor() does.
+    bool listActiveForVessel(const QString&                          vesselId,
+                             QHash<QString, CertificateAttachment>* byCertificateId);
 
     // Soft-deletes whatever is currently active for this certificate, if any,
     // and inserts a new row for relativePath — one call rather than the

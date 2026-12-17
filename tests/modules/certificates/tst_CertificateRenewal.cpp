@@ -196,7 +196,7 @@ void TestCertificateRenewal::successfulRenewalMovesDatesAndClearsSurveys()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -234,7 +234,7 @@ void TestCertificateRenewal::cancellingTheConfirmationChangesNothing()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -270,7 +270,7 @@ void TestCertificateRenewal::cancellingTheEditDialogChangesNothing()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -303,7 +303,7 @@ void TestCertificateRenewal::renewIsDisabledWithNoSelection()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -337,7 +337,7 @@ void TestCertificateRenewal::renewIsDisabledForACertificateThatNeverExpires()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -365,7 +365,7 @@ void TestCertificateRenewal::confirmationNamesTheSurveyCountOnlyWhenThereAreSome
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -456,7 +456,7 @@ void TestCertificateRenewal::renewedCertificateComesBackAsValid()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -499,7 +499,7 @@ void TestCertificateRenewal::doubleClickStillOpensTheOrdinaryEditDialog()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);

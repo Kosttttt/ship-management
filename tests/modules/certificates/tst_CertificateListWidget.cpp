@@ -31,7 +31,7 @@ private slots:
 
     void defaultSortIsByListNumberNotByName();
     void certificatesWithoutAListNumberSortLast();
-    void columnsAreNumberNameIssueStatusExpirySurveyDaysDocument();
+    void columnsAreNumberNameIssueStatusExpirySurveyDaysDocumentAttached();
 
 private:
     QSqlDatabase database() { return QSqlDatabase::database(m_connectionName); }
@@ -96,7 +96,7 @@ void TestCertificateListWidget::officeWithNoVesselShowsThePromptNotAnEmptyTable(
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -116,7 +116,7 @@ void TestCertificateListWidget::choosingAVesselShowsThatVesselsCertificates()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));
@@ -136,7 +136,7 @@ void TestCertificateListWidget::switchingVesselReloadsForTheNewVessel()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -160,7 +160,7 @@ void TestCertificateListWidget::clearingTheSelectionReturnsToThePrompt()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));
@@ -184,7 +184,7 @@ void TestCertificateListWidget::aVesselWithNoCertificatesShowsAnEmptyTableNotThe
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v-with-nothing"));
@@ -204,7 +204,7 @@ void TestCertificateListWidget::vesselModeOpensStraightToItsOwnList()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -239,7 +239,7 @@ void TestCertificateListWidget::defaultSortIsByListNumberNotByName()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("vs"));
@@ -269,7 +269,7 @@ void TestCertificateListWidget::certificatesWithoutAListNumberSortLast()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("vs"));
@@ -283,7 +283,7 @@ void TestCertificateListWidget::certificatesWithoutAListNumberSortLast()
     QVERIFY(numbers.at(3).isEmpty());
 }
 
-void TestCertificateListWidget::columnsAreNumberNameIssueStatusExpirySurveyDaysDocument()
+void TestCertificateListWidget::columnsAreNumberNameIssueStatusExpirySurveyDaysDocumentAttached()
 {
     QSqlDatabase db = database();
     seedCertificate(db, QStringLiteral("s1"), QStringLiteral("vs"), QStringLiteral("Load Line"),
@@ -297,7 +297,7 @@ void TestCertificateListWidget::columnsAreNumberNameIssueStatusExpirySurveyDaysD
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(repository, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(repository, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("vs"));
@@ -305,7 +305,7 @@ void TestCertificateListWidget::columnsAreNumberNameIssueStatusExpirySurveyDaysD
     // certificate-list-status-spec §3. Issue Date and Category left this
     // screen in step 7; they are still on the edit dialog.
     QTableWidget* table = tableOf(widget);
-    QCOMPARE(table->columnCount(), 9);
+    QCOMPARE(table->columnCount(), 10);
     QCOMPARE(table->horizontalHeaderItem(0)->text(), QStringLiteral("No."));
     QCOMPARE(table->horizontalHeaderItem(1)->text(), QStringLiteral("Name"));
     // certificate-attachment-addendum-spec §5: Issue Date is back, and placed
@@ -318,6 +318,9 @@ void TestCertificateListWidget::columnsAreNumberNameIssueStatusExpirySurveyDaysD
     QCOMPARE(table->horizontalHeaderItem(7)->text(), QStringLiteral("Days Left"));
     // §4: appended last, so nothing else needed renumbering for it.
     QCOMPARE(table->horizontalHeaderItem(8)->text(), QStringLiteral("Document"));
+    // certificate-updates-spec.md §5: and the date that document arrived,
+    // appended after it for the same reason.
+    QCOMPARE(table->horizontalHeaderItem(9)->text(), QStringLiteral("Attached"));
 
     QCOMPARE(table->item(0, 2)->text(), QStringLiteral("04 Feb 2026"));
     QCOMPARE(table->item(0, 4)->text(), QStringLiteral("04 Feb 2031"));

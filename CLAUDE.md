@@ -366,6 +366,16 @@ Rules going forward:
 - **Certificate Control — complete** (tag `certificate-control-v1.0`;
   patched as `certificate-control-v1.0.1` — anniversary dates of certificates a
   few days short of whole years, `docs/anniversary-dates-fix-spec.md`).
+  **Part A of the v1.1 update round is in**, `docs/certificate-updates-spec.md`
+  §1–§5: a search box; a Status / Document / Sort-by filter row with
+  "Showing x of y" and a "Clear filters" empty state; one `needsAttention()`
+  shared by the list, the category tabs and the sidebar badge, with the new
+  "Survey window closing" threshold (migration 020, default 30) that keeps an
+  open survey window out of the attention line until its last 30 days; dates
+  typed as `dd/MM/yyyy` through `core/HouseDate` and `widgets/HouseDateEdit`,
+  which changes every module's date fields; and an "Attached" column.
+  **Part B (§6–§8) is not started**: "no issue date", the short-term
+  certificate's own document, and merging several files into one PDF.
   Spec `docs/certificate-control-spec.md`; history in `docs/PROJECT-STATUS.md`;
   what was deferred, and why, in `docs/roadmap-and-pending.md`. Build order
   as it was carried out:

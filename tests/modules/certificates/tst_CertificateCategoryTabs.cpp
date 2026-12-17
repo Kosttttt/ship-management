@@ -7,7 +7,7 @@
 #include "modules/certificates/service/CertificateListRows.h"
 #include "modules/certificates/ui/CertificateListWidget.h"
 
-#include <QCheckBox>
+#include <QComboBox>
 #include <QPainter>
 #include <QPixmap>
 #include <QTabBar>
@@ -52,9 +52,11 @@ private:
     {
         return widget.findChild<QTableWidget*>(QStringLiteral("certificateTable"));
     }
-    static QCheckBox* attentionCheckOf(CertificateListWidget& widget)
+    // §2 turned the attention checkbox into the Status drop-down; the banner
+    // still sets it the same way.
+    static QComboBox* statusComboOf(CertificateListWidget& widget)
     {
-        return widget.findChild<QCheckBox*>(QStringLiteral("needsAttentionCheck"));
+        return widget.findChild<QComboBox*>(QStringLiteral("statusFilterCombo"));
     }
 
     // Whether anything clearly red was *painted* inside one tab.
@@ -149,7 +151,7 @@ void TestCertificateCategoryTabs::cleanup()
     AppSettingRepository           appSettings(db);                                            \
     AttachmentFixture              attachments(db, context);                                   \
     CertificateListWidget          name(repository, endorsements, extensions,                  \
-                                        attachments.service, appSettings,                      \
+                                        attachments.service, attachments.repository, appSettings,                      \
                                         attachments.csvExporter, attachments.csvImporter,      \
                                         attachments.reportBuilder, context);                   \
     name.setVesselId(QStringLiteral("v1"))
@@ -301,10 +303,11 @@ void TestCertificateCategoryTabs::theDrillDownComesBackToAll()
 
     widget.setNeedsAttentionFilter(true);
 
-    // §3: All as well as the checkbox, so nothing the banner is pointing at
+    // §3: All as well as the filter, so nothing the banner is pointing at
     // is hidden behind another tab.
     QCOMPARE(tabs->currentIndex(), indexOf(tabs, CertificateCategory::Unset));
-    QVERIFY(attentionCheckOf(widget)->isChecked());
+    QCOMPARE(statusComboOf(widget)->currentData().toInt(),
+             static_cast<int>(CertificateStatusFilter::NeedsAttention));
 
     // And what is left is the expired statutory certificate, which is the
     // one the banner was about.

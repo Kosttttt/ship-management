@@ -18,6 +18,10 @@ namespace {
 constexpr int kMinimumDays = 1;
 constexpr int kMaximumDays = 3650;
 
+// certificate-updates-spec.md §3 bounds the survey-closing threshold more
+// tightly than the rest: a year is already longer than the longest window.
+constexpr int kMaximumSurveyClosingDays = 365;
+
 QSpinBox* makeDaySpin(QWidget* parent, const QString& objectName)
 {
     auto* spin = new QSpinBox(parent);
@@ -45,11 +49,29 @@ AlertThresholdSettings::AlertThresholdSettings(AppSettingRepository& settings, Q
     m_expiringSoonSpin = makeDaySpin(this, QStringLiteral("expiringSoonSpin"));
     m_dueSoonSpin      = makeDaySpin(this, QStringLiteral("dueSoonSpin"));
 
+    // certificate-updates-spec.md §3: 1-365, a narrower range than the three
+    // above, because a window that counts for a year is the very thing this
+    // threshold exists to stop.
+    m_surveyClosingSpin = makeDaySpin(this, QStringLiteral("surveyClosingSpin"));
+    m_surveyClosingSpin->setRange(kMinimumDays, kMaximumSurveyClosingDays);
+
     auto* group       = new QGroupBox(tr("Certificate alerts"), this);
     auto* groupLayout = new QFormLayout(group);
     groupLayout->addRow(tr("&Critical within:"), m_criticalSpin);
     groupLayout->addRow(tr("&Expiring soon within:"), m_expiringSoonSpin);
     groupLayout->addRow(tr("&Due soon within:"), m_dueSoonSpin);
+    groupLayout->addRow(tr("Survey &window closing within:"), m_surveyClosingSpin);
+
+    // §3's own sentence, because this threshold works the opposite way round
+    // from the three above it and nobody would guess that from its name.
+    auto* surveyHelp =
+        new QLabel(tr("An open survey window counts as needing attention only in its last N "
+                      "days. Until then it is highlighted in the list."),
+                   this);
+    surveyHelp->setObjectName(QStringLiteral("surveyClosingHelp"));
+    surveyHelp->setWordWrap(true);
+    surveyHelp->setEnabled(false); // renders as secondary text
+
 
     m_hintLabel = new QLabel(this);
     m_hintLabel->setObjectName(QStringLiteral("thresholdHint"));
@@ -78,12 +100,14 @@ AlertThresholdSettings::AlertThresholdSettings(AppSettingRepository& settings, Q
     layout->addWidget(explanation);
     layout->addSpacing(8);
     layout->addWidget(group);
+    layout->addWidget(surveyHelp);
     layout->addWidget(m_hintLabel);
     layout->addSpacing(8);
     layout->addLayout(buttonRow);
     layout->addStretch();
 
-    for (QSpinBox* spin : {m_criticalSpin, m_expiringSoonSpin, m_dueSoonSpin}) {
+    for (QSpinBox* spin :
+         {m_criticalSpin, m_expiringSoonSpin, m_dueSoonSpin, m_surveyClosingSpin}) {
         connect(spin, &QSpinBox::valueChanged, this, [this]() { updateValidity(); });
     }
     connect(m_saveButton, &QPushButton::clicked, this, &AlertThresholdSettings::save);
@@ -106,6 +130,7 @@ void AlertThresholdSettings::reload()
     m_criticalSpin->setValue(setting.criticalDays);
     m_expiringSoonSpin->setValue(setting.expiringSoonDays);
     m_dueSoonSpin->setValue(setting.dueSoonDays);
+    m_surveyClosingSpin->setValue(setting.surveyClosingDays);
 
     m_statusLabel->clear();
     updateValidity();
@@ -114,8 +139,12 @@ void AlertThresholdSettings::reload()
 bool AlertThresholdSettings::isValid() const
 {
     return m_criticalSpin->value() < m_expiringSoonSpin->value()
-           && m_expiringSoonSpin->value() < m_dueSoonSpin->value();
+           && m_expiringSoonSpin->value() < m_dueSoonSpin->value()
+           // §3: not part of the chain, but a window that became urgent
+           // before the program had ever mentioned it makes no sense.
+           && m_surveyClosingSpin->value() <= m_dueSoonSpin->value();
 }
+
 
 void AlertThresholdSettings::updateValidity()
 {
@@ -131,9 +160,13 @@ void AlertThresholdSettings::updateValidity()
     // message does, rather than a bare "invalid".
     if (m_criticalSpin->value() >= m_expiringSoonSpin->value()) {
         m_hintLabel->setText(tr("Critical must be fewer days than Expiring soon."));
-    } else {
+    } else if (m_expiringSoonSpin->value() >= m_dueSoonSpin->value()) {
         m_hintLabel->setText(tr("Expiring soon must be fewer days than Due soon."));
+    } else {
+        m_hintLabel->setText(
+            tr("Survey window closing must not be more days than Due soon."));
     }
+
 }
 
 void AlertThresholdSettings::save()
@@ -143,10 +176,11 @@ void AlertThresholdSettings::save()
     }
 
     AppSetting setting;
-    setting.id               = m_settingId;
-    setting.criticalDays     = m_criticalSpin->value();
-    setting.expiringSoonDays = m_expiringSoonSpin->value();
-    setting.dueSoonDays      = m_dueSoonSpin->value();
+    setting.id                = m_settingId;
+    setting.criticalDays      = m_criticalSpin->value();
+    setting.expiringSoonDays  = m_expiringSoonSpin->value();
+    setting.dueSoonDays       = m_dueSoonSpin->value();
+    setting.surveyClosingDays = m_surveyClosingSpin->value();
 
     if (!m_settings.update(setting)) {
         qWarning() << "Settings save failed:" << m_settings.errorString();

@@ -51,6 +51,7 @@ private:
     // nothing to keep, while Edit and Renewal may both already have a document
     // that must obviously survive doing nothing.
     QGroupBox* buildAttachmentSection();
+    QString    editingWording();
 
     // Run after the certificate write has succeeded, never before: the stored
     // filename is built from the row's own number, name and dates, and on Add

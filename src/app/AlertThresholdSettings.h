@@ -42,6 +42,12 @@ private:
     QSpinBox* m_expiringSoonSpin = nullptr;
     QSpinBox* m_dueSoonSpin      = nullptr;
 
+    // certificate-updates-spec.md §3. Not part of the strictly-increasing
+    // chain above: it answers a different question, and its own rule is
+    // "1-365, and not more than Due soon".
+    QSpinBox* m_surveyClosingSpin = nullptr;
+
+
     QLabel*      m_hintLabel   = nullptr;
     QLabel*      m_statusLabel = nullptr;
     QPushButton* m_saveButton  = nullptr;

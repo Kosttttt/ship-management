@@ -4,6 +4,7 @@
 #include "core/AppSettingRepository.h"
 #include "core/VesselRepository.h"
 #include "modules/certificates/CertificateAlertProvider.h"
+#include "modules/certificates/data/CertificateAttachmentRepository.h"
 #include "modules/certificates/data/CertificateExtensionRepository.h"
 #include "modules/certificates/data/CertificateRepository.h"
 #include "modules/certificates/data/EndorsementRepository.h"
@@ -218,10 +219,11 @@ void TestCertificateExtension::startingAnExtensionShowsItsDateWithTheShortTermSu
     CertificateRepository          certificates(db, context);
     EndorsementRepository          endorsements(db, context);
     CertificateExtensionRepository extensions(db, context);
+    CertificateAttachmentRepository attachmentRows(db, context);
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -281,10 +283,11 @@ void TestCertificateExtension::extensionButtonIsDisabledForACertificateThatNever
     CertificateRepository          certificates(db, context);
     EndorsementRepository          endorsements(db, context);
     CertificateExtensionRepository extensions(db, context);
+    CertificateAttachmentRepository attachmentRows(db, context);
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -309,12 +312,13 @@ void TestCertificateExtension::resolvingRevertsTheListToTheCertificatesOwnExpiry
     CertificateRepository          certificates(db, context);
     EndorsementRepository          endorsements(db, context);
     CertificateExtensionRepository extensions(db, context);
+    CertificateAttachmentRepository attachmentRows(db, context);
     AppSettingRepository           appSettings(db);
 
     QVERIFY(startExtension(extensions, QStringLiteral("c1"), today.addMonths(2)));
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -394,10 +398,11 @@ void TestCertificateExtension::renewIsDisabledWhileAnExtensionIsActive()
     CertificateRepository          certificates(db, context);
     EndorsementRepository          endorsements(db, context);
     CertificateExtensionRepository extensions(db, context);
+    CertificateAttachmentRepository attachmentRows(db, context);
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -489,10 +494,11 @@ void TestCertificateExtension::alertProviderIgnoresAPausedSurveyWhileExtended()
     CertificateRepository          certificates(db, context);
     EndorsementRepository          endorsements(db, context);
     CertificateExtensionRepository extensions(db, context);
+    CertificateAttachmentRepository attachmentRows(db, context);
     AppSettingRepository           appSettings(db);
 
-    CertificateAlertProvider provider(vessels, certificates, endorsements, extensions, appSettings,
-                                      context);
+    CertificateAlertProvider provider(vessels, certificates, endorsements, extensions,
+                                      attachmentRows, appSettings, context);
 
     const QList<VesselAttentionCount> before = provider.attentionByVessel();
     QCOMPARE(before.size(), 1);

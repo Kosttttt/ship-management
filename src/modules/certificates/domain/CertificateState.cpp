@@ -73,6 +73,25 @@ DisplayStatus displayFor(ExpirySeverity expiry, SurveySeverity survey)
     }
     return DisplayStatus::Valid;
 }
+// The tail §3 adds to an open window's reason line once it is close to
+// shutting: "Survey due: the window for … is open until … — closes in 12
+// days." Nothing else on screen changes, so this sentence is the only place a
+// reader is told why the row has just started being counted.
+//
+// Spelled out for 0 and 1 rather than written with Qt's %n form, which needs
+// a translation file to resolve and renders as "1 day(s)" without one — the
+// same call CertificateAlertProvider::itemNoun() already made.
+QString closingNote(int days)
+{
+    if (days <= 0) {
+        return tr(" — closes today.");
+    }
+    if (days == 1) {
+        return tr(" — closes tomorrow.");
+    }
+    return tr(" — closes in %1 days.").arg(days);
+}
+
 
 QString describe(const CertificateState& state, const Certificate& certificate, QDate today)
 {
@@ -224,12 +243,30 @@ CertificateState computeCertificateState(const Certificate&          certificate
                     && state.survey != SurveySeverity::Overdue;
 
     state.reason = describe(state, certificate, today);
+    // §3: an open window says how long is left once it is inside the
+    // closing threshold, which is also when needsAttention() starts counting
+    // it. Added here rather than inside describe() so that the one sentence
+    // and the one rule read from the same threshold.
+    if (state.survey == SurveySeverity::InWindow && state.windowCloses.isValid()) {
+        const int closesIn = today.daysTo(state.windowCloses);
+        if (closesIn <= thresholds.surveyClosingDays) {
+            // describe() ends its sentence with a full stop; the note carries
+            // its own, so the old one comes off rather than leaving
+            // "…until 15 Mar 2027. — closes in 12 days."
+            if (state.reason.endsWith(QLatin1Char('.'))) {
+                state.reason.chop(1);
+            }
+            state.reason += closingNote(closesIn);
+        }
+    }
+
     if (!lateNotes.isEmpty()) {
         state.reason += QLatin1Char(' ') + lateNotes.join(QLatin1Char(' '));
     }
 
     return state;
 }
+
 
 QString displayStatusLabel(DisplayStatus status)
 {

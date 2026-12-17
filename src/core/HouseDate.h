@@ -33,6 +33,23 @@ namespace HouseDate {
 // "dd MMM yyyy" — for anything that has to be given the pattern itself.
 QString dateFormat();
 
+// "dd/MM/yyyy" — the format a date is **typed** in, which is a different
+// question from how one is **read** (certificate-updates-spec.md §4).
+//
+// Both are needed because a QDateEdit does two jobs at once. Spelling the
+// month out is the right way to show a date to a reader: "11 Dec 2026" can
+// never be misread the way 11/12/2026 can. But *typing* one is another
+// matter — a QDateEdit whose month section is spelled "MMM" takes letters
+// there, so entering a date by hand means typing or scrolling to a month
+// name, and the developer reported that as the slowest part of adding a
+// certificate.
+//
+// So entry fields use all digits, and displayed dates keep the month name.
+// Nothing a reader sees changes: tables, tooltips, reason lines, labels and
+// the PDF statement all go through text() below and are untouched.
+QString entryFormat();
+
+
 // "dd MMM yyyy HH:mm", for the places that show a time as well.
 QString dateTimeFormat();
 

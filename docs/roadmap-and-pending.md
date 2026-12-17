@@ -182,6 +182,62 @@ otherwise meet them as a surprise.
   `document_page_revision`, which is immutable, soft-deleted and does
   replicate.
 
+## Shared code the Certificates module changed
+
+The mirror of the list above, and here for the same reason: the Documents
+chat shares these files and would otherwise meet them as a surprise. All
+three arrived in the v1.1 update round
+(`docs/certificate-updates-spec.md`, Part A).
+
+- **Dates are typed as `dd/MM/yyyy`, everywhere** (§4). `core/HouseDate`
+  now holds two patterns, not one: `dateFormat()` — `dd MMM yyyy` — is what
+  a reader sees and has not changed, and the new `entryFormat()` —
+  `dd/MM/yyyy` — is what a date field accepts. `widgets/HouseDateEdit::apply()`
+  puts the entry format on the field, so **every date field in every
+  module changed at once**, the documents publish dialog included. The
+  developer's complaint was that a field reading `11 Dec 2026` cannot be
+  typed into: the month is three letters and the keyboard offers digits.
+  `apply()` also installs a small event filter so `/`, `.`, `-`, space and
+  `,` all step to the next part. That filter exists because of a real Qt
+  defect, proved with a probe before it was written: with the format's own
+  separator, typing `16/12/2026` gave **16 Jan 2000**, because Qt steps a
+  section that the finished day has already stepped and the `12` lands in
+  the year. `16122026` and `16.12.2026` were fine. The filter tracks which
+  section the last digit was in and only steps when the digits have not
+  stepped already. A date field added later needs no thought: call
+  `HouseDateEdit::apply()` as before.
+- **`AlertThresholds` has a fourth number, and the Alerts tab a fourth row**
+  (§3, migration 020). `app_setting.survey_closing_days`, default **30**,
+  bounded at 1–365 and never more than Due Soon. It is read into
+  `AlertThresholds::surveyClosingDays` and edited in
+  `app/AlertThresholdSettings`. It answers a different question from the
+  other three — they are about an expiry date approaching, this one is about
+  a survey window shutting — so it is deliberately **not** part of their
+  strictly-increasing chain. A module that reads `AppSetting` gets the new
+  field for free; one that writes the row must carry it, or
+  `AppSettingRepository::update()` refuses the save.
+- **Migration 020** is the only schema change of the round, and it touches a
+  core table (`app_setting`), not a certificates one. SQLite's
+  `ALTER TABLE … ADD COLUMN` accepts only a column-level `CHECK`, so the
+  database enforces "more than zero" and the repository enforces "not more
+  than Due Soon".
+
+Two other things the round changed inside the module, listed because they
+are the kind of thing another module copies:
+- **`needsAttention(state, thresholds, today)`** — one domain function, in
+  `modules/certificates/domain/CertificateAttention.h`, that the ⚠ filter, the
+  category tallies and `CertificateAlertProvider` all call. Before this
+  round each of the three decided for itself, which is why the badge and the
+  list could disagree.
+- **Blank cells sort to the bottom in both directions**
+  (`modules/certificates/ui/BlankSorting.h`, used by `DateItem` and the new
+  `NumberItem`). A `QTableWidget` reverses `operator<` for a descending
+  sort, so a comparison that does not know the direction cannot keep
+  anything at one end; `BlankSorting::blankLast()` is the one place that
+  looks the direction up. "Does not expire" and an empty Days Left are
+  neither the smallest value nor the largest, and belong out of the way
+  either way round.
+
 ## Certificate Control — complete ✅
 
 Tagged `certificate-control-v1.0`, patched as `certificate-control-v1.0.1`
@@ -190,6 +246,16 @@ a few days short of whole years no longer loses its first anniversary
 (found by the developer on the V TRE S.M.C. and DOC). Everything in `CLAUDE.md` §11's build
 order is done, except step 14 (Reports), which the developer dropped:
 the one-vessel PDF from step 13 is enough.
+
+**Part A of the v1.1 update round is in** (`docs/certificate-updates-spec.md`
+§1–§5): a search box, a Status / Document / Sort-by filter row with
+"Showing x of y" and an empty state that offers Clear filters, one
+`needsAttention()` that the list, the category tabs and the sidebar badge all
+share, the "Survey window closing" threshold (migration 020) that keeps an
+open survey window out of the attention line until its last 30 days, dates
+typed as `dd/MM/yyyy` everywhere, and an Attached column. **Part B (§6–§8) is
+not started**: "no issue date", the short-term certificate's own document, and
+merging several files into one PDF.
 
 The close-out, in order: "latest annual survey counts" (`6861d24`),
 housekeeping (`05016eb`), database backup & restore (`d702988`, `433d1b4`),
@@ -205,10 +271,23 @@ Decided, not forgotten:
 - **Reports beyond the one-vessel PDF** (fleet overview, print preview,
   certificate history) — unscheduled; added to `CertificateReportBuilder`
   if a real need appears.
-- **Badge and list share one calculation.** `CertificateAlertProvider` and
-  `CertificateListRows` gather the same data separately; making the badge
-  use `CertificateListRows` is the obvious next move, left out because it
-  could change what the badge counts.
+- ~~**Badge and list share one calculation.**~~ **Done** in the v1.1 update
+  round (`docs/certificate-updates-spec.md` §3). `CertificateAlertProvider`
+  now counts *through* `CertificateListRows` with
+  `CertificateStatusFilter::NeedsAttention`, so the badge and the ⚠ filter
+  are the same call and cannot drift apart. What it was left out for did
+  happen: the badge counts fewer things than it used to, because the same
+  round stopped an open survey window from counting until its last 30 days.
+  That was the point of the round, not a side effect.
+- **A certificate's attachment history** (v1.1 §5) — a small window listing
+  every document that certificate has had: attached on, replaced on, and
+  Open for the archived copies. The dates are already there, in the
+  soft-deleted `certificate_attachment` rows, which is why this is cheap
+  enough to be worth remembering. **Check first that an archived row can
+  still find its file**: `archive-on-replace` moves the file, and nothing
+  has yet read a soft-deleted row's `relative_path` back.
+
+
 
 Code size, to tidy when that code is next touched (`CLAUDE.md` §9). Measured
 after step 5:

@@ -53,6 +53,8 @@ private slots:
     // §7 cases 6 and 7 — the Add/Edit dialog's own control.
     void theAttachmentSectionIsOfferedOnAddEditAndRenewal();   // §3
     void theEmptyWordingDiffersBetweenAddingAndEditing();      // §3
+    void theEditingWordingSaysWhenTheDocumentArrived();        // updates §5
+
     void attachingToAJustCreatedCertificateUsesItsGeneratedId(); // case 6
     void anOrdinaryEditNamesTheFileFromTheExistingExpiry();    // case 7
 
@@ -322,6 +324,54 @@ void TestCertificateAttachmentFolders::theEmptyWordingDiffersBetweenAddingAndEdi
 // answering a native file dialog, so what is asserted here is the sequence the
 // dialog performs: create the row, take the id the repository generated, and
 // only then name a file after it.
+// certificate-updates-spec.md §5: "the document already attached" says nothing
+// about *which* document. A date is how somebody tells whether the one in
+// there is the one they are thinking of.
+void TestCertificateAttachmentFolders::theEditingWordingSaysWhenTheDocumentArrived()
+{
+    QSqlDatabase              db      = database();
+    const InstallationContext context = officeContext();
+    CertificateRepository     certificates(db, context);
+    EndorsementRepository     endorsements(db, context);
+
+    AttachmentFixture attachments(db, context);
+
+    seedCertificate(db, QStringLiteral("c1"), QStringLiteral("v1"),
+                    QStringLiteral("Load Line"));
+    Certificate existing = sampleCertificate(QStringLiteral("v1"), QStringLiteral("Load Line"));
+    existing.id          = QStringLiteral("c1");
+
+    const QString labelName = QStringLiteral("attachmentSourceLabel");
+
+    // With no document at all, the sentence stays exactly as it was: there is
+    // nothing to date.
+    {
+        CertificateEditDialog editing(certificates, endorsements, attachments.service,
+                                      QStringLiteral("v1"), existing, /*isRenewal=*/false);
+        QLabel* label = editing.findChild<QLabel*>(labelName);
+        QVERIFY(label != nullptr);
+        QVERIFY2(!label->text().contains(QStringLiteral("attached 0")), qPrintable(label->text()));
+        QVERIFY2(label->text().contains(QStringLiteral("stays as it is")),
+                 qPrintable(label->text()));
+    }
+
+    // Noon UTC, so the local date is the same calendar day wherever this runs.
+    const QDateTime attachedAt = QDateTime(QDate(2026, 5, 3), QTime(12, 0), QTimeZone::UTC);
+    QVERIFY(!seedAttachment(db, QStringLiteral("a1"), QStringLiteral("c1"),
+                            QStringLiteral("v1/load-line.pdf"), attachedAt)
+                 .isEmpty());
+
+    CertificateEditDialog editing(certificates, endorsements, attachments.service,
+                                  QStringLiteral("v1"), existing, /*isRenewal=*/false);
+    QLabel* label = editing.findChild<QLabel*>(labelName);
+    QVERIFY(label != nullptr);
+
+    const QString shown = HouseDate::text(attachedAt.toLocalTime().date());
+    QVERIFY2(label->text().contains(shown), qPrintable(label->text()));
+    QVERIFY2(label->text().contains(QStringLiteral("stays as it is")), qPrintable(label->text()));
+}
+
+
 void TestCertificateAttachmentFolders::attachingToAJustCreatedCertificateUsesItsGeneratedId()
 {
     QSqlDatabase                 db      = database();
@@ -435,7 +485,7 @@ void TestCertificateAttachmentFolders::theDocumentColumnMarksOnlyTheRowsThatHave
         withDocument,
         sourceFile(QStringLiteral("scan.pdf"), QStringLiteral("page one")), false));
 
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));
@@ -444,7 +494,10 @@ void TestCertificateAttachmentFolders::theDocumentColumnMarksOnlyTheRowsThatHave
     QVERIFY(table != nullptr);
     QCOMPARE(table->rowCount(), 2);
 
-    const int document = table->columnCount() - 1;
+    // Column 8, by name rather than "the last one": certificate-updates-spec.md
+    // §5 appended an Attached column after it, so the last column is no longer
+    // the Document one.
+    const int document = 8;
 
     // §4: a mark on the row that has one, and an empty cell — not a dash, not
     // a filename — on the row that has not.
@@ -476,7 +529,7 @@ void TestCertificateAttachmentFolders::clickingAnEmptyDocumentCellDoesNothing()
     seedCertificate(db, QStringLiteral("c1"), QStringLiteral("v1"),
                     QStringLiteral("Without"));
 
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));
@@ -485,7 +538,10 @@ void TestCertificateAttachmentFolders::clickingAnEmptyDocumentCellDoesNothing()
     QVERIFY(table != nullptr);
     QCOMPARE(table->rowCount(), 1);
 
-    const int document = table->columnCount() - 1;
+    // Column 8, by name rather than "the last one": certificate-updates-spec.md
+    // §5 appended an Attached column after it, so the last column is no longer
+    // the Document one.
+    const int document = 8;
 
     // Nothing selected beforehand, and nothing selected afterwards: the column
     // reacts to which cell was clicked, not to a selection (§4).
@@ -522,7 +578,7 @@ void TestCertificateAttachmentFolders::theIssueDateColumnSortsChronologically()
                                 QStringLiteral("Second"), QStringLiteral("3"),
                                 QDate(2026, 3, 5), QDate(2031, 1, 1), false);
 
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));

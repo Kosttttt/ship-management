@@ -8,12 +8,12 @@
 #include "modules/certificates/ui/CertificateEditDialog.h"
 #include "modules/certificates/ui/CertificateIoActions.h"
 #include "modules/certificates/ui/CertificateListActions.h"
+#include "modules/certificates/ui/CertificateListFilterBar.h"
 #include "modules/certificates/ui/CertificateListRow.h"
+#include "modules/certificates/ui/CertificateListTableArea.h"
 #include "modules/certificates/ui/CertificateCategoryTabs.h"
 #include "modules/certificates/ui/CertificateRowRenderer.h"
-#include "modules/certificates/ui/TableHeaderSettings.h"
 
-#include <QCheckBox>
 #include <QDesktopServices>
 #include <QDir>
 #include <QHBoxLayout>
@@ -28,32 +28,7 @@
 
 namespace {
 
-// Laid out by CertificateRowRenderer, which declares them — this screen only
-// labels, sizes and sorts them (housekeeping-round-spec §3.1).
 using Column = CertificateColumn;
-
-constexpr int kColumnCount = kCertificateColumnCount;
-
-// usability-fixes §1: the widths a user sees before they drag anything, in
-// Column order. Name is deliberately far wider than the rest - it is the one
-// column that routinely holds something long ("International Oil Pollution
-// Prevention Certificate"), and the old equal-share Stretch mode is exactly
-// what clipped it. Expiry Date is the second widest because an active
-// short-term extension writes a date plus a suffix into that one cell.
-//
-// Starting points, not settings: whatever the user drags these to is what
-// they get next time (TableHeaderSettings).
-constexpr int kDefaultColumnWidths[kColumnCount] = {
-    64,  // No.
-    320, // Name
-    104, // Issue Date
-    124, // Status
-    176, // Expiry Date
-    104, // Survey From
-    104, // Survey To
-    80,  // Days Left
-    84   // Document
-};
 
 // Which page of the internal stack is showing. Named so the tests can assert
 // the prompt state rather than guessing from an empty table.
@@ -62,80 +37,58 @@ enum class Page {
     List   = 1
 };
 
+// How many certificates the open category holds on this vessel — the "of 87"
+// in "Showing 12 of 87" (certificate-updates-spec.md §2). The tallies are
+// counted over the whole vessel before any filter, which is exactly what that
+// number means.
+int totalInCategory(const QList<CertificateListRows::CategoryTally>& tallies,
+                    CertificateCategory                              category)
+{
+    for (const CertificateListRows::CategoryTally& tally : tallies) {
+        if (tally.category == category) {
+            return tally.count;
+        }
+    }
+    return 0;
+}
+
 } // namespace
 
-CertificateListWidget::CertificateListWidget(CertificateRepository&          repository,
-                                             EndorsementRepository&          endorsements,
-                                             CertificateExtensionRepository& extensions,
-                                             CertificateAttachmentService&   attachments,
-                                             AppSettingRepository&           appSettings,
-                                             CertificateCsvExporter&         csvExporter,
-                                             CertificateCsvImporter&         csvImporter,
-                                             CertificateReportBuilder&       reportBuilder,
-                                             const InstallationContext&      installation,
-                                             QWidget*                        parent)
+CertificateListWidget::CertificateListWidget(CertificateRepository&           repository,
+                                             EndorsementRepository&           endorsements,
+                                             CertificateExtensionRepository&  extensions,
+                                             CertificateAttachmentService&    attachments,
+                                             CertificateAttachmentRepository& attachmentRows,
+                                             AppSettingRepository&            appSettings,
+                                             CertificateCsvExporter&          csvExporter,
+                                             CertificateCsvImporter&          csvImporter,
+                                             CertificateReportBuilder&        reportBuilder,
+                                             const InstallationContext&       installation,
+                                             QWidget*                         parent)
     : QWidget(parent)
     , m_repository(repository)
     , m_endorsements(endorsements)
     , m_extensions(extensions)
     , m_attachments(attachments)
-    , m_rowSource(repository, endorsements, extensions, appSettings)
+    , m_rowSource(repository, endorsements, extensions, attachmentRows, appSettings)
 {
     m_addButton = new QPushButton(tr("&Add Certificate"), this);
 
-    m_table = new QTableWidget(this);
-    m_table->setObjectName(QStringLiteral("certificateTable"));
-    m_table->setColumnCount(kColumnCount);
-    m_table->setHorizontalHeaderLabels({tr("No."), tr("Name"), tr("Issue Date"), tr("Status"),
-                                        tr("Expiry Date"), tr("Survey From"), tr("Survey To"),
-                                        tr("Days Left"), tr("Document")});
-    m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
-    // usability-fixes §2: ordinary Ctrl/Shift-click multi-select, so a batch
-    // of certificates entered by mistake can be cleaned up from inside the
-    // application. Only Delete acts on more than one; every other action here
-    // stays single-certificate, which CertificateListActions enforces by
-    // treating "more than one selected" as no selection at all.
-    m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
-    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers); // edited via the dialog
-    m_table->verticalHeader()->setVisible(false);
-    m_table->setSortingEnabled(true);
-    // usability-fixes §1: Interactive, not Stretch or ResizeToContents. Both
-    // of those actively disable dragging a column border, and Stretch divides
-    // the width equally regardless of what a column holds, which clipped long
-    // certificate names with no way to see the rest.
-    m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
-    // The last column absorbs whatever width is left over, so widening the
-    // window does not leave dead space to the right of Document.
-    m_table->horizontalHeader()->setStretchLastSection(true);
+    // The table and everything around it, including the columns it remembers
+    // (certificate-updates-spec.md §2). m_table is this screen's handle on it:
+    // the actions watch it for selection changes and reload() fills it.
+    m_tableArea = new CertificateListTableArea(this);
+    m_table     = m_tableArea->table();
 
-    // Starting widths only - the user drags from here, and whatever they drag
-    // to is remembered (below). Name gets by far the most, because it is the
-    // one column that routinely needs it.
-    for (int column = 0; column < kColumnCount; ++column) {
-        m_table->horizontalHeader()->resizeSection(column, kDefaultColumnWidths[column]);
-    }
+    // After the table, which it writes into. It owns which cell holds what;
+    // reload() below owns what the values are (housekeeping-round-spec §3.1).
+    m_rows = new CertificateRowRenderer(*m_table, this);
 
-    // The reference number is the whole point of the field, so it is the sort
-    // a user gets without clicking anything (certificate-crud-spec §8.2).
-    // Any header click still re-sorts by that column, as before.
-    m_table->sortByColumn(static_cast<int>(Column::ListNumber), Qt::AscendingOrder);
-
-    // Last, so a returning user's own layout wins over the defaults just set
-    // (§1). Saving starts only after restoring, or restoring would fire the
-    // header's own signals and write a half-applied layout straight back.
-    m_headerSettings = new TableHeaderSettings(
-        m_table->horizontalHeader(), QStringLiteral("ui/certificateList/headerState"), this);
-    m_headerSettings->restore();
-    m_headerSettings->startSaving();
-
-    // Also after the table, which it writes into. It owns which cell holds
-    // what; reload() below owns what the values are
-    // (housekeeping-round-spec §3.1).
-    m_rows = new CertificateRowRenderer(*m_table, m_attachments, this);
-
-    // The tab bar owns its own labels and colours; what the numbers are comes
+    // The tab bar owns its own labels and marks; what the numbers are comes
     // back from the service with the rows (category-tabs-spec §4).
     m_categoryTabs = new CertificateCategoryTabs(this);
+
+    m_filters = new CertificateListFilterBar(this);
 
     // After the table, which it watches for selection changes. It owns the
     // Renew, extension and attachment buttons; this widget only places them.
@@ -152,11 +105,6 @@ CertificateListWidget::CertificateListWidget(CertificateRepository&          rep
     auto* hint = new QLabel(tr("Double-click a certificate to edit it."), this);
     hint->setEnabled(false); // renders as secondary text
 
-    // certificate-list-status-spec §7. Unchecked by default: the list shows
-    // everything until asked otherwise.
-    m_needsAttentionCheck = new QCheckBox(tr("Show only certificates needing attention"), this);
-    m_needsAttentionCheck->setObjectName(QStringLiteral("needsAttentionCheck"));
-
     auto* controlRow = new QHBoxLayout;
     controlRow->setContentsMargins(0, 0, 0, 0);
     controlRow->addWidget(m_addButton);
@@ -168,9 +116,8 @@ CertificateListWidget::CertificateListWidget(CertificateRepository&          rep
     // (certificate-attachment-addendum-2-spec §4).
     controlRow->addWidget(m_actions->deleteButton());
     controlRow->addStretch();
-    controlRow->addWidget(m_needsAttentionCheck);
 
-    // A row of their own rather than a ninth button beside Delete: these
+    // A row of their own rather than three more buttons beside Delete: these
     // three act on the whole vessel, and mixing them in with the buttons that
     // act on one selected certificate would invite exactly the wrong click.
     auto* ioRow = new QHBoxLayout;
@@ -189,7 +136,10 @@ CertificateListWidget::CertificateListWidget(CertificateRepository&          rep
     // buttons: the buttons act on a certificate or the vessel, while the tabs
     // decide which certificates the table is showing.
     listPageLayout->addWidget(m_categoryTabs->bar());
-    listPageLayout->addWidget(m_table);
+    // §2 puts search and the drop-downs on one row immediately above the
+    // table, below the tabs: the tab is where you are, the filters narrow it.
+    listPageLayout->addWidget(m_filters);
+    listPageLayout->addWidget(m_tableArea);
     listPageLayout->addWidget(hint);
 
     // An explicit prompt, not an empty table: an empty table would look like
@@ -210,10 +160,10 @@ CertificateListWidget::CertificateListWidget(CertificateRepository&          rep
     connect(m_addButton, &QPushButton::clicked, this, &CertificateListWidget::addCertificate);
     connect(m_table, &QTableWidget::itemDoubleClicked, this,
             &CertificateListWidget::editCertificate);
-    // §4: one click in the Document column opens that row's document, with no
-    // need to select the row first and no trip through the Attachment menu.
-    // Every other column ignores a single click, which is what makes a single
-    // click unambiguous here.
+    // addendum §4: one click in the Document column opens that row's document,
+    // with no need to select the row first and no trip through the Attachment
+    // menu. Every other column ignores a single click, which is what makes a
+    // single click unambiguous here.
     connect(m_table, &QTableWidget::cellClicked, this,
             &CertificateListWidget::openAttachmentIfDocumentColumn);
     // The actions own the button clicks and the selection watching; all this
@@ -222,12 +172,22 @@ CertificateListWidget::CertificateListWidget(CertificateRepository&          rep
             &CertificateListWidget::reload);
     connect(m_actions, &CertificateListActions::listChanged, this,
             &CertificateListWidget::reload);
-    // The filter works on computed severity, which is never stored, so it can
-    // only be applied by recomputing and rebuilding the rows (§7).
-    connect(m_needsAttentionCheck, &QCheckBox::toggled, this, &CertificateListWidget::reload);
-    // §3: the selection is cleared before the reload, so Renew, Delete and
-    // the attachment actions can never act on a row that has just been
-    // hidden by the tab change.
+    // Every filter works on computed severity or on text, neither of which is
+    // stored, so they can only be applied by rebuilding the rows.
+    connect(m_filters, &CertificateListFilterBar::criteriaChanged, this,
+            &CertificateListWidget::reload);
+    // §2: Sort by drives the table's existing header sort, which is what
+    // saves it through TableHeaderSettings exactly as a header click does.
+    connect(m_filters, &CertificateListFilterBar::sortRequested, m_table,
+            [this](int column, Qt::SortOrder order) { m_table->sortByColumn(column, order); });
+    // And the other way round, so a header click moves the drop-down (§2).
+    connect(m_table->horizontalHeader(), &QHeaderView::sortIndicatorChanged, m_filters,
+            [this](int column, Qt::SortOrder order) { m_filters->followSort(column, order); });
+    connect(m_tableArea, &CertificateListTableArea::clearFiltersRequested, m_filters,
+            &CertificateListFilterBar::clearFilters);
+    // category-tabs-spec §3: the selection is cleared before the reload, so
+    // Renew, Delete and the attachment actions can never act on a row that
+    // has just been hidden by the tab change.
     connect(m_categoryTabs, &CertificateCategoryTabs::selectionChanged, this, [this] {
         m_table->clearSelection();
         reload();
@@ -245,7 +205,6 @@ CertificateListWidget::CertificateListWidget(CertificateRepository&          rep
 void CertificateListWidget::setVesselId(const QString& vesselId)
 {
     m_vesselId = vesselId;
-    m_rows->setVesselId(vesselId);
     m_actions->setVesselId(vesselId);
     m_ioActions->setVesselId(vesselId);
     reload();
@@ -258,21 +217,27 @@ QString CertificateListWidget::vesselId() const
 
 void CertificateListWidget::setNeedsAttentionFilter(bool on)
 {
-    // §3 of the category-tabs spec: the banner's drill-down returns to All as
-    // well as ticking the box, so nothing it is pointing at can be sitting
-    // behind another tab.
+    // category-tabs-spec §3: the banner's drill-down returns to All as well
+    // as setting the filter, so nothing it is pointing at can be sitting
+    // behind another tab. §2 adds the other two: the search is cleared and
+    // Document goes back to All, because otherwise View can land on an empty
+    // table, which looks like the alert was wrong.
     //
-    // Without the tab bar's signal, because the checkbox below may reload
-    // anyway and two reloads of the same list is work for nothing. The return
-    // value says whether the tab actually moved, which is what decides
-    // whether a reload is still needed when the checkbox does not change.
+    // Both of those are done quietly, because the Status change below may
+    // reload anyway and two reloads of the same list is work for nothing. The
+    // return values say whether anything actually moved, which is what decides
+    // whether a reload is still needed when Status does not change.
     const bool tabMoved = on && m_categoryTabs->selectAllWithoutSignal();
-
-    if (m_needsAttentionCheck->isChecked() != on) {
-        m_needsAttentionCheck->setChecked(on); // its own toggled() reloads
-        return;
+    if (on) {
+        m_filters->clearSearchAndDocument();
     }
-    if (tabMoved) {
+
+    const CertificateStatusFilter wanted =
+        on ? CertificateStatusFilter::NeedsAttention : CertificateStatusFilter::All;
+    if (m_filters->setStatus(wanted)) {
+        return; // its own signal reloads
+    }
+    if (tabMoved || on) {
         reload();
     }
 }
@@ -299,13 +264,15 @@ void CertificateListWidget::reload()
     // reads it once here and hands the same value down for every row.
     const QDate today = QDate::currentDate();
 
+    CertificateListCriteria criteria = m_filters->criteria();
+    criteria.category                = m_categoryTabs->selected();
+
     // What goes in the rows is decided a layer down, in the service
     // (housekeeping-round-spec §3.2). This screen asks for the vessel's rows
     // and draws them.
     QList<CertificateListRows::Row>           rows;
     QList<CertificateListRows::CategoryTally> tallies;
-    if (!m_rowSource.build(m_vesselId, m_categoryTabs->selected(),
-                           m_needsAttentionCheck->isChecked(), today, &rows, &tallies)) {
+    if (!m_rowSource.build(m_vesselId, criteria, today, &rows, &tallies)) {
         qWarning() << "Could not load certificates:" << m_rowSource.errorString();
         QMessageBox::warning(this, tr("Could not load certificates"),
                              m_rowSource.errorString());
@@ -318,13 +285,16 @@ void CertificateListWidget::reload()
     m_table->setRowCount(rows.size());
 
     for (int row = 0; row < rows.size(); ++row) {
-        m_rows->fillRow(row, rows.at(row).certificate, rows.at(row).state);
+        m_rows->fillRow(row, rows.at(row));
     }
 
     m_table->setSortingEnabled(true);
 
     // After the rows, from the same pass that produced them.
     m_categoryTabs->updateLabels(tallies);
+    m_tableArea->showResult(static_cast<int>(rows.size()),
+                            totalInCategory(tallies, criteria.category),
+                            criteria.isNarrowing());
 
     // reload() can clear the selection, which would otherwise leave Renew
     // enabled with nothing selected. It is also what refreshes the extension
@@ -333,9 +303,10 @@ void CertificateListWidget::reload()
 
     emit certificatesChanged();
 }
-// §4: lives here rather than in CertificateListActions, because it is driven by
-// *which cell was clicked* and not by *what is selected* — the same distinction
-// that already keeps Add Certificate out of the actions class.
+
+// addendum §4: lives here rather than in CertificateListActions, because it is
+// driven by *which cell was clicked* and not by *what is selected* — the same
+// distinction that already keeps Add Certificate out of the actions class.
 void CertificateListWidget::openAttachmentIfDocumentColumn(int row, int column)
 {
     if (column != static_cast<int>(Column::Attachment)) {
@@ -350,7 +321,7 @@ void CertificateListWidget::openAttachmentIfDocumentColumn(int row, int column)
 
     const QString absolutePath = m_attachments.currentAbsolutePath(m_vesselId, id);
     if (absolutePath.isEmpty()) {
-        // §4: an empty cell does nothing at all when clicked — not even a
+        // An empty cell does nothing at all when clicked — not even a
         // message, because there is nothing to report.
         return;
     }

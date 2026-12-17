@@ -11,6 +11,10 @@ namespace {
 const QString kDate     = QStringLiteral("dd MMM yyyy");
 const QString kDateTime = QStringLiteral("dd MMM yyyy HH:mm");
 
+// The entry format (certificate-updates-spec.md §4). All digits, day first,
+// so a date can be typed straight through: 16122026.
+const QString kEntry = QStringLiteral("dd/MM/yyyy");
+
 } // namespace
 
 QString HouseDate::dateFormat()
@@ -21,6 +25,11 @@ QString HouseDate::dateFormat()
 QString HouseDate::dateTimeFormat()
 {
     return kDateTime;
+}
+
+QString HouseDate::entryFormat()
+{
+    return kEntry;
 }
 
 QLocale HouseDate::locale()

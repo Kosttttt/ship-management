@@ -21,6 +21,16 @@ struct AppSetting {
     int expiringSoonDays = 60;
     int dueSoonDays      = 90;
 
+    // How near the close of an open survey window has to be before that
+    // window counts as needing attention (certificate-updates-spec.md §3).
+    //
+    // The other three say "warn me this far ahead"; this one says "stop
+    // warning me until this near", which is why it is not part of their
+    // strictly-increasing chain. An annual window is open for six months and
+    // an intermediate one for eighteen, and a warning that lasts that long is
+    // not a warning.
+    int surveyClosingDays = 30;
+
     // An invalid QDate means the daily toast has never been shown. Stored
     // from step 8, read and written from step 9.
     QDate lastAlertToastDate;

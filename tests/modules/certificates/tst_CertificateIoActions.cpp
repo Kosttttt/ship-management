@@ -93,7 +93,7 @@ void TestCertificateIoActions::theListOffersImportCsvExportCsvAndExportPdf()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture     attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -115,7 +115,7 @@ void TestCertificateIoActions::allThreeAreDisabledWithNoVesselSelected()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture     attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -140,7 +140,7 @@ void TestCertificateIoActions::theListPageIsNotEvenShownWithNoVesselSelected()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture     attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -159,7 +159,7 @@ void TestCertificateIoActions::allThreeBecomeAvailableOnceAVesselIsSelected()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture     attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -192,7 +192,7 @@ void TestCertificateIoActions::selectingNothingAgainDisablesThemAgain()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture     attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 
@@ -216,7 +216,7 @@ void TestCertificateIoActions::allThreeAreAvailableInVesselModeWithoutAnyPicker(
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture     attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
 

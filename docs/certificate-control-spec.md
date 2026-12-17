@@ -3,7 +3,30 @@
 Version 2.0. This document defines *what the module does*. Architecture rules
 live in `CLAUDE.md` at the repository root.
 
+## v1.1 changes — see `docs/certificate-updates-spec.md`
+
+The sections below still describe the module, with these changes from the
+v1.1 update round. They are **not** rewritten here; that spec is the detail.
+
+**Part A, built 17 Dec 2026:**
+- A **search box** over seven fields, and a filter row — **Status**,
+  **Document**, **Sort by** — above the list. Status replaced the "Needs
+  attention" checkbox (§7 below still describes that checkbox).
+- **An open survey window no longer counts as needing attention** until its
+  last *n* days, a fourth alert threshold — "Survey window closing", default
+  30. §4's state calculation and §7's colours are unchanged: the row still
+  reads "Survey Due" and is still coloured; only what the ⚠ line and the
+  sidebar badge *count* has changed. One `needsAttention()` now answers for
+  the list, the category tabs and the badge alike.
+- **Dates are typed as `dd/MM/yyyy`** and still read as `dd MMM yyyy`.
+- **An "Attached" column** showing when the document was attached.
+
+**Part B, not yet built:** a certificate with **no issue date**, the
+short-term extension's **own document**, and **merging several attachments
+into one PDF**.
+
 ---
+
 
 ## 1. Purpose
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDate>
+#include <QDateTime>
 #include <QString>
 
 struct Certificate;
@@ -119,6 +120,14 @@ public:
     // none. Needed by §4, which has to know what to delete before the cascade
     // soft-deletes the row that names it.
     QString currentRelativePath(const QString& certificateId);
+
+    // When the current document was attached, as the stored UTC instant, or an
+    // invalid QDateTime when there is none (certificate-updates-spec.md §5).
+    // The Edit dialog says it on the line that promises the attached document
+    // will be left alone — "attached 12 Dec 2026" is what tells somebody
+    // whether the document in there is the one they are thinking of.
+    QDateTime currentAttachedAt(const QString& certificateId);
+
 
     // The current attachment as an absolute path on this machine, for opening
     // it. Empty when the certificate has none — which is also how the list

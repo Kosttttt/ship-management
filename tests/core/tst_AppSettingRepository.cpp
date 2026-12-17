@@ -23,6 +23,13 @@ private slots:
     void validUpdateIsStoredAndBumpsRevision();                  // 5
     void rawCheckConstraintTextNeverReachesTheUser();            // 6
 
+    // certificate-updates-spec.md §3 and §10: migration 020's new column.
+    void migration020AddsSurveyClosingWithThirtyDays();
+    void surveyClosingIsStoredAndReadBack();
+    void refusesSurveyClosingPastDueSoon();
+    void refusesSurveyClosingOverAYear();
+
+
     // Supporting the above.
     void theRowIsASingleton();
     void updateLeavesTheToastDateAlone();
@@ -80,6 +87,10 @@ void TestAppSettingRepository::freshMigrationSeedsTheDefaults()
     QCOMPARE(setting.criticalDays, 30);
     QCOMPARE(setting.expiringSoonDays, 60);
     QCOMPARE(setting.dueSoonDays, 90);
+    // certificate-updates-spec.md §3: added by migration 020 with 30 as its
+    // starting value, on a table that already had rows in it.
+    QCOMPARE(setting.surveyClosingDays, 30);
+
     QVERIFY2(!setting.lastAlertToastDate.isValid(), "NULL means the toast has never been shown");
     QVERIFY2(!setting.id.isEmpty(), "the seeded row still needs a real id");
 }
@@ -272,6 +283,82 @@ void TestAppSettingRepository::readReportsAMissingRowRatherThanCrashing()
     QVERIFY2(!repository.read(&setting), "a missing row is a failure, not a silent default");
     QVERIFY(repository.errorString().contains(QStringLiteral("missing")));
 }
+
+void TestAppSettingRepository::migration020AddsSurveyClosingWithThirtyDays()
+{
+    // Read straight from the table rather than through the repository, so
+    // this says something about the migration and not only about the mapping.
+    QSqlDatabase db = database();
+    QSqlQuery    query(db);
+    QVERIFY2(query.exec(QStringLiteral("SELECT survey_closing_days FROM app_setting")),
+             qPrintable(query.lastError().text()));
+    QVERIFY(query.next());
+    QCOMPARE(query.value(0).toInt(), 30);
+
+    // And its own CHECK is there: the column-level one is all SQLite's
+    // ALTER TABLE ADD COLUMN accepts, so zero is refused by the database
+    // while "not more than due soon" is the repository's to enforce.
+    QSqlQuery bad(db);
+    bad.prepare(QStringLiteral("UPDATE app_setting SET survey_closing_days = 0"));
+    QVERIFY2(!bad.exec(), "the database must refuse a zero-day closing threshold");
+}
+
+void TestAppSettingRepository::surveyClosingIsStoredAndReadBack()
+{
+    QSqlDatabase         db = database();
+    AppSettingRepository repository(db);
+
+    AppSetting setting;
+    QVERIFY(repository.read(&setting));
+    setting.surveyClosingDays = 45;
+    QVERIFY2(repository.update(setting), qPrintable(repository.errorString()));
+
+    AppSetting stored;
+    QVERIFY(repository.read(&stored));
+    QCOMPARE(stored.surveyClosingDays, 45);
+    // And saving it leaves the other three exactly as they were.
+    QCOMPARE(stored.criticalDays, 30);
+    QCOMPARE(stored.expiringSoonDays, 60);
+    QCOMPARE(stored.dueSoonDays, 90);
+}
+
+void TestAppSettingRepository::refusesSurveyClosingPastDueSoon()
+{
+    // §3's own limit. Not part of the strictly-increasing chain — it answers
+    // a different question — but a window that became urgent before the
+    // program had ever mentioned it makes no sense.
+    QSqlDatabase         db = database();
+    AppSettingRepository repository(db);
+
+    AppSetting setting;
+    QVERIFY(repository.read(&setting));
+    setting.dueSoonDays       = 90;
+    setting.surveyClosingDays = 91;
+
+    QVERIFY2(!repository.update(setting), "a closing threshold past due soon must be refused");
+    QVERIFY2(repository.errorString().contains(QStringLiteral("Due Soon")),
+             qPrintable(repository.errorString()));
+
+    // Equal is allowed: "not more than" is the rule, not "fewer than".
+    setting.surveyClosingDays = 90;
+    QVERIFY2(repository.update(setting), qPrintable(repository.errorString()));
+}
+
+void TestAppSettingRepository::refusesSurveyClosingOverAYear()
+{
+    QSqlDatabase         db = database();
+    AppSettingRepository repository(db);
+
+    AppSetting setting;
+    QVERIFY(repository.read(&setting));
+    setting.dueSoonDays       = 3650; // high enough that only the 365 cap bites
+    setting.surveyClosingDays = 366;
+
+    QVERIFY2(!repository.update(setting), "§3 bounds this one at 365 days");
+    QVERIFY2(repository.errorString().contains(QStringLiteral("365")),
+             qPrintable(repository.errorString()));
+}
+
 
 QTEST_MAIN(TestAppSettingRepository)
 #include "tst_AppSettingRepository.moc"

@@ -146,7 +146,7 @@ void CertificateCategoryTabs::updateLabels(
 
             m_bar->setTabText(index, QStringLiteral("%1 (%2)")
                                          .arg(labelFor(tally.category))
-                                         .arg(tally.visibleCount));
+                                         .arg(tally.count));
 
             // §2 and §6: a red dot means "something in here needs attention".
             // A null QIcon is how a tab is told to have none, so this sets

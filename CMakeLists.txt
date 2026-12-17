@@ -54,6 +54,7 @@ set(SHIP_MIGRATION_FILES
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/017_create_lookup_item.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/018_document_control.sql
     ${CMAKE_CURRENT_SOURCE_DIR}/migrations/019_document_page_draft_snapshot.sql
+    ${CMAKE_CURRENT_SOURCE_DIR}/migrations/020_add_survey_closing_days.sql
 )
 
 # Compiles the migrations into a target, reachable at ":/migrations/...".
@@ -155,6 +156,8 @@ qt_add_library(ShipCertificates STATIC
     src/modules/certificates/domain/AttachmentNaming.h
     src/modules/certificates/domain/AttachmentNaming.cpp
     src/modules/certificates/domain/CertificateExtension.h
+    src/modules/certificates/domain/CertificateAttention.h
+    src/modules/certificates/domain/CertificateAttention.cpp
     src/modules/certificates/domain/CertificateState.h
     src/modules/certificates/domain/CertificateState.cpp
     src/modules/certificates/domain/CertificateValidation.h
@@ -185,8 +188,11 @@ qt_add_library(ShipCertificates STATIC
     src/modules/certificates/service/CertificateCsvImporter.cpp
     src/modules/certificates/service/CertificateReportBuilder.h
     src/modules/certificates/service/CertificateReportBuilder.cpp
+    src/modules/certificates/service/CertificateListCriteria.h
     src/modules/certificates/service/CertificateListRows.h
     src/modules/certificates/service/CertificateListRows.cpp
+    src/modules/certificates/service/CertificateSearch.h
+    src/modules/certificates/service/CertificateSearch.cpp
     src/modules/certificates/service/CertificateBulkDeletion.h
     src/modules/certificates/service/CertificateBulkDeletion.cpp
     src/modules/certificates/service/CertificateAttachmentService.h
@@ -200,6 +206,14 @@ qt_add_library(ShipCertificates STATIC
     src/modules/certificates/ui/CertificateListWidget.h
     src/modules/certificates/ui/CertificateListWidget.cpp
     src/modules/certificates/ui/CertificateListRow.h
+    src/modules/certificates/ui/BlankSorting.h
+    src/modules/certificates/ui/BlankSorting.cpp
+    src/modules/certificates/ui/NumberItem.h
+    src/modules/certificates/ui/NumberItem.cpp
+    src/modules/certificates/ui/CertificateListFilterBar.h
+    src/modules/certificates/ui/CertificateListFilterBar.cpp
+    src/modules/certificates/ui/CertificateListTableArea.h
+    src/modules/certificates/ui/CertificateListTableArea.cpp
     src/modules/certificates/ui/CertificateRowRenderer.h  src/modules/certificates/ui/CertificateRowRenderer.cpp
     src/modules/certificates/ui/CertificateCategoryTabs.h src/modules/certificates/ui/CertificateCategoryTabs.cpp
     src/modules/certificates/ui/CertificateIoActions.h

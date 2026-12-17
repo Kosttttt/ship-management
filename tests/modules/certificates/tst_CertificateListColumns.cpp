@@ -99,7 +99,7 @@ QHeaderView* TestCertificateListColumns::headerOf(const CertificateListWidget& w
     AppSettingRepository           appSettings(db);                                              \
     AttachmentFixture              attachments(db, context);                                     \
     CertificateListWidget          name(certificates, endorsements, extensions,                  \
-                                        attachments.service, appSettings,                        \
+                                        attachments.service, attachments.repository, appSettings,                        \
                                         attachments.csvExporter, attachments.csvImporter,        \
                                         attachments.reportBuilder, context)
 

@@ -7,7 +7,7 @@
 #include "modules/certificates/ui/CertificateListWidget.h"
 #include "modules/certificates/ui/StatusItem.h"
 
-#include <QCheckBox>
+#include <QComboBox>
 #include <QStackedWidget>
 #include <QTableWidget>
 #include <QtTest>
@@ -54,10 +54,24 @@ private:
         return widget.findChild<QTableWidget*>(QStringLiteral("certificateTable"));
     }
 
-    static QCheckBox* filterOf(CertificateListWidget& widget)
+    // certificate-updates-spec.md §2 replaced the "Only certificates needing
+    // attention" checkbox with a Status drop-down whose first two entries are
+    // All and ⚠ Needs attention. Everything the checkbox used to do is now
+    // "pick ⚠" and "pick All".
+    static QComboBox* filterOf(CertificateListWidget& widget)
     {
-        return widget.findChild<QCheckBox*>(QStringLiteral("needsAttentionCheck"));
+        return widget.findChild<QComboBox*>(QStringLiteral("statusFilterCombo"));
     }
+
+    static void chooseStatus(CertificateListWidget& widget, CertificateStatusFilter status)
+    {
+        QComboBox* combo = filterOf(widget);
+        QVERIFY(combo != nullptr);
+        const int index = combo->findData(static_cast<int>(status));
+        QVERIFY(index >= 0);
+        combo->setCurrentIndex(index);
+    }
+
 
     static bool showingPrompt(CertificateListWidget& widget)
     {
@@ -120,7 +134,7 @@ void TestCertificateListStatus::neverExpiringCertificateShowsValidWithBlankSurve
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -153,7 +167,7 @@ void TestCertificateListStatus::upcomingSurveyWindowIsShownLongBeforeItOpens()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -194,7 +208,7 @@ void TestCertificateListStatus::missedAnnualSurveyShowsSurveyOverdueWithNegative
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -221,7 +235,7 @@ void TestCertificateListStatus::expiredCertificateShowsExpiredWithNegativeDaysLe
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -249,7 +263,7 @@ void TestCertificateListStatus::overdueSurveyOutranksAnImminentExpiry()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -278,7 +292,7 @@ void TestCertificateListStatus::everyTrackSatisfiedLeavesSurveyColumnsBlank()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -308,13 +322,13 @@ void TestCertificateListStatus::filterOnAnAllValidVesselShowsAnEmptyTableNotTheP
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
     QCOMPARE(tableOf(widget)->rowCount(), 2);
 
-    filterOf(widget)->setChecked(true);
+    chooseStatus(widget, CertificateStatusFilter::NeedsAttention);
 
     QCOMPARE(tableOf(widget)->rowCount(), 0);
     QVERIFY2(!showingPrompt(widget), "a filtered-to-nothing table is not the select-a-vessel state");
@@ -337,18 +351,18 @@ void TestCertificateListStatus::filterKeepsRowsThatNeedAttention()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
     QCOMPARE(tableOf(widget)->rowCount(), 2);
 
-    filterOf(widget)->setChecked(true);
+    chooseStatus(widget, CertificateStatusFilter::NeedsAttention);
     QCOMPARE(tableOf(widget)->rowCount(), 1);
     QCOMPARE(cell(widget, 0, Name), QStringLiteral("Lapsed"));
 
     // Unchecking brings the healthy one back.
-    filterOf(widget)->setChecked(false);
+    chooseStatus(widget, CertificateStatusFilter::All);
     QCOMPARE(tableOf(widget)->rowCount(), 2);
 }
 
@@ -378,7 +392,7 @@ void TestCertificateListStatus::statusColumnSortsBySeverityNotAlphabetically()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -419,7 +433,7 @@ void TestCertificateListStatus::defaultSortIsStillListNumberAscending()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -444,7 +458,7 @@ void TestCertificateListStatus::validRowsCarryNoBackgroundHighlight()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -470,7 +484,7 @@ void TestCertificateListStatus::urgentRowsCarryABackgroundHighlight()
     AppSettingRepository           appSettings(db);
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);
@@ -501,7 +515,7 @@ void TestCertificateListStatus::editedThresholdsChangeWhatTheListShows()
     {
 
         AttachmentFixture attachments(db, context);
-        CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+        CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                      appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
         widget.setVesselId(m_vesselId);
@@ -516,7 +530,7 @@ void TestCertificateListStatus::editedThresholdsChangeWhatTheListShows()
     {
 
         AttachmentFixture attachments(db, context);
-        CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+        CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                      appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
         widget.setVesselId(m_vesselId);
@@ -548,7 +562,7 @@ void TestCertificateListStatus::unreadableSettingsFallBackToTheHardcodedDefaults
     QVERIFY2(!appSettings.read(&unused), "the row really is gone");
 
     AttachmentFixture attachments(db, context);
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(m_vesselId);

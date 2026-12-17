@@ -29,8 +29,10 @@ bool AppSettingRepository::read(AppSetting* setting)
 
     QSqlQuery query(m_database);
     const bool ok = query.exec(QStringLiteral(
-        "SELECT id, critical_days, expiring_soon_days, due_soon_days, last_alert_toast_date"
+        "SELECT id, critical_days, expiring_soon_days, due_soon_days, survey_closing_days,"
+        "       last_alert_toast_date"
         "  FROM app_setting WHERE is_deleted = 0"));
+
 
     if (!ok) {
         m_errorString = QStringLiteral("Could not read the application settings:\n%1")
@@ -45,14 +47,16 @@ bool AppSettingRepository::read(AppSetting* setting)
         return false;
     }
 
-    setting->id               = query.value(0).toString();
-    setting->criticalDays     = query.value(1).toInt();
-    setting->expiringSoonDays = query.value(2).toInt();
-    setting->dueSoonDays      = query.value(3).toInt();
+    setting->id                = query.value(0).toString();
+    setting->criticalDays      = query.value(1).toInt();
+    setting->expiringSoonDays  = query.value(2).toInt();
+    setting->dueSoonDays       = query.value(3).toInt();
+    setting->surveyClosingDays = query.value(4).toInt();
     // A NULL toast date reads back as an invalid QDate: never shown.
     setting->lastAlertToastDate =
-        query.value(4).isNull() ? QDate()
-                                : QDate::fromString(query.value(4).toString(), Qt::ISODate);
+        query.value(5).isNull() ? QDate()
+                                : QDate::fromString(query.value(5).toString(), Qt::ISODate);
+
     return true;
 }
 
@@ -65,7 +69,9 @@ bool AppSettingRepository::validate(const AppSetting& setting)
     };
     const NamedValue values[] = {{"Critical", setting.criticalDays},
                                  {"Expiring Soon", setting.expiringSoonDays},
-                                 {"Due Soon", setting.dueSoonDays}};
+                                 {"Due Soon", setting.dueSoonDays},
+                                 {"Survey window closing", setting.surveyClosingDays}};
+
 
     for (const NamedValue& named : values) {
         if (named.value < 1) {
@@ -96,6 +102,31 @@ bool AppSettingRepository::validate(const AppSetting& setting)
         return false;
     }
 
+    // certificate-updates-spec.md §3: 1-365, and never more than the due-soon
+    // threshold. Not part of the chain above, because it measures something
+    // else — how near the end of an open window counts as urgent, rather than
+    // how far ahead to warn. But a value past due-soon would mean a window
+    // became urgent before the program had even mentioned it, which is the
+    // one combination that makes no sense.
+    //
+    // This is the rule that cannot live in the migration: it compares two
+    // columns, and SQLite's ALTER TABLE ADD COLUMN takes only a check on the
+    // column being added.
+    constexpr int kMaximumSurveyClosingDays = 365;
+    if (setting.surveyClosingDays > kMaximumSurveyClosingDays) {
+        m_errorString = QStringLiteral("Survey window closing (%1 days) must be at most %2 days.")
+                            .arg(setting.surveyClosingDays)
+                            .arg(kMaximumSurveyClosingDays);
+        return false;
+    }
+    if (setting.surveyClosingDays > setting.dueSoonDays) {
+        m_errorString = QStringLiteral(
+            "Survey window closing (%1 days) must not be more than Due Soon (%2 days).")
+                            .arg(setting.surveyClosingDays)
+                            .arg(setting.dueSoonDays);
+        return false;
+    }
+
     return true;
 }
 
@@ -111,11 +142,14 @@ bool AppSettingRepository::update(const AppSetting& setting)
     query.prepare(QStringLiteral(
         "UPDATE app_setting SET"
         "  critical_days = ?, expiring_soon_days = ?, due_soon_days = ?,"
+        "  survey_closing_days = ?,"
         "  updated_at = ?, updated_by = ?, revision = revision + 1"
         " WHERE is_deleted = 0"));
     query.addBindValue(setting.criticalDays);
     query.addBindValue(setting.expiringSoonDays);
     query.addBindValue(setting.dueSoonDays);
+    query.addBindValue(setting.surveyClosingDays);
+
     query.addBindValue(nowUtc());
     query.addBindValue(kSystemUser);
 

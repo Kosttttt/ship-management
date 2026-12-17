@@ -227,9 +227,76 @@ inline QString seedCertificateWithSchedule(QSqlDatabase&  db,
     return id;
 }
 
+// A certificate with every field CertificateSearch looks at filled in
+// (certificate-updates-spec.md §1). Three of the seven are not columns on
+// screen, which is exactly why they need a seed of their own.
+inline QString seedSearchableCertificate(QSqlDatabase&  db,
+                                         const QString& id,
+                                         const QString& vesselId,
+                                         const QString& listNumber,
+                                         const QString& name,
+                                         const QString& certificateNumber,
+                                         const QString& issuedBy,
+                                         const QString& placeOfIssue,
+                                         const QString& appliesTo,
+                                         const QString& notes)
+{
+    QSqlQuery query(db);
+    query.prepare(QStringLiteral(
+        "INSERT INTO certificate (id, vessel_id, name, category, issue_date, expiry_date,"
+        " list_number, certificate_number, issued_by, place_of_issue, applies_to, notes,"
+        " created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
+        " VALUES (?, ?, ?, 'STATUTORY', '2026-02-04', '2031-02-04', ?, ?, ?, ?, ?, ?,"
+        " '2026-01-01T00:00:00Z', 'SEED', '2026-01-01T00:00:00Z', 'SEED', 0, 'OFFICE', 1)"));
+    query.addBindValue(id);
+    query.addBindValue(vesselId);
+    query.addBindValue(name);
+    query.addBindValue(listNumber);
+    query.addBindValue(certificateNumber);
+    query.addBindValue(issuedBy);
+    query.addBindValue(placeOfIssue);
+    query.addBindValue(appliesTo);
+    query.addBindValue(notes);
+
+    if (!query.exec()) {
+        qWarning() << "seed failed:" << query.lastError().text();
+        return QString();
+    }
+    return id;
+}
+
+// An active attachment row with a chosen created_at, so the "Attached" column
+// and the Document filter can be tested without copying a real file in
+// (certificate-updates-spec.md §5).
+inline QString seedAttachment(QSqlDatabase&    db,
+                              const QString&   id,
+                              const QString&   certificateId,
+                              const QString&   relativePath,
+                              const QDateTime& createdAtUtc)
+{
+    QSqlQuery query(db);
+    query.prepare(QStringLiteral(
+        "INSERT INTO certificate_attachment"
+        " (id, certificate_id, relative_path,"
+        "  created_at, created_by, updated_at, updated_by, is_deleted, origin_node, revision)"
+        " VALUES (?, ?, ?, ?, 'SEED', ?, 'SEED', 0, 'OFFICE', 1)"));
+    query.addBindValue(id);
+    query.addBindValue(certificateId);
+    query.addBindValue(relativePath);
+    query.addBindValue(createdAtUtc.toUTC().toString(Qt::ISODate));
+    query.addBindValue(createdAtUtc.toUTC().toString(Qt::ISODate));
+
+    if (!query.exec()) {
+        qWarning() << "seed failed:" << query.lastError().text();
+        return QString();
+    }
+    return id;
+}
+
 inline QString seedEndorsement(QSqlDatabase&  db,
                                const QString& id,
                                const QString& certificateId,
+
                                const QString& surveyTypeCode,
                                const QDate&   date)
 {

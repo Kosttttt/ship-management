@@ -1,11 +1,15 @@
 #include "modules/certificates/service/CertificateListRows.h"
 
 #include "core/AppSettingRepository.h"
+#include "modules/certificates/data/CertificateAttachmentRepository.h"
 #include "modules/certificates/data/CertificateExtensionRepository.h"
 #include "modules/certificates/data/CertificateRepository.h"
 #include "modules/certificates/data/EndorsementRepository.h"
+#include "modules/certificates/domain/CertificateAttention.h"
+#include "modules/certificates/service/CertificateSearch.h"
 
 #include <QDebug>
+#include <QHash>
 
 namespace {
 
@@ -26,6 +30,67 @@ CertificateListRows::CategoryTally* tallyFor(QList<CertificateListRows::Category
     return nullptr;
 }
 
+// certificate-updates-spec.md §2's Status table, one entry at a time.
+//
+// Every one of these is a question about the computed state rather than about
+// stored data, which is why the whole table lives on this side of the
+// boundary: a widget could not answer a single row of it.
+bool matchesStatus(const CertificateListRows::Row& row, CertificateStatusFilter status,
+                   const AlertThresholds& thresholds, QDate today)
+{
+    switch (status) {
+    case CertificateStatusFilter::All:
+        return true;
+
+    case CertificateStatusFilter::NeedsAttention:
+        // §3's one function, the same one the tallies and the sidebar badge
+        // ask. "Exactly what the attention line counts" is a requirement, and
+        // this is how it is kept true.
+        return needsAttention(row.state, thresholds, today);
+
+    case CertificateStatusFilter::Expired:
+        // Covers an extension that has run out as well: the extension's own
+        // date goes through the same thresholds, so it arrives as Expired.
+        return row.state.expiry == ExpirySeverity::Expired;
+
+    case CertificateStatusFilter::ExpiringSoon:
+        // §2: "Critical or Expiring Soon (within the expiring-soon
+        // threshold)" — one entry for both tiers, because a person looking
+        // for what runs out soon does not want to pick between them.
+        return row.state.expiry == ExpirySeverity::Critical
+               || row.state.expiry == ExpirySeverity::ExpiringSoon;
+
+    case CertificateStatusFilter::SurveyOverdue:
+        return row.state.survey == SurveySeverity::Overdue;
+
+    case CertificateStatusFilter::SurveyWindowOpen:
+        return row.state.survey == SurveySeverity::InWindow;
+
+    case CertificateStatusFilter::SurveyDueSoon:
+        return row.state.survey == SurveySeverity::DueSoon;
+
+    case CertificateStatusFilter::ShortTermExtension:
+        return row.state.activeExtensionExpiry.has_value();
+
+    case CertificateStatusFilter::DoesNotExpire:
+        return row.certificate.neverExpires();
+    }
+    return true;
+}
+
+bool matchesDocument(const CertificateListRows::Row& row, CertificateDocumentFilter document)
+{
+    switch (document) {
+    case CertificateDocumentFilter::All:
+        return true;
+    case CertificateDocumentFilter::WithDocument:
+        return row.hasDocument;
+    case CertificateDocumentFilter::WithoutDocument:
+        return !row.hasDocument;
+    }
+    return true;
+}
+
 } // namespace
 
 QList<CertificateCategory> CertificateListRows::categoryOrder()
@@ -35,20 +100,44 @@ QList<CertificateCategory> CertificateListRows::categoryOrder()
             CertificateCategory::Other};
 }
 
-CertificateListRows::CertificateListRows(CertificateRepository&          repository,
-                                         EndorsementRepository&          endorsements,
-                                         CertificateExtensionRepository& extensions,
-                                         AppSettingRepository&           appSettings)
+CertificateListRows::CertificateListRows(CertificateRepository&           repository,
+                                         EndorsementRepository&           endorsements,
+                                         CertificateExtensionRepository&  extensions,
+                                         CertificateAttachmentRepository& attachments,
+                                         AppSettingRepository&            appSettings)
     : m_repository(repository)
     , m_endorsements(endorsements)
     , m_extensions(extensions)
+    , m_attachments(attachments)
     , m_appSettings(appSettings)
 {
 }
 
-bool CertificateListRows::build(const QString& vesselId, CertificateCategory category,
-                                bool onlyNeedingAttention, QDate today, QList<Row>* rows,
-                                QList<CategoryTally>* tallies)
+AlertThresholds CertificateListRows::thresholds()
+{
+    // settings-app-setting-spec §7: the one place an AppSetting (core)
+    // becomes an AlertThresholds (this module), translated a field at a time
+    // on this side of the boundary. Core knows nothing about AlertThresholds.
+    //
+    // A failed read leaves the hardcoded defaults in place: a list that still
+    // shows something reasonable beats one that shows nothing, the same call
+    // step 7 made for unreadable endorsements.
+    AppSetting      setting;
+    AlertThresholds values;
+    if (m_appSettings.read(&setting)) {
+        values.criticalDays      = setting.criticalDays;
+        values.expiringSoonDays  = setting.expiringSoonDays;
+        values.dueSoonDays       = setting.dueSoonDays;
+        values.surveyClosingDays = setting.surveyClosingDays;
+    } else {
+        qWarning() << "Could not read alert thresholds, using defaults:"
+                   << m_appSettings.errorString();
+    }
+    return values;
+}
+
+bool CertificateListRows::build(const QString& vesselId, const CertificateListCriteria& criteria,
+                                QDate today, QList<Row>* rows, QList<CategoryTally>* tallies)
 {
     m_errorString.clear();
     rows->clear();
@@ -69,22 +158,14 @@ bool CertificateListRows::build(const QString& vesselId, CertificateCategory cat
         return false;
     }
 
-    // settings-app-setting-spec §7: the one place an AppSetting (core)
-    // becomes an AlertThresholds (this module), translated a field at a time
-    // on this side of the boundary. Core knows nothing about AlertThresholds.
-    //
-    // A failed read leaves the hardcoded 30/60/90 defaults in place: a list
-    // that still shows something reasonable beats one that shows nothing,
-    // the same call step 7 made for unreadable endorsements.
-    AppSetting      setting;
-    AlertThresholds thresholds;
-    if (m_appSettings.read(&setting)) {
-        thresholds.criticalDays     = setting.criticalDays;
-        thresholds.expiringSoonDays = setting.expiringSoonDays;
-        thresholds.dueSoonDays      = setting.dueSoonDays;
-    } else {
-        qWarning() << "Could not read alert thresholds, using defaults:"
-                   << m_appSettings.errorString();
+    const AlertThresholds alertThresholds = thresholds();
+
+    // §2: "Read the active attachments for the vessel in one query, not one
+    // per row." An unreadable set is treated as none, the same judgment the
+    // endorsements and extensions below already get.
+    QHash<QString, CertificateAttachment> attachments;
+    if (!m_attachments.listActiveForVessel(vesselId, &attachments)) {
+        qWarning() << "Could not load the vessel's attachments:" << m_attachments.errorString();
     }
 
     for (const Certificate& certificate : certificates) {
@@ -99,15 +180,14 @@ bool CertificateListRows::build(const QString& vesselId, CertificateCategory cat
                        << m_endorsements.errorString();
         }
 
-        // certificate-extension-spec §3/§6: this screen is one of exactly two
-        // places that must look an active extension up and hand its date to
-        // the state calculation — CertificateAlertProvider is the other, and
-        // the two have to agree or the badge and the list will disagree about
-        // the same certificate.
+        // certificate-extension-spec §3/§6: an active extension's date is
+        // what the state is computed against, with the survey schedule
+        // suppressed. This is now the only place in the program that looks
+        // one up for that purpose — the alert provider used to do it a second
+        // time and now comes through here (§3).
         //
         // An unreadable extension is treated as "none", the same judgment
-        // already made for an unreadable endorsement list: a row that still
-        // shows the certificate's own dates beats a screen with a hole in it.
+        // already made for an unreadable endorsement list.
         std::optional<CertificateExtension> extension;
         if (!m_extensions.findActiveFor(certificate.id, &extension)) {
             qWarning() << "Could not load the short-term extension for" << certificate.name << ":"
@@ -119,51 +199,50 @@ bool CertificateListRows::build(const QString& vesselId, CertificateCategory cat
 
         Row row;
         row.certificate = certificate;
-        row.state =
-            computeCertificateState(certificate, endorsements, thresholds, today, extensionExpiry);
+        row.state = computeCertificateState(certificate, endorsements, alertThresholds, today,
+                                            extensionExpiry);
 
-        // certificate-list-status-spec §7: "needs attention" is computed
-        // severity, which is never stored, so everything below can only be
-        // decided here — after the calculation.
-        const bool needsAttention = row.state.display != DisplayStatus::Valid;
+        const auto attachment = attachments.constFind(certificate.id);
+        if (attachment != attachments.constEnd()) {
+            row.hasDocument = true;
+            row.attachedAt  = attachment->createdAt;
+        }
+
+        const bool outstanding = needsAttention(row.state, alertThresholds, today);
 
         CategoryTally* ownTally = tallyFor(tallies, certificate.category);
         CategoryTally* allTally = tallyFor(tallies, CertificateCategory::Unset);
 
-        // Red before both filters, and it is the *tab* filter that makes the
-        // order matter: §3 wants the statutory tab red while somebody is
-        // standing on Class, which only works if every certificate on the
-        // vessel votes here. That is the whole point of the colour — a
-        // problem in a category nobody is looking at.
-        //
-        // The checkbox is a different matter: being above it reads right and
-        // matches §3's wording, but it changes nothing either way, because
-        // the only rows the checkbox hides are the ones that do not need
-        // attention and so have no vote to cast. Said here because a probe
-        // moving this below the checkbox failed to break a single test, and
-        // the next person to notice that deserves the reason rather than a
-        // comment that overstates what the order is doing.
-        if (needsAttention) {
-            if (ownTally != nullptr) {
+        // Counted and marked before any filter, including the category tab:
+        // §2 keeps both of these on the whole vessel, so that the statutory
+        // tab is marked while somebody is standing on Class and reads its own
+        // number whichever tab is open.
+        if (ownTally != nullptr) {
+            ++ownTally->count;
+            if (outstanding) {
                 ownTally->needsAttention = true;
             }
+        }
+        ++allTally->count;
+        if (outstanding) {
             allTally->needsAttention = true;
         }
 
-        // The checkbox, which the counts do follow (§3).
-        if (onlyNeedingAttention && !needsAttention) {
+        // The selected tab. Unset means All, which filters nothing.
+        if (criteria.category != CertificateCategory::Unset
+            && certificate.category != criteria.category) {
             continue;
         }
 
-        // Counted before the tab filter and after the checkbox, so each tab
-        // shows its own number whichever tab happens to be open.
-        if (ownTally != nullptr) {
-            ++ownTally->visibleCount;
+        // The three filters of §1 and §2, all of which combine (AND) with
+        // each other and with the tab above.
+        if (!matchesStatus(row, criteria.status, alertThresholds, today)) {
+            continue;
         }
-        ++allTally->visibleCount;
-
-        // The selected tab. Unset means All, which filters nothing.
-        if (category != CertificateCategory::Unset && certificate.category != category) {
+        if (!matchesDocument(row, criteria.document)) {
+            continue;
+        }
+        if (!CertificateSearch::matches(certificate, criteria.searchText)) {
             continue;
         }
 

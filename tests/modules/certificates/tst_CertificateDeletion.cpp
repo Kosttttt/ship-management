@@ -211,14 +211,17 @@ void TestCertificateDeletion::theDocumentColumnAndTheOpenEntryBothGoBackToEmpty(
     QVERIFY(attachments.service.replaceCurrent(
         certificate, sourceFile(QStringLiteral("scan.pdf"), QStringLiteral("page one")), false));
 
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));
 
     auto* table = widget.findChild<QTableWidget*>(QStringLiteral("certificateTable"));
     QVERIFY(table != nullptr);
-    const int document = table->columnCount() - 1;
+    // Column 8, by name rather than "the last one": certificate-updates-spec.md
+    // §5 appended an Attached column after it, so the last column is no longer
+    // the Document one.
+    const int document = 8;
 
     table->selectRow(0);
 
@@ -493,7 +496,7 @@ void TestCertificateDeletion::theDeleteButtonNeedsASelectionAndIgnoresTheOtherRu
                                 QStringLiteral("Tonnage"), QStringLiteral("2"),
                                 QDate(2026, 2, 4), QDate(), /*requiresAnnual=*/false);
 
-    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service,
+    CertificateListWidget widget(certificates, endorsements, extensions, attachments.service, attachments.repository,
                                  appSettings, attachments.csvExporter,
                                  attachments.csvImporter, attachments.reportBuilder, context);
     widget.setVesselId(QStringLiteral("v1"));

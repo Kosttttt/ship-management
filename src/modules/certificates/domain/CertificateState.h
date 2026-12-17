@@ -50,7 +50,17 @@ struct AlertThresholds {
     int criticalDays     = 30;
     int expiringSoonDays = 60;
     int dueSoonDays      = 90;
+
+    // certificate-updates-spec.md §3. How near the close of an **open** survey
+    // window has to be before needsAttention() counts it
+    // (`CertificateAttention.h` next door).
+    //
+    // The three above say "warn me this far ahead" and have to stay strictly
+    // increasing; this one says "do not warn me until this near", and is
+    // deliberately not part of that chain.
+    int surveyClosingDays = 30;
 };
+
 
 struct CertificateState {
     ExpirySeverity expiry  = ExpirySeverity::Valid;
@@ -128,3 +138,5 @@ CertificateState computeCertificateState(const Certificate&          certificate
                                          QDate                       today,
                                          const std::optional<QDate>& activeExtensionExpiry
                                          = std::nullopt);
+
+
